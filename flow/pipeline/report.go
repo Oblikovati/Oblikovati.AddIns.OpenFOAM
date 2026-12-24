@@ -48,13 +48,16 @@ type Report struct {
 
 // reportedValues gives the values of the last iteration. A number that is not
 // finite is not a value, and JSON cannot have it.
-func reportedValues(s study.Study, ev SolveEvidence, outcome Outcome) []ReportedValue {
+func reportedValues(s study.Study, referencePa float64, ev SolveEvidence, outcome Outcome) []ReportedValue {
 	var values []ReportedValue
 	for _, o := range s.Openings {
-		values = append(values, openingValues(s, o.Patch, ev)...)
+		values = append(values, openingValues(s, o.Patch, referencePa, ev)...)
 	}
 	values = append(values, pressureDrop(s, ev)...)
 	values = append(values, massBalance(s, ev)...)
+	if len(values) > 0 { // without results there is nothing to add it to
+		values = append(values, referencePressure(referencePa))
+	}
 	values = slices.DeleteFunc(values, func(v ReportedValue) bool { return !isFinite(v.Value) })
 	for i := range values {
 		values[i].Outcome = outcome
@@ -62,12 +65,12 @@ func reportedValues(s study.Study, ev SolveEvidence, outcome Outcome) []Reported
 	return values
 }
 
-func openingValues(s study.Study, patch study.PatchID, ev SolveEvidence) []ReportedValue {
+func openingValues(s study.Study, patch study.PatchID, referencePa float64, ev SolveEvidence) []ReportedValue {
 	var values []ReportedValue
 	id := string(patch)
 	name := fmt.Sprintf("%s (condition %q)", id, conditionOn(s, patch).ID)
 	if rows := ev.Pressures[id]; hasValue(rows) {
-		values = append(values, ReportedValue{Name: "meanPressure." + id, Unit: "Pa", Value: casegen.PressurePa(lastValue(rows), s.Fluid.DensityKgM3),
+		values = append(values, ReportedValue{Name: "meanPressure." + id, Unit: "Pa", Value: referencePa + casegen.PressurePa(lastValue(rows), s.Fluid.DensityKgM3),
 			Definition: "area mean of the static pressure on the opening " + name})
 	}
 	if rows := ev.Flows[id]; hasValue(rows) {
@@ -75,6 +78,13 @@ func openingValues(s study.Study, patch study.PatchID, ev SolveEvidence) []Repor
 			Definition: "volume flow through the opening " + name + ", above 0 for fluid that leaves"})
 	}
 	return values
+}
+
+// referencePressure is a value of its own, because the fields and the surfaces of a
+// run have relative pressures.
+func referencePressure(pa float64) ReportedValue {
+	return ReportedValue{Name: "referencePressure", Unit: "Pa", Value: pa,
+		Definition: "pressure that is 0 in the case: add it to each pressure of the result files, after the multiplication with the density"}
 }
 
 func pressureDrop(s study.Study, ev SolveEvidence) []ReportedValue {

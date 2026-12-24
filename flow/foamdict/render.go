@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 const indentStep = "    "
@@ -41,6 +42,21 @@ func Render(class, object string, root Dict) ([]byte, error) {
 		return nil, fmt.Errorf("render %q: %w", object, err)
 	}
 	return w.out.Bytes(), nil
+}
+
+// Comment gives lines for a person who reads the file. OpenFOAM ignores them, also
+// before the text of Render.
+//
+// Example: note, err := foamdict.Comment("Reference pressure: 200000 Pa")
+func Comment(lines ...string) ([]byte, error) {
+	var out bytes.Buffer
+	for _, line := range lines {
+		if !utf8.ValidString(line) || !only(line, isTextRune) {
+			return nil, fmt.Errorf(`comment %q: expected one line of printable UTF-8 with no ", $, #, or \`, line)
+		}
+		out.WriteString("// " + line + "\n")
+	}
+	return out.Bytes(), nil
 }
 
 func (w *emitter) write(parts ...string) {

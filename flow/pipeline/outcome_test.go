@@ -113,33 +113,7 @@ func TestJudgeSolve(t *testing.T) {
 	}
 }
 
-// 2 bar in water is 200 m2/s2, which is more than 1e6 times the scale of this flow.
-func TestOutletAtTwoBarWithASlowFlowIsComplete(t *testing.T) {
-	ev := steadyEvidence()
-	ev.PressureReference = 200.3606491685
-	ev.Pressures["L0001"], ev.Pressures["L0002"] = constantRows(200.36071837, 60), constantRows(200.3606492, 60)
-	if got, reason := pipeline.JudgeSolve(ev, study.New("S", "").Stop); got != pipeline.Complete {
-		t.Fatalf("got %s (%s), want Complete", got, reason)
-	}
-	// A pressure of 0 is then far below the outlet, and not a small value.
-	ev.Pressures["L0001"] = lastRow(ev.Pressures["L0001"], 0)
-	if got, _ := pipeline.JudgeSolve(ev, study.New("S", "").Stop); got != pipeline.Diverged {
-		t.Fatalf("got %s for a pressure that is 200 m2/s2 below the outlet, want Diverged", got)
-	}
-}
-
-// The change is compared with the pressure drop. Compared with the pressure at 2
-// bar, each change of this flow would look small.
-func TestStabilityUsesTheDifferenceToTheOutlet(t *testing.T) {
-	ev := steadyEvidence()
-	ev.PressureReference = 200
-	ev.Pressures["L0001"], ev.Pressures["L0002"] = lastRow(constantRows(200.0001, 60), 200.00011), constantRows(200, 60)
-	if got, reason := pipeline.JudgeSolve(ev, study.New("S", "").Stop); got != pipeline.NotConverged {
-		t.Fatalf("got %s (%s), want NotConverged for a drop that changes by 10 %%", got, reason)
-	}
-}
-
-// A pipe with an outlet at 2 bar had 8500 bar in iteration 2 and then converged.
+// A real run had 8500 bar in iteration 2 and then converged.
 func TestAHighPressureInTheFirstIterationsIsNotDiverged(t *testing.T) {
 	ev := steadyEvidence()
 	ev.Pressures["L0001"][1].Values = []float64{8.5e5}

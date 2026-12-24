@@ -15,7 +15,7 @@
 
 - Inlet kinds: normal velocity, volume flow rate, mass flow rate, total pressure. Outlet kinds: static pressure, outflow rate.
 - The user selects an intent, not a boundary type. One intent gives a consistent set of entries for all fields (`U`, `p`, turbulence, temperature).
-- Pressure in the user interface is in Pa, bar, or psi. Incompressible solvers use kinematic pressure. The add-in converts with the density in both directions and never shows a kinematic value as Pa.
+- Pressure in the user interface is in Pa, bar, or psi. Incompressible solvers use kinematic pressure. The add-in converts with the density in both directions and never shows a kinematic value as Pa. The case files have pressures relative to a reference pressure (the first pressure outlet, or the first total pressure inlet when there is no outlet), `0/p` names it in a comment, and the reported pressures include it.
 - An outlet permits reverse flow with a safe value and reports the reverse flow after the run.
 
 ---

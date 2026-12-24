@@ -1,3 +1,6 @@
+// The pressures of this case are relative: p = (pressure - reference pressure) / density
+// Reference pressure: 0 Pa
+// Density: 998.2 kg/m3
 FoamFile
 {
     version 2.0;

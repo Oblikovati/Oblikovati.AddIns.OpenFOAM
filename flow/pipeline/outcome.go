@@ -41,18 +41,16 @@ const (
 )
 
 // SolveEvidence is what the solver wrote about its result. The rows are those of
-// the opening monitors: kinematic pressures in m²/s², and flows in m³/s that are
-// above 0 for fluid that leaves. PressureReference is the kinematic pressure of the
-// outlet. An outlet at 2 bar with a slow flow is correct, thus each check uses the
-// difference to the reference and not the pressure itself. AreasM2 are the areas of
-// the openings. The speed of a flow without an area has no limit.
+// the opening monitors: kinematic pressures in m²/s² relative to the reference
+// pressure of the case, and flows in m³/s that are above 0 for fluid that leaves.
+// AreasM2 are the areas of the openings. The speed of a flow without an area has no
+// limit.
 type SolveEvidence struct {
-	Pressures, Flows  map[string][]foamlog.Row
-	AreasM2           map[string]float64
-	Converged         bool
-	Iterations        int
-	PressureScale     float64 // kinematic, m²/s²
-	PressureReference float64 // kinematic, m²/s²
+	Pressures, Flows map[string][]foamlog.Row
+	AreasM2          map[string]float64
+	Converged        bool
+	Iterations       int
+	PressureScale    float64 // kinematic, m²/s²
 }
 
 // PressureScale is the usual size of the kinematic pressure differences in m²/s²:
@@ -112,8 +110,8 @@ func unboundedValue(ev SolveEvidence) string {
 	limit := divergenceFactor * ev.PressureScale
 	for _, patch := range slices.Sorted(maps.Keys(ev.Pressures)) {
 		pressure := lastValue(ev.Pressures[patch])
-		if !(math.Abs(pressure-ev.PressureReference) <= limit) { // the negated form also refuses NaN
-			return fmt.Sprintf("the kinematic pressure on %s is %g m2/s2, expected a difference of %g m2/s2 or less to the reference %g m2/s2", patch, pressure, limit, ev.PressureReference)
+		if !(math.Abs(pressure) <= limit) { // the negated form also refuses NaN
+			return fmt.Sprintf("the kinematic pressure on %s is %g m2/s2 relative to the reference, expected a difference of %g m2/s2 or less", patch, pressure, limit)
 		}
 	}
 	return unboundedFlow(ev, limit)
@@ -143,13 +141,13 @@ func openResiduals(ev SolveEvidence, stop study.StopRules) []string {
 }
 
 func unstableValues(ev SolveEvidence, stop study.StopRules) []string {
-	reasons := changes("pressure", ev.Pressures, ev.PressureReference, smallPart*ev.PressureScale, stop)
-	return append(reasons, changes("flow", ev.Flows, 0, smallPart*totalInflow(ev.Flows), stop)...)
+	reasons := changes("pressure", ev.Pressures, smallPart*ev.PressureScale, stop)
+	return append(reasons, changes("flow", ev.Flows, smallPart*totalInflow(ev.Flows), stop)...)
 }
 
 // changes names each monitor that is not stable in the last rows. small is the
 // size below which a mean value counts as 0.
-func changes(quantity string, monitors map[string][]foamlog.Row, reference, small float64, stop study.StopRules) []string {
+func changes(quantity string, monitors map[string][]foamlog.Row, small float64, stop study.StopRules) []string {
 	var reasons []string
 	for _, patch := range slices.Sorted(maps.Keys(monitors)) {
 		rows := monitors[patch]
@@ -157,7 +155,7 @@ func changes(quantity string, monitors map[string][]foamlog.Row, reference, smal
 			return []string{fmt.Sprintf("the %s on %s has %d iterations, expected %d or more to see that it is stable", quantity, patch, len(rows), leastRows)}
 		}
 		window := stableWindow(len(rows), stop)
-		change := relativeChange(rows[len(rows)-window:], reference, small)
+		change := relativeChange(rows[len(rows)-window:], small)
 		if !(change < stop.StableTolerance) {
 			reasons = append(reasons, fmt.Sprintf("the %s on %s changes by %.2g %% in the last %d iterations, expected less than %.2g %%", quantity, patch, 100*change, window, 100*stop.StableTolerance))
 		}
@@ -171,10 +169,10 @@ func stableWindow(iterations int, stop study.StopRules) int {
 	return max(leastRows, min(stop.StableWindow, iterations/2))
 }
 
-func relativeChange(rows []foamlog.Row, reference, small float64) float64 {
+func relativeChange(rows []foamlog.Row, small float64) float64 {
 	low, high, sum := math.Inf(1), math.Inf(-1), 0.0
 	for _, row := range rows {
-		value := row.Values[0] - reference
+		value := row.Values[0]
 		low, high, sum = min(low, value), max(high, value), sum+value
 	}
 	if low == high { // also for values that are all 0, where small can be 0 too

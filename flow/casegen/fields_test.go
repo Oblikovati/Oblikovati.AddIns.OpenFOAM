@@ -4,6 +4,8 @@ package casegen_test
 
 import (
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,7 +71,7 @@ var conditionKindCases = []struct {
 	},
 	{
 		study.Condition{Kind: study.ConditionPressureOutlet, Patch: "L0001", Value: study.Quantity{Value: 1996.4, Unit: "Pa"}},
-		"type inletOutlet; inletValue uniform (0 0 0); value uniform (0 0 0);", "type fixedValue; value uniform 2;",
+		"type inletOutlet; inletValue uniform (0 0 0); value uniform (0 0 0);", "type fixedValue; value uniform 0;", // the first outlet is the reference
 	},
 	{
 		study.Condition{Kind: study.ConditionSlipWall, Patch: "F0001"},
@@ -128,12 +130,71 @@ func TestMovingWallUsesOnlyTheDirection(t *testing.T) {
 	}
 }
 
-// From 0, an outlet at 2 bar makes a very large false pressure in the first
-// iterations.
-func TestPressureStartsAtTheOutlet(t *testing.T) {
-	in := flowtest.PipeInput()
-	in.Study.Conditions[1].Value = study.Quantity{Value: 1996.4, Unit: "Pa"}
-	_, files := generated(t, in)
-	wantText(t, files[pressurePath], "internalField uniform 2;")
-	wantText(t, files[velocityPath], "internalField uniform (0 0 0);")
+func setPressure(in *casegen.Input, index int, kind study.ConditionKind, value float64, unit string) {
+	in.Study.Conditions[index].Kind, in.Study.Conditions[index].Value = kind, study.Quantity{Value: value, Unit: unit}
+}
+
+// The solver cannot see a drop of 0.1 Pa beside an outlet at 2 bar: with absolute
+// pressures the residuals of such a pipe stopped at 4e-6 (OpenFOAM v2512).
+func TestPressuresAreRelativeToTheReference(t *testing.T) {
+	const outlet, inlet = study.ConditionPressureOutlet, study.ConditionTotalPressureInlet
+	kinematic := func(pa float64) string { return strconv.FormatFloat(pa/998.2, 'g', -1, 64) }
+	for name, c := range map[string]struct {
+		change                   func(*casegen.Input)
+		reference, first, second string
+	}{
+		"outlet at 2 bar": {func(in *casegen.Input) { setPressure(in, 1, outlet, 2, "bar") },
+			"200000", "type zeroGradient;", "type fixedValue; value uniform 0;"},
+		"two outlets": {func(in *casegen.Input) {
+			setPressure(in, 0, outlet, 2, "bar")
+			setPressure(in, 1, outlet, 199998, "Pa")
+		},
+			"200000", "type fixedValue; value uniform 0;", "type fixedValue; value uniform " + kinematic(-2) + ";"},
+		"small drop at a high pressure": {func(in *casegen.Input) {
+			setPressure(in, 0, inlet, 200000.1, "Pa")
+			setPressure(in, 1, outlet, 200000, "Pa")
+		},
+			"200000", "type totalPressure; p0 uniform " + kinematic(0.1) + ";", "type fixedValue; value uniform 0;"},
+		"only total pressures": {func(in *casegen.Input) { setPressure(in, 0, inlet, 200001, "Pa"); setPressure(in, 1, inlet, 2, "bar") },
+			"200001", "type totalPressure; p0 uniform 0;", "type totalPressure; p0 uniform " + kinematic(-1) + ";"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := flowtest.PipeInput()
+			c.change(&in)
+			_, files := generated(t, in)
+			field := files[pressurePath]
+			wantText(t, field, "// Reference pressure: "+c.reference+" Pa\n", "internalField uniform 0;")
+			if first, second := patchEntries(t, field, "L0001"), patchEntries(t, field, "L0002"); first != c.first || second != c.second {
+				t.Errorf("got %q and %q, want %q and %q", first, second, c.first, c.second)
+			}
+		})
+	}
+}
+
+// withoutReference removes the only line that can be different.
+func withoutReference(field string) string {
+	lines := strings.Split(field, "\n")
+	return strings.Join(slices.DeleteFunc(lines, func(line string) bool { return strings.HasPrefix(line, "// Reference pressure:") }), "\n")
+}
+
+func TestMovedPressuresGiveTheSameCase(t *testing.T) {
+	filesAt := func(moved float64) map[string]string {
+		in := flowtest.PipeInput()
+		setPressure(&in, 0, study.ConditionTotalPressureInlet, moved+0.1, "Pa")
+		setPressure(&in, 1, study.ConditionPressureOutlet, moved, "Pa")
+		_, files := generated(t, in)
+		return files
+	}
+	want := filesAt(0)
+	for _, moved := range []float64{0.7, 101325, 2e5, -5e4} {
+		got := filesAt(moved)
+		if got[pressurePath] == want[pressurePath] {
+			t.Errorf("moved by %g Pa: %s does not tell the reference pressure", moved, pressurePath)
+		}
+		for path := range want {
+			if withoutReference(got[path]) != withoutReference(want[path]) {
+				t.Errorf("moved by %g Pa: %s is different:\n%s", moved, path, got[path])
+			}
+		}
+	}
 }

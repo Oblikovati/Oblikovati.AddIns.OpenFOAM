@@ -28,11 +28,13 @@ type File struct {
 type SourceMap map[string]string
 
 // Case is all files of a case, their relation to the study, and the sizes of the
-// openings, which the checks after the solve need.
+// openings, which the checks after the solve need. ReferencePressurePa is the pressure
+// that is 0 in the case: add it to each pressure that comes from a file of the solver.
 type Case struct {
-	Files    []File
-	Sources  SourceMap
-	Openings OpeningSizes
+	Files               []File
+	Sources             SourceMap
+	Openings            OpeningSizes
+	ReferencePressurePa float64
 }
 
 // OpeningSizes are the hydraulic diameter and the area of each opening. They are

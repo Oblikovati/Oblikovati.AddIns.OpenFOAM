@@ -31,7 +31,7 @@ func (r *caseRun) solve(ctx context.Context) StageReport {
 	if report.Outcome != Failed && report.Outcome != Diverged {
 		report = r.collectFields(ctx, report)
 	}
-	r.report.Values = reportedValues(r.study, ev, report.Outcome)
+	r.report.Values = reportedValues(r.study, r.made.ReferencePressurePa, ev, report.Outcome)
 	return report
 }
 
@@ -76,10 +76,9 @@ func (r *caseRun) watchIterations(ended <-chan struct{}) {
 // was read before it.
 func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
 	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, AreasM2: map[string]float64{}, PressureScale: r.scale}
-	reference, err := casegen.ReferencePressure(r.study)
-	ev.PressureReference = reference
-	faults := []error{err}
+	var faults []error
 	for _, o := range r.study.Openings {
+		var err error
 		id := string(o.Patch)
 		ev.AreasM2[id] = r.made.Openings.AreaM2[o.Patch]
 		ev.Pressures[id], err = r.monitorRows(casegen.PressureFile(o.Patch))

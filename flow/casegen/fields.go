@@ -18,16 +18,6 @@ const (
 	pressureField = "p"
 )
 
-// KinematicPressure gives the pressure of an incompressible solver in m²/s².
-//
-//	p := casegen.KinematicPressure(2e5, 998.2)
-func KinematicPressure(pa, densityKgM3 float64) float64 { return pa / densityKgM3 }
-
-// PressurePa gives a pressure of an incompressible solver in Pa.
-//
-//	pa := casegen.PressurePa(200.4, 998.2)
-func PressurePa(kinematic, densityKgM3 float64) float64 { return float64(kinematic * densityKgM3) }
-
 // patchFields are the entries of one patch in the two field files.
 type patchFields struct{ velocity, pressure foamdict.Dict }
 
@@ -37,23 +27,33 @@ func fieldFiles(in Input) ([]File, error) {
 	if err := checkConditionPatches(in); err != nil {
 		return nil, err
 	}
+	base, err := pressureBaseOf(in.Study)
+	if err != nil {
+		return nil, err
+	}
 	var velocity, pressure foamdict.Dict
 	for _, r := range in.Surface.Regions {
-		entries, err := fieldsOf(in.Study, r.Patch)
+		entries, err := fieldsOf(in.Study, r.Patch, base)
 		if err != nil {
 			return nil, err
 		}
 		velocity = velocity.With(string(r.Patch), entries.velocity)
 		pressure = pressure.With(string(r.Patch), entries.pressure)
 	}
-	start, err := ReferencePressure(in.Study)
+	return renderFields(velocity, pressure, base)
+}
+
+func renderFields(velocity, pressure foamdict.Dict, base pressureBase) ([]File, error) {
+	files, err := renderFiles([]dictionaryFile{
+		{"0", "volVectorField", velocityField, fieldRoot(foamdict.Dimensions{0, 1, -1}, foamdict.Vector{}, velocity)},
+		{"0", "volScalarField", pressureField, fieldRoot(foamdict.Dimensions{0, 2, -2}, foamdict.Scalar(0), pressure)},
+	})
 	if err != nil {
 		return nil, err
 	}
-	return renderFiles([]dictionaryFile{
-		{"0", "volVectorField", velocityField, fieldRoot(foamdict.Dimensions{0, 1, -1}, foamdict.Vector{}, velocity)},
-		{"0", "volScalarField", pressureField, fieldRoot(foamdict.Dimensions{0, 2, -2}, foamdict.Scalar(start), pressure)},
-	})
+	note, err := base.note()
+	files[1].Content = append(note, files[1].Content...)
+	return files, err
 }
 
 // checkConditionPatches finds a condition that would silently have no effect.
@@ -73,23 +73,6 @@ func fieldRoot(dimensions foamdict.Dimensions, start foamdict.Value, patches foa
 		With("boundaryField", patches)
 }
 
-// ReferencePressure is the kinematic pressure of the first iteration in m²/s². It is
-// the pressure of the first outlet, or of the first total pressure inlet without an
-// outlet. From 0, a pipe with an outlet at 2 bar had a false inlet pressure of 8500
-// bar in iteration 2, and needed 454 iterations and not 89.
-//
-//	reference, err := casegen.ReferencePressure(s)
-func ReferencePressure(s study.Study) (float64, error) {
-	for _, kind := range []study.ConditionKind{study.ConditionPressureOutlet, study.ConditionTotalPressureInlet} {
-		i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Kind == kind })
-		if i >= 0 {
-			pa, err := s.Conditions[i].SI()
-			return KinematicPressure(pa, s.Fluid.DensityKgM3), err
-		}
-	}
-	return 0, nil
-}
-
 func conditionOn(s study.Study, patch study.PatchID) (study.Condition, bool) {
 	i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == patch })
 	if i < 0 {
@@ -99,7 +82,7 @@ func conditionOn(s study.Study, patch study.PatchID) (study.Condition, bool) {
 }
 
 // fieldsOf gives a wall for each patch without a condition.
-func fieldsOf(s study.Study, patch study.PatchID) (patchFields, error) {
+func fieldsOf(s study.Study, patch study.PatchID, base pressureBase) (patchFields, error) {
 	c, found := conditionOn(s, patch)
 	if !found {
 		return patchFields{entryType("noSlip"), entryType("zeroGradient")}, nil
@@ -108,21 +91,21 @@ func fieldsOf(s study.Study, patch study.PatchID) (patchFields, error) {
 	if err != nil {
 		return patchFields{}, err
 	}
-	return conditionFields(c, si, s.Fluid.DensityKgM3)
+	return conditionFields(c, si, base)
 }
 
 // conditionFields gives a set of entries that agree with each other: one of the
 // two fields has a value, and the other one follows from the flow.
-func conditionFields(c study.Condition, si, densityKgM3 float64) (patchFields, error) {
+func conditionFields(c study.Condition, si float64, base pressureBase) (patchFields, error) {
 	switch c.Kind {
 	case study.ConditionFlowRateInlet:
 		return patchFields{flowRateVelocity(si), entryType("zeroGradient")}, nil
 	case study.ConditionVelocityInlet:
 		return patchFields{normalVelocity(si), entryType("zeroGradient")}, nil
 	case study.ConditionTotalPressureInlet:
-		return patchFields{withZeroValue(entryType("pressureInletOutletVelocity")), totalPressure(KinematicPressure(si, densityKgM3))}, nil
+		return patchFields{withZeroValue(entryType("pressureInletOutletVelocity")), totalPressure(base.relative(si))}, nil
 	case study.ConditionPressureOutlet:
-		return patchFields{outletVelocity(), fixedValue(foamdict.Scalar(KinematicPressure(si, densityKgM3)))}, nil
+		return patchFields{outletVelocity(), fixedValue(foamdict.Scalar(base.relative(si)))}, nil
 	case study.ConditionSlipWall:
 		return patchFields{entryType("slip"), entryType("slip")}, nil
 	case study.ConditionMovingWall:

@@ -30,8 +30,8 @@ func valueOf(t *testing.T, report pipeline.Report, name string) pipeline.Reporte
 
 func TestReportedValues(t *testing.T) {
 	report := newScriptedPipe(t, 4).run(t, context.Background(), 4)
-	if len(report.Values) != 6 {
-		t.Fatalf("got the values %+v, want 2 for each opening, the pressure drop, and the mass balance", report.Values)
+	if len(report.Values) != 7 {
+		t.Fatalf("got the values %+v, want 2 for each opening, the pressure drop, the mass balance, and the reference pressure", report.Values)
 	}
 	for name, want := range map[string]pipeline.ReportedValue{
 		"meanPressure.L0001": {Unit: "Pa", Value: flowtest.PipeInletPressure * 998.2},
@@ -40,6 +40,7 @@ func TestReportedValues(t *testing.T) {
 		"volumeFlow.L0002":   {Unit: "m3/s", Value: flowtest.PipeFlow},
 		"pressureDrop":       {Unit: "Pa", Value: flowtest.PipeInletPressure * 998.2},
 		"massBalance":        {Unit: "%", Value: 0},
+		"referencePressure":  {Unit: "Pa", Value: 0},
 	} {
 		got := valueOf(t, report, name)
 		if got.Unit != want.Unit || math.Abs(got.Value-want.Value) > 1e-9*math.Abs(want.Value) || got.Definition == "" || got.Outcome != pipeline.Complete {
@@ -48,12 +49,35 @@ func TestReportedValues(t *testing.T) {
 	}
 }
 
+// The files of the solver have pressures relative to the outlet, and the report has
+// the pressures of the study.
+func TestReportedPressuresHaveTheReference(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	pipe.study.Conditions[1].Value = study.Quantity{Value: 2, Unit: "bar"}
+	report := pipe.run(t, context.Background(), 4)
+	if report.Outcome != pipeline.Complete {
+		t.Fatalf("got %+v, want Complete", report.Stages)
+	}
+	const drop = flowtest.PipeInletPressure * 998.2
+	for name, want := range map[string]float64{
+		"meanPressure.L0001": 2e5 + drop, "meanPressure.L0002": 2e5, "referencePressure": 2e5,
+		"pressureDrop": drop, "volumeFlow.L0002": flowtest.PipeFlow,
+	} {
+		if got := valueOf(t, report, name); math.Abs(got.Value-want) > 1e-12*math.Abs(want) {
+			t.Errorf("got %+v, want %v", got, want)
+		}
+	}
+	if got := valueOf(t, report, "referencePressure"); !strings.Contains(got.Definition, "result files") {
+		t.Errorf("got the definition %q, want one that tells to add it to the result files", got.Definition)
+	}
+}
+
 func TestTwoOutletsHaveNoPressureDrop(t *testing.T) {
 	pipe := newScriptedPipe(t, 4)
 	pipe.study.Conditions[0].Kind, pipe.study.Conditions[0].Value.Unit = study.ConditionPressureOutlet, "Pa"
 	report := pipe.run(t, context.Background(), 4)
-	if len(report.Values) != 5 {
-		t.Fatalf("got the values %+v, want 5 without a pressure drop", report.Values)
+	if len(report.Values) != 6 {
+		t.Fatalf("got the values %+v, want 6 without a pressure drop", report.Values)
 	}
 }
 
