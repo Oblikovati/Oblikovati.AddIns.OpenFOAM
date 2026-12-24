@@ -32,46 +32,76 @@ func summaries(findings []study.Finding) []string {
 	return out
 }
 
+type checkCase struct {
+	name   string
+	change func(s *study.Study)
+	want   []string
+}
+
+var checkCases = []checkCase{
+	{"complete", func(*study.Study) {}, nil},
+	{"no fluid", func(s *study.Study) { s.Fluid = study.Fluid{} }, []string{"fluid.missing fluid"}},
+	{"infinite viscosity", func(s *study.Study) { s.Fluid.KinematicViscosityM2S = math.Inf(1) },
+		[]string{"fluid.missing fluid"}},
+	{"one opening", func(s *study.Study) {
+		s.RemoveOpening("L0001")
+		s.Conditions = s.Conditions[1:]
+	}, []string{"opening.tooFew openings"}},
+	{"opening without condition", func(s *study.Study) { s.AddOpening("end-2", 1) },
+		[]string{"condition.missing L0003"}},
+	{"wall on an opening", func(s *study.Study) { s.Conditions[0].Kind = study.ConditionSlipWall },
+		[]string{"condition.missing L0001", "condition.wrongPatchKind inlet"}},
+	{"flow condition on a wall face", func(s *study.Study) {
+		addCondition(s, "leak", s.BindFace("side"))
+		s.Conditions[2].Kind = study.ConditionVelocityInlet
+	}, []string{"condition.wrongPatchKind leak"}},
+	{"two conditions on a patch", func(s *study.Study) {
+		addCondition(s, "second", "L0001")
+		s.Conditions[2].Kind = study.ConditionVelocityInlet
+	}, []string{"condition.duplicate L0001"}},
+	{"two conditions with one ID", func(s *study.Study) { addCondition(s, "inlet", s.BindFace("side")) },
+		[]string{"condition.duplicate inlet"}},
+	{"unknown patch", func(s *study.Study) { addCondition(s, "lost", "L0099") },
+		[]string{"condition.unknownPatch lost"}},
+	{"wall on a face", func(s *study.Study) {
+		addCondition(s, "slip", s.BindFace("side"))
+		s.Conditions[2] = study.Condition{ID: "slip", Kind: study.ConditionSlipWall, Patch: "F0001"}
+	}, nil},
+	{"moving wall on a face", func(s *study.Study) { addCondition(s, "belt", s.BindFace("side")) }, nil},
+	{"moving wall without direction", func(s *study.Study) {
+		addCondition(s, "belt", s.BindFace("side"))
+		s.Conditions[2].Direction = [3]float64{}
+	}, []string{"condition.direction belt"}},
+	{"direction not a number", func(s *study.Study) { s.Conditions[0].Direction[1] = math.NaN() },
+		[]string{"condition.direction inlet"}},
+	{"direction infinite", func(s *study.Study) { s.Conditions[0].Direction[2] = math.Inf(-1) },
+		[]string{"condition.direction inlet"}},
+	{"wrong unit", func(s *study.Study) { s.Conditions[0].Value.Unit = "bar" },
+		[]string{"condition.unit inlet"}},
+	{"unknown kind", func(s *study.Study) {
+		addCondition(s, "odd", s.BindFace("side"))
+		s.Conditions[2].Kind = "fan"
+	}, []string{"condition.unit odd"}},
+	{"no pressure", func(s *study.Study) {
+		s.Conditions[1].Kind = study.ConditionVelocityInlet
+		s.Conditions[1].Value = study.Quantity{Value: -0.1, Unit: "m/s"}
+	}, []string{"pressure.noReference openings"}},
+	{"total pressure is a reference", func(s *study.Study) {
+		s.Conditions[1].Kind = study.ConditionTotalPressureInlet
+	}, nil},
+	{"fluid body", func(s *study.Study) { s.Domain = study.DomainFluidBody }, nil},
+	{"unknown domain", func(s *study.Study) { s.Domain = "external" }, []string{"domain.unknown domain"}},
+	{"face is a wall and an opening", func(s *study.Study) {
+		s.BindFace("cap")
+		s.AddOpening("cap", 0)
+		addCondition(s, "cap-out", "L0003")
+		s.Conditions[2].Kind = study.ConditionVelocityInlet
+	}, []string{"face.bothRoles F0001"}},
+	{"face with a wall ID and a hole", func(s *study.Study) { s.BindFace("end-0") }, nil},
+}
+
 func TestCheck(t *testing.T) {
-	cases := []struct {
-		name   string
-		change func(s *study.Study)
-		want   []string
-	}{
-		{"complete", func(*study.Study) {}, nil},
-		{"no fluid", func(s *study.Study) { s.Fluid = study.Fluid{} }, []string{"fluid.missing fluid"}},
-		{"infinite viscosity", func(s *study.Study) { s.Fluid.KinematicViscosityM2S = math.Inf(1) },
-			[]string{"fluid.missing fluid"}},
-		{"one opening", func(s *study.Study) {
-			s.RemoveOpening("L0001")
-			s.Conditions = s.Conditions[1:]
-		}, []string{"opening.tooFew openings"}},
-		{"opening without condition", func(s *study.Study) { s.AddOpening("end-2", 1) },
-			[]string{"condition.missing L0003"}},
-		{"wall on an opening", func(s *study.Study) { s.Conditions[0].Kind = study.ConditionSlipWall },
-			[]string{"condition.missing L0001"}},
-		{"two conditions on a patch", func(s *study.Study) { addCondition(s, "second", "L0001") },
-			[]string{"condition.duplicate L0001"}},
-		{"two conditions with one ID", func(s *study.Study) { addCondition(s, "inlet", s.BindFace("side")) },
-			[]string{"condition.duplicate inlet"}},
-		{"unknown patch", func(s *study.Study) { addCondition(s, "lost", "L0099") },
-			[]string{"condition.unknownPatch lost"}},
-		{"wall on a face", func(s *study.Study) {
-			s.Conditions = append(s.Conditions, study.Condition{ID: "slip", Kind: study.ConditionSlipWall, Patch: s.BindFace("side")})
-		}, nil},
-		{"wrong unit", func(s *study.Study) { s.Conditions[0].Value.Unit = "bar" },
-			[]string{"condition.unit inlet"}},
-		{"unknown kind", func(s *study.Study) { addCondition(s, "odd", s.BindFace("side")); s.Conditions[2].Kind = "fan" },
-			[]string{"condition.unit odd"}},
-		{"no pressure", func(s *study.Study) {
-			s.Conditions[1] = study.Condition{ID: "outlet", Kind: study.ConditionVelocityInlet, Patch: "L0002",
-				Value: study.Quantity{Value: -0.1, Unit: "m/s"}}
-		}, []string{"pressure.noReference openings"}},
-		{"total pressure is a reference", func(s *study.Study) {
-			s.Conditions[1].Kind = study.ConditionTotalPressureInlet
-		}, nil},
-	}
-	for _, c := range cases {
+	for _, c := range checkCases {
 		s := pipeStudy()
 		c.change(&s)
 		if got := summaries(study.Check(s)); !slices.Equal(got, c.want) {
@@ -81,8 +111,49 @@ func TestCheck(t *testing.T) {
 }
 
 func addCondition(s *study.Study, id string, patch study.PatchID) {
-	value := study.Quantity{Value: 1, Unit: "m/s"}
-	s.Conditions = append(s.Conditions, study.Condition{ID: id, Kind: study.ConditionMovingWall, Patch: patch, Value: value})
+	s.Conditions = append(s.Conditions, study.Condition{ID: id, Kind: study.ConditionMovingWall, Patch: patch,
+		Value: study.Quantity{Value: 1, Unit: "m/s"}, Direction: [3]float64{1, 0, 0}})
+}
+
+func TestCheckFindsEachStopValueOutOfRange(t *testing.T) {
+	for _, c := range stopCases {
+		s := pipeStudy()
+		c.change(&s.Stop)
+		want := []string{"stop.range " + c.target}
+		if got := summaries(study.Check(s)); !slices.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	}
+}
+
+var stopCases = []struct {
+	target string
+	change func(r *study.StopRules)
+}{
+	{"stop.maxIterations", func(r *study.StopRules) { r.MaxIterations = 0 }},
+	{"stop.stableWindow", func(r *study.StopRules) { r.StableWindow = 0 }},
+	{"stop.residualTarget", func(r *study.StopRules) { r.ResidualTarget = 0 }},
+	{"stop.residualTarget", func(r *study.StopRules) { r.ResidualTarget = math.NaN() }},
+	{"stop.stableTolerance", func(r *study.StopRules) { r.StableTolerance = 1 }},
+	{"stop.stableTolerance", func(r *study.StopRules) { r.StableTolerance = math.Inf(1) }},
+}
+
+func TestCheckMessagesNameTheExpectedForm(t *testing.T) {
+	s := pipeStudy()
+	s.Domain = "external"
+	addCondition(&s, "odd", s.BindFace("side"))
+	s.Conditions[2].Kind = "fan"
+	s.Conditions[0].Kind = study.ConditionSlipWall
+	var messages strings.Builder
+	for _, f := range study.Check(s) {
+		messages.WriteString(f.Message + "\n")
+	}
+	for _, part := range []string{"internal, fluidBody", "flowRateInlet, velocityInlet, totalPressureInlet",
+		"pressureOutlet, slipWall, movingWall", "L0001", "slipWall", "expected a face patch"} {
+		if !strings.Contains(messages.String(), part) {
+			t.Errorf("messages %q: want %q", messages.String(), part)
+		}
+	}
 }
 
 func TestCheckFindsEachMeshValueOutOfRange(t *testing.T) {
@@ -119,28 +190,62 @@ func TestCheckSortsByCodeThenTarget(t *testing.T) {
 	}
 }
 
+var regimeCases = []struct {
+	kind  study.ConditionKind
+	value study.Quantity
+	want  []string
+}{
+	{study.ConditionVelocityInlet, study.Quantity{Value: 0.1, Unit: "m/s"}, nil},
+	{study.ConditionVelocityInlet, study.Quantity{Value: 1, Unit: "m/s"}, []string{"regime.turbulent inlet"}},
+	{study.ConditionVelocityInlet, study.Quantity{Value: -1, Unit: "m/s"}, []string{"regime.turbulent inlet"}},
+	{study.ConditionFlowRateInlet, study.Quantity{Value: 7.853981633974483e-6, Unit: "m3/s"}, nil},
+	{study.ConditionFlowRateInlet, study.Quantity{Value: 7.853981633974483e-5, Unit: "m3/s"},
+		[]string{"regime.turbulent inlet"}},
+	{study.ConditionTotalPressureInlet, study.Quantity{Value: 5, Unit: "bar"}, nil},
+}
+
 func TestCheckRegime(t *testing.T) {
 	diameter := map[study.PatchID]float64{"L0001": 0.010}
 	area := map[study.PatchID]float64{"L0001": math.Pi * 0.010 * 0.010 / 4}
-	cases := []struct {
-		kind  study.ConditionKind
-		value study.Quantity
-		want  []string
-	}{
-		{study.ConditionVelocityInlet, study.Quantity{Value: 0.1, Unit: "m/s"}, nil},
-		{study.ConditionVelocityInlet, study.Quantity{Value: 1, Unit: "m/s"}, []string{"regime.turbulent inlet"}},
-		{study.ConditionVelocityInlet, study.Quantity{Value: -1, Unit: "m/s"}, []string{"regime.turbulent inlet"}},
-		{study.ConditionFlowRateInlet, study.Quantity{Value: 7.853981633974483e-6, Unit: "m3/s"}, nil},
-		{study.ConditionFlowRateInlet, study.Quantity{Value: 7.853981633974483e-5, Unit: "m3/s"},
-			[]string{"regime.turbulent inlet"}},
-		{study.ConditionTotalPressureInlet, study.Quantity{Value: 5, Unit: "bar"}, nil},
-	}
-	for _, c := range cases {
+	for _, c := range regimeCases {
 		s := pipeStudy()
 		s.Conditions[0].Kind, s.Conditions[0].Value = c.kind, c.value
 		if got := summaries(study.CheckRegime(s, diameter, area)); !slices.Equal(got, c.want) {
 			t.Errorf("%s %v: got %v, want %v", c.kind, c.value, got, c.want)
 		}
+	}
+}
+
+var noGeometryCases = []struct {
+	name           string
+	kind           study.ConditionKind
+	diameter, area float64
+	want           []string
+}{
+	{"velocity without diameter", study.ConditionVelocityInlet, 0, 1e-4, []string{"regime.noGeometry L0001"}},
+	{"velocity needs no area", study.ConditionVelocityInlet, 0.01, 0, nil},
+	{"flow without diameter", study.ConditionFlowRateInlet, 0, 1e-4, []string{"regime.noGeometry L0001"}},
+	{"flow without area", study.ConditionFlowRateInlet, 0.01, 0, []string{"regime.noGeometry L0001"}},
+	{"diameter not a number", study.ConditionVelocityInlet, math.NaN(), 1e-4, []string{"regime.noGeometry L0001"}},
+	{"negative area", study.ConditionFlowRateInlet, 0.01, -1, []string{"regime.noGeometry L0001"}},
+	{"pressure inlet needs none", study.ConditionTotalPressureInlet, 0, 0, nil},
+}
+
+func TestCheckRegimeReportsMissingGeometry(t *testing.T) {
+	for _, c := range noGeometryCases {
+		s := pipeStudy()
+		s.Conditions[0].Kind = c.kind
+		if c.kind == study.ConditionFlowRateInlet {
+			s.Conditions[0].Value = study.Quantity{Value: 1e-6, Unit: "m3/s"}
+		}
+		diameter := map[study.PatchID]float64{"L0001": c.diameter}
+		got := study.CheckRegime(s, diameter, map[study.PatchID]float64{"L0001": c.area})
+		if !slices.Equal(summaries(got), c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, summaries(got), c.want)
+		}
+	}
+	if got := study.CheckRegime(pipeStudy(), nil, nil); !slices.Equal(summaries(got), []string{"regime.noGeometry L0001"}) {
+		t.Errorf("nil maps: got %v", got)
 	}
 }
 

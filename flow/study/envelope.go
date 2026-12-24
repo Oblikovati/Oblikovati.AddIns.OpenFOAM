@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 )
 
 // EnvelopeFormat is the newest study format that this package reads.
@@ -38,6 +39,9 @@ func Decode(raw []byte) (Study, error) {
 	if err := decoder.Decode(&s); err != nil {
 		return Study{}, fmt.Errorf("decode study: %w: expected a study of format %d", err, EnvelopeFormat)
 	}
+	if err := checkPatchIDs(s); err != nil {
+		return Study{}, fmt.Errorf("decode study: %w", err)
+	}
 	return s, nil
 }
 
@@ -52,6 +56,69 @@ func checkFormat(raw []byte) error {
 	}
 	if envelope.Format < 1 || envelope.Format > EnvelopeFormat {
 		return fmt.Errorf("decode study: format %d: expected format %d", envelope.Format, EnvelopeFormat)
+	}
+	return nil
+}
+
+// checkPatchIDs refuses a study that would give one patch ID a second time.
+func checkPatchIDs(s Study) error {
+	if s.NextFace < 0 || s.NextLid < 0 {
+		return fmt.Errorf("counters nextFace %d and nextLid %d: expected 0 or more", s.NextFace, s.NextLid)
+	}
+	for _, b := range s.Faces {
+		if err := checkListedID(s, b.Patch, 'F', "faces"); err != nil {
+			return err
+		}
+	}
+	for _, o := range s.Openings {
+		if err := checkListedID(s, o.Patch, 'L', "openings"); err != nil {
+			return err
+		}
+	}
+	return checkReferredIDs(s)
+}
+
+func checkListedID(s Study, id PatchID, prefix byte, list string) error {
+	got, number, ok := parsePatchID(id)
+	if !ok || got != prefix {
+		return fmt.Errorf("patch ID %q in %s: expected the form %c0001", id, list, prefix)
+	}
+	return checkCounter(s, id, got, number)
+}
+
+// checkReferredIDs covers the conditions of removed openings: a new patch must
+// not get their ID. Check reports a condition patch that is not an ID.
+func checkReferredIDs(s Study) error {
+	for _, c := range s.Conditions {
+		prefix, number, ok := parsePatchID(c.Patch)
+		if !ok {
+			continue
+		}
+		if err := checkCounter(s, c.Patch, prefix, number); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parsePatchID splits an ID of the form F%04d or L%04d.
+func parsePatchID(id PatchID) (prefix byte, number int, ok bool) {
+	if len(id) < 2 || (id[0] != 'F' && id[0] != 'L') {
+		return 0, 0, false
+	}
+	number, err := strconv.Atoi(string(id[1:]))
+	canonical := err == nil && number > 0 && PatchID(fmt.Sprintf("%c%04d", id[0], number)) == id
+	return id[0], number, canonical
+}
+
+func checkCounter(s Study, id PatchID, prefix byte, number int) error {
+	counter, name := s.NextFace, "nextFace"
+	if prefix == 'L' {
+		counter, name = s.NextLid, "nextLid"
+	}
+	if number > counter {
+		return fmt.Errorf("patch ID %q is above the counter %s %d: expected %s %d or more",
+			id, name, counter, name, number)
 	}
 	return nil
 }

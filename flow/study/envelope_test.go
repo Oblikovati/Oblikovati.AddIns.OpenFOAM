@@ -82,3 +82,41 @@ func TestRemovedListsEncodeAsAbsentLists(t *testing.T) {
 		t.Fatalf("got %s, %v; want %s", got, err, want)
 	}
 }
+
+var badIDCases = []struct {
+	raw   string
+	parts []string
+}{
+	{`{"format":1,"faces":[{"patch":"F0002"}],"nextFace":1}`, []string{"F0002", "nextFace 1"}},
+	{`{"format":1,"openings":[{"patch":"L0001"}]}`, []string{"L0001", "nextLid 0"}},
+	{`{"format":1,"conditions":[{"patch":"L0003"}],"nextLid":2}`, []string{"L0003", "nextLid 2"}},
+	{`{"format":1,"conditions":[{"patch":"F0001"}]}`, []string{"F0001", "nextFace 0"}},
+	{`{"format":1,"faces":[{"patch":"L0001"}],"nextFace":1,"nextLid":1}`, []string{"L0001", "F0001"}},
+	{`{"format":1,"openings":[{"patch":"F0001"}],"nextFace":1,"nextLid":1}`, []string{"F0001", "L0001"}},
+	{`{"format":1,"faces":[{"patch":"F1"}],"nextFace":1}`, []string{"F1", "F0001"}},
+	{`{"format":1,"faces":[{"patch":"F00001"}],"nextFace":1}`, []string{"F00001", "F0001"}},
+	{`{"format":1,"faces":[{"patch":"F0000"}]}`, []string{"F0000", "F0001"}},
+	{`{"format":1,"openings":[{"patch":"L000x"}],"nextLid":1}`, []string{"L000x", "L0001"}},
+	{`{"format":1,"openings":[{"patch":""}]}`, []string{`""`, "L0001"}},
+	{`{"format":1,"nextFace":-1}`, []string{"nextFace -1"}},
+	{`{"format":1,"nextLid":-2}`, []string{"nextLid -2"}},
+}
+
+func TestDecodeRefusesAWrongPatchID(t *testing.T) {
+	for _, c := range badIDCases {
+		_, err := study.Decode([]byte(c.raw))
+		for _, part := range c.parts {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Errorf("%s: got %v, want an error with %q", c.raw, err, part)
+			}
+		}
+	}
+}
+
+func TestDecodeAcceptsIDsUpToTheCounters(t *testing.T) {
+	raw := `{"format":1,"faces":[{"patch":"F10000"}],"openings":[{"patch":"L0002"}],` +
+		`"conditions":[{"patch":"elsewhere"}],"nextFace":10000,"nextLid":2}`
+	if _, err := study.Decode([]byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+}
