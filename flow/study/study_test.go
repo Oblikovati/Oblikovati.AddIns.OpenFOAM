@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package study_test
+
+import (
+	"slices"
+	"testing"
+
+	"oblikovati.org/flow/flow/study"
+)
+
+func TestNewHasTheDefaults(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	mesh := study.MeshRequest{CellsAcrossOpening: 12, SurfaceLevel: 1, Layers: 3, LayerGrowth: 1.2, MaxCells: 2000000}
+	stop := study.StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-5, StableTolerance: 1e-3}
+	if s.Format != study.EnvelopeFormat || s.ID != "S1" || s.Name != "Pipe" || s.Domain != study.DomainInternal {
+		t.Errorf("got %+v", s)
+	}
+	if s.Mesh != mesh || s.Stop != stop {
+		t.Errorf("got %+v and %+v, want %+v and %+v", s.Mesh, s.Stop, mesh, stop)
+	}
+}
+
+func TestBindFaceReturnsThePresentID(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	got := []study.PatchID{s.BindFace("face-a"), s.BindFace("face-b"), s.BindFace("face-a")}
+	if !slices.Equal(got, []study.PatchID{"F0001", "F0002", "F0001"}) || len(s.Faces) != 2 {
+		t.Fatalf("got %v with faces %v", got, s.Faces)
+	}
+}
+
+func TestPatchIDIsNeverUsedAgain(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	first := s.AddOpening("face-a", 1)
+	s.RemoveOpening(first)
+	if second := s.AddOpening("face-a", 1); first != "L0001" || second != "L0002" {
+		t.Fatalf("got %s then %s, want L0001 then L0002", first, second)
+	}
+}
+
+func TestAddOpeningReturnsThePresentIDForTheSameLoop(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	got := []study.PatchID{s.AddOpening("face-a", 1), s.AddOpening("face-a", 2), s.AddOpening("face-a", 1)}
+	if !slices.Equal(got, []study.PatchID{"L0001", "L0002", "L0001"}) || len(s.Openings) != 2 {
+		t.Fatalf("got %v with openings %v", got, s.Openings)
+	}
+}
+
+func TestOpeningOfAWholeFaceHasNoFaceBinding(t *testing.T) {
+	s := study.New("S1", "Body")
+	if got := s.AddOpening("face-a", 0); got != "L0001" || len(s.Faces) != 0 {
+		t.Fatalf("got %s with faces %v, want L0001 and no face", got, s.Faces)
+	}
+}
+
+func TestRemoveOpeningKeepsTheOtherOpenings(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	first := s.AddOpening("face-a", 1)
+	s.AddOpening("face-b", 1)
+	s.RemoveOpening(first)
+	s.RemoveOpening("L0099")
+	want := []study.Opening{{Patch: "L0002", FaceKey: "face-b", Loop: 1}}
+	if !slices.Equal(s.Openings, want) {
+		t.Fatalf("got %v, want %v", s.Openings, want)
+	}
+}

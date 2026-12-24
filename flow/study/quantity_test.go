@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package study_test
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"oblikovati.org/flow/flow/study"
+)
+
+func TestQuantityConvertsUserUnits(t *testing.T) {
+	cases := []struct {
+		q    study.Quantity
+		dim  study.Dimension
+		want float64
+	}{
+		{study.Quantity{Value: 6, Unit: "l/min"}, study.VolumeFlow, 1e-4},
+		{study.Quantity{Value: 3.6, Unit: "m3/h"}, study.VolumeFlow, 1e-3},
+		{study.Quantity{Value: 2, Unit: "bar"}, study.Pressure, 2e5},
+		{study.Quantity{Value: 1, Unit: "psi"}, study.Pressure, 6894.757293168},
+		{study.Quantity{Value: 3, Unit: "kPa"}, study.Pressure, 3000},
+		{study.Quantity{Value: 36, Unit: "km/h"}, study.Velocity, 10},
+		{study.Quantity{Value: -2, Unit: "m/s"}, study.Velocity, -2},
+		{study.Quantity{Value: 25.4, Unit: "mm"}, study.Length, 0.0254},
+		{study.Quantity{Value: 1, Unit: "in"}, study.Length, 0.0254},
+	}
+	for _, c := range cases {
+		got, err := c.q.In(c.dim)
+		if err != nil || math.Abs(got-c.want) > 1e-12*math.Abs(c.want) {
+			t.Errorf("%v: got %v, %v; want %v", c.q, got, err, c.want)
+		}
+	}
+}
+
+func TestQuantityNamesTheWrongValueAndTheExpectedForm(t *testing.T) {
+	cases := []struct {
+		q     study.Quantity
+		dim   study.Dimension
+		parts []string
+	}{
+		{study.Quantity{Value: 1, Unit: "bar"}, study.Velocity, []string{`"bar"`, "velocity", "m/s"}},
+		{study.Quantity{Value: 1}, study.Pressure, []string{`""`, "pressure", "Pa"}},
+		{study.Quantity{Value: math.NaN(), Unit: "Pa"}, study.Pressure, []string{"NaN", "finite"}},
+		{study.Quantity{Value: math.Inf(1), Unit: "m"}, study.Length, []string{"+Inf", "finite"}},
+		{study.Quantity{Value: 1, Unit: "m"}, study.Dimension(99), []string{"99", "dimension"}},
+	}
+	for _, c := range cases {
+		_, err := c.q.In(c.dim)
+		for _, part := range c.parts {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Errorf("%v: got %v, want an error with %q", c.q, err, part)
+			}
+		}
+	}
+}

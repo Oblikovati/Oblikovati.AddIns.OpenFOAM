@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package study holds the typed flow study, the one source that the later
+// packages read to make a case.
+package study
+
+import (
+	"fmt"
+	"slices"
+)
+
+// PatchID names one flow patch: F0001 for a face, L0001 for a lid. An ID is
+// never used again in one study.
+type PatchID string
+
+// DomainKind tells which volume the fluid fills.
+type DomainKind string
+
+// The domain kinds.
+const (
+	DomainInternal  DomainKind = "internal"
+	DomainFluidBody DomainKind = "fluidBody"
+)
+
+// ConditionKind is the intent of a boundary condition.
+type ConditionKind string
+
+// The condition kinds.
+const (
+	ConditionFlowRateInlet      ConditionKind = "flowRateInlet"
+	ConditionVelocityInlet      ConditionKind = "velocityInlet"
+	ConditionTotalPressureInlet ConditionKind = "totalPressureInlet"
+	ConditionPressureOutlet     ConditionKind = "pressureOutlet"
+	ConditionSlipWall           ConditionKind = "slipWall"
+	ConditionMovingWall         ConditionKind = "movingWall"
+)
+
+// Fluid is an incompressible fluid with constant properties.
+type Fluid struct {
+	Name                  string  `json:"name"`
+	DensityKgM3           float64 `json:"densityKgM3"`
+	KinematicViscosityM2S float64 `json:"kinematicViscosityM2S"`
+}
+
+// Opening is a patch through which fluid enters or leaves. Loop 0 means that
+// the face itself is the opening.
+type Opening struct {
+	Patch   PatchID `json:"patch"`
+	FaceKey string  `json:"faceKey"`
+	Loop    int     `json:"loop"`
+}
+
+// PatchBinding relates a face patch to the host face key.
+type PatchBinding struct {
+	Patch   PatchID `json:"patch"`
+	FaceKey string  `json:"faceKey"`
+}
+
+// Condition is one boundary condition on one patch.
+type Condition struct {
+	ID        string        `json:"id"`
+	Kind      ConditionKind `json:"kind"`
+	Patch     PatchID       `json:"patch"`
+	Value     Quantity      `json:"value"`
+	Direction [3]float64    `json:"direction"`
+}
+
+// MeshRequest is the mesh that the user asks for.
+type MeshRequest struct {
+	CellsAcrossOpening int     `json:"cellsAcrossOpening"`
+	SurfaceLevel       int     `json:"surfaceLevel"`
+	Layers             int     `json:"layers"`
+	MaxCells           int     `json:"maxCells"`
+	LayerGrowth        float64 `json:"layerGrowth"`
+}
+
+// StopRules tell when the solver stops.
+type StopRules struct {
+	MaxIterations   int     `json:"maxIterations"`
+	StableWindow    int     `json:"stableWindow"`
+	ResidualTarget  float64 `json:"residualTarget"`
+	StableTolerance float64 `json:"stableTolerance"`
+}
+
+// Study is the complete description of one simulation.
+type Study struct {
+	Format     int            `json:"format"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Domain     DomainKind     `json:"domain"`
+	Fluid      Fluid          `json:"fluid"`
+	Faces      []PatchBinding `json:"faces,omitempty"`
+	Openings   []Opening      `json:"openings,omitempty"`
+	Conditions []Condition    `json:"conditions,omitempty"`
+	Mesh       MeshRequest    `json:"mesh"`
+	Stop       StopRules      `json:"stop"`
+	NextFace   int            `json:"nextFace"` // number of the last face ID that was given
+	NextLid    int            `json:"nextLid"`  // number of the last lid ID that was given
+}
+
+// New returns an internal-flow study with the default mesh and stop rules.
+//
+//	s := study.New("S1", "Pipe")
+func New(id, name string) Study {
+	return Study{
+		Format: EnvelopeFormat, ID: id, Name: name, Domain: DomainInternal,
+		Mesh: MeshRequest{CellsAcrossOpening: 12, SurfaceLevel: 1, Layers: 3, LayerGrowth: 1.2, MaxCells: 2_000_000},
+		Stop: StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-5, StableTolerance: 1e-3},
+	}
+}
+
+// BindFace returns the patch ID of a CAD face, and makes one for a new face.
+//
+//	id := s.BindFace("face-a") // "F0001"
+func (s *Study) BindFace(faceKey string) PatchID {
+	i := slices.IndexFunc(s.Faces, func(b PatchBinding) bool { return b.FaceKey == faceKey })
+	if i >= 0 {
+		return s.Faces[i].Patch
+	}
+	s.NextFace++
+	id := PatchID(fmt.Sprintf("F%04d", s.NextFace))
+	s.Faces = append(s.Faces, PatchBinding{Patch: id, FaceKey: faceKey})
+	return id
+}
+
+// AddOpening returns the patch ID of one loop of a face, and makes one for a
+// new loop. Loop 0 makes the face itself the opening.
+//
+//	id := s.AddOpening("face-a", 1) // "L0001"
+func (s *Study) AddOpening(faceKey string, loop int) PatchID {
+	i := slices.IndexFunc(s.Openings, func(o Opening) bool { return o.FaceKey == faceKey && o.Loop == loop })
+	if i >= 0 {
+		return s.Openings[i].Patch
+	}
+	s.NextLid++
+	id := PatchID(fmt.Sprintf("L%04d", s.NextLid))
+	s.Openings = append(s.Openings, Opening{Patch: id, FaceKey: faceKey, Loop: loop})
+	return id
+}
+
+// RemoveOpening removes an opening. Its conditions stay, and Check reports
+// them, so that no user input is lost without a message.
+//
+//	s.RemoveOpening("L0001")
+func (s *Study) RemoveOpening(patch PatchID) {
+	s.Openings = slices.DeleteFunc(s.Openings, func(o Opening) bool { return o.Patch == patch })
+}
