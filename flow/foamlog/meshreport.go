@@ -26,29 +26,56 @@ type MeshReport struct {
 	Layers       []LayerRow // from ReadLayers; ReadCheckMesh leaves it empty
 }
 
-// ReadCheckMesh reads a checkMesh log. A log without a verdict is an error.
+// ReadCheckMesh reads a checkMesh log. A log without a verdict is an error. One
+// failed verdict makes the mesh bad, also when the log has "Mesh OK." too.
 //
 //	report, err := foamlog.ReadCheckMesh(logFile)
 func ReadCheckMesh(log io.Reader) (MeshReport, error) {
-	report, verdict := MeshReport{}, false
-	err := forEachLine(log, func(line string) bool {
-		text := strings.TrimSpace(line)
-		switch {
-		case text == "Mesh OK.":
-			report.OK, verdict = true, true
-		case strings.HasPrefix(text, "Failed ") && strings.HasSuffix(text, " mesh checks."):
-			verdict = true
-		case strings.HasPrefix(text, "***"):
-			report.FailedChecks = append(report.FailedChecks, text)
-		case strings.HasPrefix(text, "cells:"):
-			report.Cells = atoiOrZero(strings.TrimSpace(strings.TrimPrefix(text, "cells:")))
-		}
-		return true
-	})
-	if err == nil && !verdict {
-		err = fmt.Errorf("checkMesh log has no verdict: expected \"Mesh OK.\" or \"Failed N mesh checks.\"")
+	check := &meshCheck{}
+	if err := forEachLine(log, check.visit); err != nil {
+		return MeshReport{}, err
 	}
-	return report, err
+	return check.result()
+}
+
+type meshCheck struct {
+	report         MeshReport
+	passed, failed bool // verdicts seen
+	err            error
+}
+
+func (c *meshCheck) visit(line string) bool {
+	text := strings.TrimSpace(line)
+	switch {
+	case text == "Mesh OK.":
+		c.passed = true
+	case strings.HasPrefix(text, "Failed ") && strings.HasSuffix(text, " mesh checks."):
+		c.failed = true
+	case strings.HasPrefix(text, "***"):
+		c.report.FailedChecks = append(c.report.FailedChecks, text)
+	case strings.HasPrefix(text, "cells:"):
+		c.readCells(text)
+	}
+	return c.err == nil
+}
+
+func (c *meshCheck) readCells(text string) {
+	cells, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(text, "cells:")))
+	if err != nil {
+		c.err = fmt.Errorf("checkMesh line %q: expected a whole number of cells", text)
+	}
+	c.report.Cells = cells
+}
+
+func (c *meshCheck) result() (MeshReport, error) {
+	if c.err != nil {
+		return MeshReport{}, c.err
+	}
+	c.report.OK = c.passed && !c.failed
+	if !c.passed && !c.failed {
+		return c.report, fmt.Errorf("checkMesh log has no verdict: expected \"Mesh OK.\" or \"Failed N mesh checks.\"")
+	}
+	return c.report, nil
 }
 
 // The parts of the layer table, in the order of the log.
@@ -74,8 +101,8 @@ func ReadLayers(log io.Reader) ([]LayerRow, error) {
 	if err := forEachLine(log, table.visit); err != nil {
 		return nil, err
 	}
-	if table.err == nil && table.part == inTitle {
-		table.err = fmt.Errorf("layer table ends in its header: expected a line of dashes and rows")
+	if table.err == nil && table.part != beforeTable && len(table.rows) == 0 {
+		table.err = fmt.Errorf("layer table has a header and 0 rows: expected a line of dashes and one row for each patch")
 	}
 	return table.rows, table.err
 }

@@ -68,6 +68,31 @@ func TestCheckMesh(t *testing.T) {
 	}
 }
 
+func TestOneFailedVerdictMakesTheMeshBad(t *testing.T) {
+	failed, ok := " ***bad cells\nFailed 1 mesh checks.\n", "Mesh OK.\n"
+	for _, log := range []string{ok + failed, failed + ok} {
+		got, err := foamlog.ReadCheckMesh(strings.NewReader(log))
+		if err != nil || got.OK || !slices.Equal(got.FailedChecks, []string{"***bad cells"}) {
+			t.Errorf("%q: got %+v, %v", log, got, err)
+		}
+	}
+}
+
+func TestUnreadableCellCount(t *testing.T) {
+	_, err := foamlog.ReadCheckMesh(strings.NewReader("    cells:            many\nMesh OK.\n"))
+	if err == nil || !strings.Contains(err.Error(), "many") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestLayerTableWithoutRows(t *testing.T) {
+	for _, log := range []string{layerHeader, layerHeader + "\nEnd\n", "patch faces    layers  overall thickness\n"} {
+		if rows, err := foamlog.ReadLayers(strings.NewReader(log)); err == nil {
+			t.Errorf("%q: got %+v, want an error", log, rows)
+		}
+	}
+}
+
 func TestCheckMeshWithoutVerdict(t *testing.T) {
 	got, err := foamlog.ReadCheckMesh(strings.NewReader("    cells:            5\n"))
 	if err == nil || got.OK {

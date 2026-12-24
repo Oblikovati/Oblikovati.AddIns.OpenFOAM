@@ -33,7 +33,7 @@ var rankPrefix = regexp.MustCompile(`^\[(\d+)\] ?`)
 //	fatal, err := foamlog.FindFatal(logFile)
 func FindFatal(log io.Reader) (*Fatal, error) {
 	collected := &fatalCollector{}
-	if err := forEachLine(log, collected.visit); err != nil {
+	if err := forEachLineAndRest(log, collected.visit); err != nil {
 		return nil, err
 	}
 	return collected.result(), nil
@@ -46,7 +46,7 @@ type fatalCollector struct {
 	last   *fatalBlock // gets the lines that have no rank prefix
 }
 
-func (c *fatalCollector) visit(line string) bool {
+func (c *fatalCollector) visit(line string, cut bool) bool {
 	rank, text := splitRank(line)
 	if at := strings.Index(text, fatalHeader); at >= 0 {
 		c.open(rank, text[at:])
@@ -56,7 +56,7 @@ func (c *fatalCollector) visit(line string) bool {
 		return false
 	}
 	if block := c.blockFor(rank, text); block != nil {
-		block.add(text)
+		block.add(text, cut)
 		c.last = block
 	}
 	return true

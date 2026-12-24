@@ -18,7 +18,7 @@ const (
 	maxMessageLines = 100
 )
 
-var fileLine = regexp.MustCompile(`^file: (.*?)(?: (?:at|from) line (\d+).*|\.)?$`)
+var fileLine = regexp.MustCompile(`^file: (.*?)(?: (?:at|from) line(?: (\d+))?.*|\.)?$`)
 
 // fatalBlock is one fatal block while its lines come in.
 type fatalBlock struct {
@@ -30,12 +30,15 @@ type fatalBlock struct {
 	done  bool
 }
 
-// add takes one line. The message ends before "file:" or "From".
-func (b *fatalBlock) add(text string) {
+// add takes one line. The message ends before "file:" or "From". A cut line
+// gives no file: its path or line number can be incomplete.
+func (b *fatalBlock) add(text string, cut bool) {
 	switch {
 	case b.done:
 	case strings.HasPrefix(text, "file: "):
-		b.locate(strings.TrimSpace(text))
+		if !cut {
+			b.locate(strings.TrimSpace(text))
+		}
 		b.done = true
 	case strings.HasPrefix(text, "    From "):
 		b.done = true

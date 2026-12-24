@@ -3,6 +3,8 @@
 package foamlog_test
 
 import (
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -88,6 +90,40 @@ func TestTailStartsAgainAfterANewStart(t *testing.T) {
 		if got := times(next(t, tail)); len(got) == 0 || got[0] != 7 {
 			t.Errorf("%s: got times %v, want them from 7", name, got)
 		}
+	}
+}
+
+func TestTailSeesARewriteWithAnEqualLastLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.dat")
+	appendText(t, path, "# Time\tp\n1 2\n2 9\n")
+	tail := foamlog.NewTail(path)
+	next(t, tail)
+	if err := os.WriteFile(path, []byte("# Time\tp\n1 5\n2 9\n3 9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := times(next(t, tail)); !slices.Equal(got, []float64{1, 2, 3}) {
+		t.Fatalf("got times %v", got)
+	}
+}
+
+func TestTailSeesANewFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.dat")
+	appendText(t, path, "1 2\n")
+	tail := foamlog.NewTail(path)
+	next(t, tail)
+	appendText(t, path+".new", "1 2\n2 3\n")
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+	if got := times(next(t, tail)); !slices.Equal(got, []float64{1, 2}) {
+		t.Fatalf("got times %v", got)
+	}
+}
+
+func TestColumnsReportsAReadError(t *testing.T) {
+	var cause *fs.PathError
+	if _, err := foamlog.Columns(t.TempDir()); !errors.As(err, &cause) {
+		t.Fatalf("got %v, want the read error", err)
 	}
 }
 

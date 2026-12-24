@@ -132,6 +132,15 @@ func TestFatalBlockWithoutFrom(t *testing.T) {
 	}
 }
 
+func TestFileLineWithoutALineNumber(t *testing.T) {
+	for _, tail := range []string{" at line [2] ", " from line [2]", " at line"} {
+		log := "[0] --> FOAM FATAL IO ERROR: (openfoam-2512)\n[0] bad\n[0] file: system/fvSolution/SIMPLE" + tail + "\n"
+		if got := findFatal(t, log); got.File != "system/fvSolution/SIMPLE" || got.Line != 0 {
+			t.Errorf("%q: got %+v", tail, got)
+		}
+	}
+}
+
 func TestLineOfAnyLength(t *testing.T) {
 	log := strings.Repeat("x", 3<<20) + "\n" + missingEntryLog
 	if got := findFatal(t, log); got.Line != 4 {

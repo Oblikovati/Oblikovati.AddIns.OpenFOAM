@@ -14,8 +14,16 @@ import (
 // line is skipped, thus the memory for a log has a limit.
 const maxLineBytes = 64 << 10
 
-// forEachLine gives each line of a log without its end, until visit is false.
+// forEachLine gives each complete line of a log without its end, until visit is
+// false. A last line without its end is from a cut log: a number or a path in it
+// can look right and be wrong, thus visit does not get it.
 func forEachLine(log io.Reader, visit func(line string) bool) error {
+	return forEachLineAndRest(log, func(line string, cut bool) bool { return cut || visit(line) })
+}
+
+// forEachLineAndRest also gives a last line without its end, with cut true. Use
+// such a line only as text for a person.
+func forEachLineAndRest(log io.Reader, visit func(line string, cut bool) bool) error {
 	reader := bufio.NewReaderSize(log, maxLineBytes)
 	for {
 		line, err := readLine(reader)
@@ -25,7 +33,7 @@ func forEachLine(log io.Reader, visit func(line string) bool) error {
 		if err != nil && !errors.Is(err, io.EOF) {
 			return fmt.Errorf("read log: %w", err)
 		}
-		if !visit(strings.TrimRight(line, "\r\n")) {
+		if !visit(strings.TrimRight(line, "\r\n"), errors.Is(err, io.EOF)) {
 			return nil
 		}
 	}

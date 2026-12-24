@@ -29,6 +29,15 @@ func TestReadConvergence(t *testing.T) {
 	}
 }
 
+func TestUnreadableIterationNumber(t *testing.T) {
+	for _, line := range []string{"SIMPLE solution converged in many iterations", "Time = soon"} {
+		_, _, err := foamlog.ReadConvergence(strings.NewReader("Time = 1\n" + line + "\n"))
+		if err == nil || !strings.Contains(err.Error(), line) {
+			t.Errorf("%q: got %v", line, err)
+		}
+	}
+}
+
 func TestReadersReportAReadError(t *testing.T) {
 	broken := errors.New("disk gone")
 	reader := iotest.ErrReader(broken)

@@ -5,8 +5,10 @@ package foamlog
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"math"
@@ -24,17 +26,17 @@ type Row struct {
 
 // Tail reads a monitor file while the solver writes it.
 type Tail struct {
-	path   string
-	offset int64  // the end of the last complete line that was read
-	header []byte // the comment lines at the start of the file
-	last   []byte // the line that ends at offset
+	path     string
+	offset   int64       // the end of the last complete line that was read
+	file     fs.FileInfo // the file of the last call, or nil
+	consumed hash.Hash   // of the bytes up to offset
 }
 
 // NewTail reads the file at path from its start. The file need not exist yet.
 //
 //	tail := foamlog.NewTail(filepath.Join(folder, "postProcessing/residuals/0/solverInfo.dat"))
 func NewTail(path string) *Tail {
-	return &Tail{path: path}
+	return &Tail{path: path, consumed: sha256.New()}
 }
 
 // Next gives the complete rows that are new since the last call. After a new
@@ -50,26 +52,45 @@ func (t *Tail) Next() ([]Row, error) {
 		return nil, fmt.Errorf("open monitor file: %w", err)
 	}
 	defer func() { _ = file.Close() }() // read only: no data can be lost
-	if !t.sameRun(file) {
-		*t = Tail{path: t.path}
-	}
-	if _, err := file.Seek(t.offset, io.SeekStart); err != nil {
-		return nil, fmt.Errorf("seek in monitor file: %w", err)
+	if err := t.resume(file); err != nil {
+		return nil, fmt.Errorf("read monitor file %q: %w", t.path, err)
 	}
 	return t.consume(bufio.NewReader(file))
 }
 
-// sameRun is false when the file is shorter than before or has other text at the
-// places that were read. A new start can have the same header and be longer, thus
-// the last line is compared also.
-func (t *Tail) sameRun(file io.ReaderAt) bool {
-	return holdsAt(file, 0, t.header) && holdsAt(file, t.offset-int64(len(t.last)), t.last)
+// resume puts file at the first byte that was not read. That is byte 0 for
+// another file, and for a file that does not start with the bytes that were read.
+func (t *Tail) resume(file *os.File) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	same, err := t.sameRun(file, info)
+	if err != nil {
+		return err
+	}
+	if !same {
+		t.offset, t.consumed = 0, sha256.New()
+	}
+	t.file = info
+	_, err = file.Seek(t.offset, io.SeekStart)
+	return err
 }
 
-func holdsAt(file io.ReaderAt, at int64, want []byte) bool {
-	got := make([]byte, len(want))
-	n, _ := file.ReadAt(got, at) // a short read gives n below len(want)
-	return n == len(want) && bytes.Equal(got, want)
+// sameRun compares all bytes that were read, through their hash. A solver that
+// starts again can write an equal header and equal last line in the same file,
+// thus a part of the bytes is not enough. When all of them are equal, the rows
+// that Next gave are rows of this file, and reading on is correct.
+func (t *Tail) sameRun(file io.ReaderAt, info fs.FileInfo) (bool, error) {
+	if t.file != nil && !os.SameFile(t.file, info) {
+		return false, nil
+	}
+	now := sha256.New()
+	n, err := io.Copy(now, io.NewSectionReader(file, 0, t.offset))
+	if err != nil {
+		return false, err
+	}
+	return n == t.offset && bytes.Equal(now.Sum(nil), t.consumed.Sum(nil)), nil
 }
 
 // consume reads all complete lines. It goes on after a bad line, and gives the
@@ -95,11 +116,8 @@ func (t *Tail) consume(reader *bufio.Reader) (rows []Row, firstBad error) {
 }
 
 func (t *Tail) advance(line []byte) {
-	if t.offset == int64(len(t.header)) && line[0] == '#' {
-		t.header = append(t.header, line...)
-	}
 	t.offset += int64(len(line))
-	t.last = line
+	_, _ = t.consumed.Write(line) // a hash.Hash gives no write error
 }
 
 // parseRow is not ok for comments, empty lines, and bad lines.
@@ -143,6 +161,9 @@ func Columns(path string) ([]string, error) {
 	reader := bufio.NewReader(file)
 	for {
 		line, err := reader.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("read monitor file %q: %w", path, err)
+		}
 		if err != nil || !strings.HasPrefix(line, "#") {
 			return nil, fmt.Errorf("monitor file %q: line %q: expected a complete \"# Time\" line before the rows", path, line)
 		}
