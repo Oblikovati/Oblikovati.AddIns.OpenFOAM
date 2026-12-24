@@ -8,8 +8,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -23,12 +21,7 @@ const (
 	reasonLines = 10
 	// tailBytes is more than the usual size of that part.
 	tailBytes = 8 << 10
-	// containerCase is the case folder in the messages of a container.
-	containerCase = "/work"
 )
-
-// rankFolder is the folder of one rank, or of all ranks with collated files.
-var rankFolder = regexp.MustCompile(`^processors?\d+(_[\d-]+)?/`)
 
 // programEnd is what is known after the end of one program.
 type programEnd struct {
@@ -82,7 +75,7 @@ func fatalReport(program string, fatal *foamlog.Fatal, folder string, sources ca
 	message, _, _ := strings.Cut(fatal.Message, "\n")
 	reason := program + " ends with " + fatal.Kind
 	if fatal.File != "" {
-		reason += " in " + caseRelative(fatal.File, folder)
+		reason += " in " + foamrun.CaseRelative(fatal.File, folder)
 	}
 	return StageReport{Outcome: Failed, Reason: reason + ": " + message, SourceID: nearestSource(fatal.File, folder, sources), Fatal: fatal}
 }
@@ -135,24 +128,11 @@ func lastLines(path string) ([]string, error) {
 // nearestSource gives the source of the longest entry of the map that contains the
 // place, or "" when the map does not have the place.
 func nearestSource(file, folder string, sources casegen.SourceMap) string {
-	place := caseRelative(file, folder)
+	place := foamrun.CaseRelative(file, folder)
 	for ; place != "." && place != "/"; place = path.Dir(place) {
 		if source, found := sources[place]; found {
 			return source
 		}
 	}
 	return ""
-}
-
-// caseRelative removes the case folder and the folder of a rank from a place. A
-// native run writes the absolute path, and a container its own folder.
-func caseRelative(file, folder string) string {
-	place := path.Clean(filepath.ToSlash(file))
-	for _, root := range []string{filepath.ToSlash(folder), containerCase} {
-		if rest, inside := strings.CutPrefix(place, root+"/"); inside {
-			place = rest
-			break
-		}
-	}
-	return rankFolder.ReplaceAllString(place, "")
 }

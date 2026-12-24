@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -31,7 +30,8 @@ type Exit struct {
 // Runner starts one program, writes its complete output to the log file, and
 // stops it with the ladder when the context is cancelled. Run returns after the
 // end of the program, its children, and its container. An exit code or a stop is
-// not an error; an error is a program that did not start or a step that failed.
+// not an error; an error is a program that did not start, a step that failed, or an
+// error of OnStart.
 type Runner interface {
 	Run(ctx context.Context, spec ProcessSpec, logPath string, ladder StopLadder) (Exit, error)
 }
@@ -78,15 +78,22 @@ func startLogged(spec ProcessSpec, log *os.File) (*program, error) {
 
 func (r runner) supervise(ctx context.Context, p *program, spec ProcessSpec, ladder StopLadder) (Exit, error) {
 	var stoppedBy string
-	var fault error
-	select {
-	case <-p.exited:
-	case <-ctx.Done():
-		stoppedBy, fault = r.stop(p, spec, ladder)
+	fault := p.report(spec)
+	if fault == nil {
+		stoppedBy, fault = r.await(ctx, p, spec, ladder)
 	}
 	stays := p.end()
 	fault = errors.Join(fault, stays, p.waitFault(), r.removeContainer(p, spec.RemoveArgv))
 	return Exit{Code: p.exitCode(), StoppedBy: stoppedBy}, fault
+}
+
+func (r runner) await(ctx context.Context, p *program, spec ProcessSpec, ladder StopLadder) (string, error) {
+	select {
+	case <-p.exited:
+		return "", nil
+	case <-ctx.Done():
+		return r.stop(p, spec, ladder)
+	}
 }
 
 // stop goes through the ladder and names the step that ended the program. After
@@ -150,12 +157,5 @@ func (r runner) removeContainer(p *program, removeArgv []string) error {
 	if len(removeArgv) == 0 || p.exitCode() == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), r.containerLimit)
-	defer cancel()
-	_, err := commandOutput(ctx, removeArgv)
-	// Podman 3 and old Docker versions refuse to remove an absent container.
-	if err == nil || strings.Contains(strings.ToLower(err.Error()), "no such container") {
-		return nil
-	}
-	return fmt.Errorf("the container can still run: %w", err)
+	return removeNamed(context.Background(), removeArgv, r.containerLimit)
 }

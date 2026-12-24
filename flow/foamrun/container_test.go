@@ -46,6 +46,9 @@ func TestContainerRunsAsTheUserWithoutNetwork(t *testing.T) {
 	if !slices.Equal(got.RemoveArgv, []string{"docker", "rm", "-f", name}) {
 		t.Fatalf("remove command %q", got.RemoveArgv)
 	}
+	if got.Engine != "docker" || got.Container != name {
+		t.Fatalf("engine %q and container %q, want docker and %q", got.Engine, got.Container, name)
+	}
 }
 
 func TestOnlyRootlessPodmanKeepsTheUserID(t *testing.T) {

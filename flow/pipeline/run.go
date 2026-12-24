@@ -6,6 +6,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -73,9 +74,9 @@ func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scal
 	if err := e.checkStart(scale, ranks); err != nil {
 		return report, err
 	}
-	release, err := e.Store.lock(ctx, s.ID)
+	lock, err := e.Store.lock(ctx, s.ID)
 	if err == nil {
-		defer release()
+		defer lock.release()
 	}
 	if ctx.Err() != nil { // the case of the last run stays
 		report.Outcome = Stopped
@@ -88,7 +89,7 @@ func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scal
 	if err != nil {
 		return report, err
 	}
-	run := &caseRun{engine: e, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
+	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
 	return run.stages(ctx), nil
 }
 
@@ -112,6 +113,7 @@ func (e Engine) checkStart(scale float64, ranks int) error {
 // caseRun is one run in one case folder.
 type caseRun struct {
 	engine Engine
+	lock   *caseLock
 	folder string
 	made   casegen.Case
 	study  study.Study
@@ -155,11 +157,19 @@ func (r *caseRun) start(ctx context.Context, request foamrun.Request, ladder foa
 		end.err = err
 		return end
 	}
+	spec.OnStart = r.lock.recordProgram
 	end.exit, end.err = r.engine.Runner.Run(ctx, spec, end.logPath, ladder)
-	if end.err != nil && end.exit.StoppedBy == "" && ctx.Err() != nil { // the cancel came before the start
+	if cancelledBeforeStart(ctx, end) {
 		end.exit.StoppedBy, end.err = "before the start", nil
 	}
 	return end
+}
+
+// cancelledBeforeStart is false for each fault of the runner itself. Such a fault,
+// for example a container that can still run, must stay in the report, also when a
+// cancel comes at the same time.
+func cancelledBeforeStart(ctx context.Context, end programEnd) bool {
+	return ctx.Err() != nil && end.exit.Code == -1 && end.exit.StoppedBy == "" && errors.Is(end.err, ctx.Err())
 }
 
 func (r *caseRun) judge(end programEnd) StageReport {

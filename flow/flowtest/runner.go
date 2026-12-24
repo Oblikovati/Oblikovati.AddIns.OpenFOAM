@@ -28,6 +28,10 @@ type Script struct {
 	AtStart, BeforeEnd func(caseFolder string)
 }
 
+// ScriptedProcess is the process ID that ScriptedRunner reports. It is above the
+// largest ID of each system, so that no test can end a real process with it.
+const ScriptedProcess = 1 << 30
+
 // ScriptedRunner is a foamrun.Runner that starts no process. It records the calls.
 type ScriptedRunner struct {
 	Scripts map[string]Script // by program name
@@ -50,16 +54,25 @@ func (r *ScriptedRunner) Run(ctx context.Context, spec foamrun.ProcessSpec, logP
 	}
 	r.record("start " + line)
 	defer r.record("end " + line)
-	callHook(script.AtStart, spec.Dir)
-	defer callHook(script.BeforeEnd, spec.Dir)
-	if script.UntilCancel {
+	if spec.OnStart != nil {
+		if err := spec.OnStart(foamrun.StartedProgram{Process: ScriptedProcess}); err != nil {
+			return foamrun.Exit{Code: -1}, err
+		}
+	}
+	return script.play(ctx, spec.Dir, logPath, ladder)
+}
+
+func (s Script) play(ctx context.Context, caseFolder, logPath string, ladder foamrun.StopLadder) (foamrun.Exit, error) {
+	callHook(s.AtStart, caseFolder)
+	defer callHook(s.BeforeEnd, caseFolder)
+	if s.UntilCancel {
 		<-ctx.Done()
 		if ladder.Trigger == nil {
 			return foamrun.Exit{Code: -1, StoppedBy: "signal"}, os.WriteFile(logPath, []byte("Create time\n"), 0o600)
 		}
-		script.Exit, script.Err = foamrun.Exit{StoppedBy: "trigger"}, ladder.Trigger()
+		s.Exit, s.Err = foamrun.Exit{StoppedBy: "trigger"}, ladder.Trigger()
 	}
-	return script.Exit, errors.Join(script.Err, script.write(spec.Dir, logPath))
+	return s.Exit, errors.Join(s.Err, s.write(caseFolder, logPath))
 }
 
 func callHook(hook func(string), caseFolder string) {

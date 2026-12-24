@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"oblikovati.org/flow/flow/foamlog"
+	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/vtp"
 )
@@ -88,6 +89,7 @@ func (r *caseRun) nameLeak(report StageReport, logPath string) StageReport {
 	if err != nil || !leaks {
 		return report
 	}
+	leakFile = foamrun.CaseRelative(leakFile, r.folder)
 	report.Reason = "leak: " + leakFile
 	var leak vtp.PolyData
 	err = readFile(filepath.Join(r.folder, filepath.FromSlash(leakFile)), func(file io.Reader) (err error) {

@@ -6,12 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"oblikovati.org/flow/flow/foamrun"
 )
 
 // leaveLock writes the lock file of a different process for the study S1.
@@ -39,11 +42,20 @@ func leaveLockText(t *testing.T, store Store, text string) (path string) {
 
 func mustStart(t *testing.T, process int) string {
 	t.Helper()
-	start, err := processStart(process)
+	start, err := foamrun.ProcessStart(process)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return start
+}
+
+func thisHost(t *testing.T) string {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host
 }
 
 func expectLocked(t *testing.T, store Store) {
@@ -74,7 +86,7 @@ func TestLockIsAFileUntilTheRelease(t *testing.T) {
 
 func TestLockOfALiveProcessIsRefused(t *testing.T) {
 	store, other := testStore(t), os.Getppid()
-	leaveLock(t, store, lockOwner{Process: other, Start: mustStart(t, other)})
+	leaveLock(t, store, lockOwner{Host: thisHost(t), Process: other, Start: mustStart(t, other)})
 	for range 2 { // the first refusal must not block the second one
 		if _, err := store.Lock("S1"); err == nil || !strings.Contains(err.Error(), strconv.Itoa(other)) {
 			t.Fatalf("got the error %v, want one that names the process %d", err, other)
@@ -87,24 +99,21 @@ func TestLockOfADeadProcessIsTaken(t *testing.T) {
 	if err := ended.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := processStart(ended.Process.Pid); !errors.Is(err, errNoProcess) {
-		t.Fatalf("got the error %v for a process that ended, want %v", err, errNoProcess)
-	}
 	store := testStore(t)
-	leaveLock(t, store, lockOwner{Process: ended.Process.Pid, Start: "1"})
+	leaveLock(t, store, lockOwner{Host: thisHost(t), Process: ended.Process.Pid, Start: "1"})
 	expectLocked(t, store)
 }
 
 // The system uses process IDs again, so the ID alone is no proof.
 func TestLockOfAnOlderProcessWithTheSameIDIsTaken(t *testing.T) {
 	store := testStore(t)
-	leaveLock(t, store, lockOwner{Process: os.Getppid(), Start: "an older process"})
+	leaveLock(t, store, lockOwner{Host: thisHost(t), Process: os.Getppid(), Start: "an older process"})
 	expectLocked(t, store)
 }
 
 func TestAnUnreadableLockIsRefused(t *testing.T) {
 	store := testStore(t)
-	for _, text := range []string{"", "{}", "process 12"} {
+	for _, text := range []string{"", "{}", "process 12", `{"process":12,"start":"1"}`} {
 		path := leaveLockText(t, store, text)
 		if _, err := store.Lock("S1"); err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("got the error %v for the lock %q, want one that names %s", err, text, path)
@@ -116,8 +125,8 @@ func TestAnUnreadableLockIsRefused(t *testing.T) {
 // that the other one made in the meantime.
 func TestRemoveDeadLockKeepsANewLock(t *testing.T) {
 	path := leaveLockText(t, testStore(t), "new lock")
-	if err := removeDeadLock(path, []byte("dead lock")); err == nil {
-		t.Fatal("got no error for a lock that changed")
+	if err := removeDeadLock(path, []byte("dead lock")); err != nil {
+		t.Fatal(err)
 	}
 	if text, err := os.ReadFile(path); err != nil || string(text) != "new lock" {
 		t.Fatalf("got %q and the error %v, want the new lock", text, err)
@@ -127,6 +136,40 @@ func TestRemoveDeadLockKeepsANewLock(t *testing.T) {
 	}
 	if err := removeDeadLock(path, []byte("new lock")); err != nil {
 		t.Fatalf("got the error %v for a lock that is gone", err)
+	}
+}
+
+// The process ID of a different computer says nothing about the processes here.
+func TestLockOfADifferentComputerIsRefused(t *testing.T) {
+	store := testStore(t)
+	leaveLock(t, store, lockOwner{Host: "workstation-7", Process: os.Getppid(), Start: "an older process"})
+	if _, err := store.Lock("S1"); err == nil || !strings.Contains(err.Error(), "workstation-7") {
+		t.Fatalf("got the error %v, want one that names the computer", err)
+	}
+}
+
+// The quicker program has already replaced the dead lock that this one has read.
+func TestTheSlowerProgramNamesTheNewOwner(t *testing.T) {
+	store, other := testStore(t), os.Getppid()
+	leaveLock(t, store, lockOwner{Host: thisHost(t), Process: other, Start: mustStart(t, other)})
+	if err := removeDeadLock(store.root+"/S1"+lockSuffix, []byte("dead lock")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Lock("S1"); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("process %d runs this study", other)) {
+		t.Fatalf("got the error %v, want one that names the process %d", err, other)
+	}
+}
+
+func TestPutBackKeepsANewerLock(t *testing.T) {
+	path := leaveLockText(t, testStore(t), "newer lock")
+	if err := os.WriteFile(path+"-1", []byte("new lock"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := putBack(path+"-1", path); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := os.ReadFile(path); err != nil || string(text) != "newer lock" {
+		t.Fatalf("got %q and the error %v, want the newer lock", text, err)
 	}
 }
 
@@ -153,13 +196,5 @@ func TestLockWaitsForTheSameStudyOnly(t *testing.T) {
 func TestLockRefusesAWrongStudyID(t *testing.T) {
 	if _, err := testStore(t).Lock("../S1"); err == nil {
 		t.Fatal("got no error")
-	}
-}
-
-func TestProcessStartIsStableAndDifferent(t *testing.T) {
-	first := mustStart(t, os.Getpid())
-	time.Sleep(20 * time.Millisecond) // more than one clock tick
-	if second := mustStart(t, os.Getpid()); first == "" || second != first {
-		t.Fatalf("got the start times %q and %q for this process, want equal ones", first, second)
 	}
 }

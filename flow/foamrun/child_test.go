@@ -27,6 +27,7 @@ var childModes = map[string]func(folder string){
 	"engine": engineChild,
 	"lost":   func(string) { namedEngineChild(true) },
 	"in use": func(string) { namedEngineChild(false) },
+	"host":   hostChild,
 }
 
 // childLife ends a child that a faulty test left behind.

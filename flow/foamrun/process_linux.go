@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package pipeline
+package foamrun
 
 import (
 	"errors"
@@ -15,13 +15,17 @@ import (
 // state, which is the first field after the name of the program.
 const startField = 19
 
-// processStart gives a text that is equal only for the same process: the number of
-// this start of the computer and the time since then. A process that ended but whose
-// parent did not wait for it is no process.
-func processStart(process int) (string, error) {
+// ProcessStart gives a text that is equal only for the same process: the number of
+// this start of the computer and the time since then. The process ID alone is no
+// identity, because the system uses it again. The error is ErrNoProcess for an ID
+// without a process, and also for a process that ended but whose parent did not wait
+// for it.
+//
+// Example: start, err := foamrun.ProcessStart(os.Getpid())
+func ProcessStart(process int) (string, error) {
 	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", process))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
-		return "", errNoProcess
+		return "", ErrNoProcess
 	}
 	if err != nil {
 		return "", err
@@ -32,7 +36,7 @@ func processStart(process int) (string, error) {
 		return "", fmt.Errorf("state of the process %d is %q, expected %d fields or more", process, raw, startField+1)
 	}
 	if fields[0] == "Z" || fields[0] == "X" {
-		return "", errNoProcess
+		return "", ErrNoProcess
 	}
 	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	return strings.TrimSpace(string(boot)) + "/" + fields[startField], err

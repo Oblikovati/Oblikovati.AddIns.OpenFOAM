@@ -30,6 +30,8 @@ func groupOf(started *os.Process) (processGroup, error) {
 	return processGroup{id: started.Pid}, nil
 }
 
+func groupOfLeftover(id int) (processGroup, error) { return processGroup{id: id}, nil }
+
 // askToEnd sends the end signal to the first group and reports whether that is
 // possible on this system. mpirun passes the signal to its ranks.
 func (g processGroup) askToEnd() (bool, error) {
@@ -55,6 +57,13 @@ func (g processGroup) isEmpty() bool {
 }
 
 func (g processGroup) close() {}
+
+// orphansOf finds the rest of a session whose first process ended. The system does
+// not use the ID of a session again while a process is in it.
+func orphansOf(id int) (processGroup, bool) {
+	group := processGroup{id: id}
+	return group, !group.isEmpty()
+}
 
 // String names the processes for an error message.
 func (g processGroup) String() string {

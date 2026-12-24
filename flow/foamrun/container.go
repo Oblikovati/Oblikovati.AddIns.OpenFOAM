@@ -18,8 +18,8 @@ type ContainerConfig struct {
 	Version                 Version
 }
 
-// caseMount is the folder of the case inside the container.
-const caseMount = "/work"
+// CaseMount is the folder of the case inside the container.
+const CaseMount = "/work"
 
 type containerRuntime struct{ config ContainerConfig }
 
@@ -60,6 +60,8 @@ func (c containerRuntime) Process(r Request) (ProcessSpec, error) {
 		StopArgv:   []string{c.config.Engine, "stop", "-t", "10", name},
 		KillArgv:   []string{c.config.Engine, "kill", name},
 		RemoveArgv: removeArguments(c.config.Engine, name),
+		Engine:     c.config.Engine,
+		Container:  name,
 	}, nil
 }
 
@@ -79,6 +81,6 @@ func (c containerRuntime) runArguments(name, caseDir string) []string {
 	if path.Base(c.config.Engine) == "podman" && c.config.UID != 0 {
 		argv = append(argv, "--userns=keep-id")
 	}
-	return append(argv, "--network", "none", "-e", "HOME="+caseMount, "-v", caseDir+":"+caseMount,
-		"-w", caseMount, "--entrypoint", c.config.Launcher, c.config.Image)
+	return append(argv, "--network", "none", "-e", "HOME="+CaseMount, "-v", caseDir+":"+CaseMount,
+		"-w", CaseMount, "--entrypoint", c.config.Launcher, c.config.Image)
 }

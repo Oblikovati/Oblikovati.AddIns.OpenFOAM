@@ -3,31 +3,28 @@
 package pipeline
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
+	"time"
+
+	"oblikovati.org/flow/flow/foamrun"
 )
 
 // lockSuffix is after the study ID, beside the case folder: the folder itself is
 // replaced at the start of each run.
 const lockSuffix = ".lock"
 
-// lockOwner is the content of a lock file. Start is necessary, because the system
-// gives the ID of a process that ended to a new one.
-type lockOwner struct {
-	Process int    `json:"process"`
-	Start   string `json:"start"`
-}
-
-// errNoProcess is the answer of processStart for an ID without a running process.
-var errNoProcess = errors.New("no such process")
+const (
+	// lockAttempts is the number of times that a start tries to get the lock file,
+	// when other programs take or release it at the same time.
+	lockAttempts = 5
+	lockPause    = 20 * time.Millisecond
+)
 
 // folderGates lets one run of this process at a time into a case folder. The lock
 // file cannot do this, because it names only the process.
@@ -52,53 +49,92 @@ func (g *folderGates) gate(folder string) chan struct{} {
 }
 
 // Lock keeps all other runs out of the case of a study until the release. It waits
-// for a run of this process. A run of a different process that is alive is an error,
-// and the lock of a process that ended is taken.
+// for a run of this process. A run of a different process that is alive, or of a
+// different computer, is an error. The lock of a process that ended is taken, after
+// the end of the program that this process left behind.
 //
 //	release, err := store.Lock(s.ID)
 func (s Store) Lock(studyID string) (release func(), err error) {
-	return s.lock(context.Background(), studyID)
+	lock, err := s.lock(context.Background(), studyID)
+	if err != nil {
+		return nil, err
+	}
+	return lock.release, nil
 }
 
-func (s Store) lock(ctx context.Context, studyID string) (release func(), err error) {
+// caseLock is the lock of one run. Its release can be called more than one time.
+type caseLock struct {
+	path    string
+	owner   lockOwner
+	release func()
+}
+
+func (s Store) lock(ctx context.Context, studyID string) (*caseLock, error) {
 	folder, err := s.CaseFolder(studyID)
 	if err != nil {
 		return nil, err
 	}
+	self, err := thisProcess()
+	if err != nil {
+		return nil, err
+	}
+	leaveGate, err := enterGate(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	path := folder + lockSuffix
+	if err := claimLock(ctx, path, self); err != nil {
+		leaveGate()
+		return nil, err
+	}
+	return &caseLock{path: path, owner: self, release: sync.OnceFunc(func() {
+		_ = os.Remove(path) // a lock file that stays names this process, and claimLock takes it
+		leaveGate()
+	})}, nil
+}
+
+// enterGate waits for the other run of this process in the same case folder.
+func enterGate(ctx context.Context, folder string) (leave func(), err error) {
 	gate := processGates.gate(folder)
 	select {
 	case gate <- struct{}{}:
+		return func() { <-gate }, nil
 	case <-ctx.Done():
 		return nil, fmt.Errorf("wait for the run in the case folder %s: %w", folder, ctx.Err())
 	}
-	path := folder + lockSuffix
-	if err := claimLock(path); err != nil {
-		<-gate
-		return nil, err
-	}
-	return sync.OnceFunc(func() {
-		_ = os.Remove(path) // a lock file that stays names this process, and claimLock takes it
-		<-gate
-	}), nil
 }
 
-func claimLock(path string) error {
-	start, err := processStart(os.Getpid())
-	if err != nil {
-		return fmt.Errorf("start time of this process: %w", err)
-	}
-	self := lockOwner{Process: os.Getpid(), Start: start}
-	if err := writeLock(path, self); !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	if err := clearLock(path, self); err != nil {
-		return err
-	}
-	return writeLock(path, self)
+// recordProgram writes the program that has started into the lock file. After a crash
+// of this process, the next start can thus end it.
+func (l *caseLock) recordProgram(started foamrun.StartedProgram) error {
+	owner := l.owner
+	owner.Program = &started
+	return replaceLock(l.path, owner)
 }
 
-// clearLock removes a lock whose owner ended.
-func clearLock(path string, self lockOwner) error {
+// claimLock makes the lock file. When a different program is quicker, the next
+// attempt reads its lock, so that the error names the new owner.
+func claimLock(ctx context.Context, path string, self lockOwner) error {
+	refusal := fmt.Errorf("lock file %s: other programs changed it %d times, expected a lock that stays", path, lockAttempts)
+	for range lockAttempts {
+		err := createLock(path, self)
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		err = clearLock(ctx, path, self)
+		if err != nil && !errors.Is(err, errLockContent) {
+			return err
+		}
+		if err != nil { // the owner can be between the creation and the writing
+			refusal = err
+			time.Sleep(lockPause)
+		}
+	}
+	return refusal
+}
+
+// clearLock removes a lock whose owner ended, after the program that it left behind.
+func clearLock(ctx context.Context, path string, self lockOwner) error {
 	seen, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) { // the owner released it in the meantime
 		return nil
@@ -106,63 +142,17 @@ func clearLock(path string, self lockOwner) error {
 	if err != nil {
 		return fmt.Errorf("lock file: %w", err)
 	}
-	if err := refuseLiveOwner(path, seen, self); err != nil {
+	owner, err := parseOwner(path, seen)
+	if err != nil {
 		return err
+	}
+	if err := refuseLiveOwner(path, owner, self); err != nil {
+		return err
+	}
+	if owner.Program != nil {
+		if err := foamrun.EndLeftover(ctx, *owner.Program); err != nil {
+			return fmt.Errorf("lock file %s: a program of an earlier run cannot be ended: %w", path, err)
+		}
 	}
 	return removeDeadLock(path, seen)
-}
-
-// writeLock makes the file only when it is not there. The sync is for a loss of
-// power, which can leave an empty file that names no process.
-func writeLock(path string, owner lockOwner) error {
-	raw, err := json.Marshal(owner)
-	if err != nil {
-		return err
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return fmt.Errorf("lock file: %w", err)
-	}
-	_, err = file.Write(raw)
-	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
-		return errors.Join(fmt.Errorf("lock file: %w", err), os.Remove(path))
-	}
-	return nil
-}
-
-// refuseLiveOwner gives an error when the owner runs or when that is not known. The
-// caller has the gate of the folder, so a lock of this process itself is a rest.
-func refuseLiveOwner(path string, raw []byte, self lockOwner) error {
-	var owner lockOwner
-	if err := json.Unmarshal(raw, &owner); err != nil || owner.Process <= 0 {
-		return fmt.Errorf("lock file %s has %q, expected a process ID and a start time: remove the file if no other program runs this study", path, raw)
-	}
-	if owner == self {
-		return nil
-	}
-	start, err := processStart(owner.Process)
-	if errors.Is(err, errNoProcess) || (err == nil && start != owner.Start) {
-		return nil
-	}
-	return errors.Join(fmt.Errorf("lock file %s: process %d runs this study, expected no other run: wait for its end or close that program", path, owner.Process), err)
-}
-
-// removeDeadLock removes the lock file that the caller has read. A different
-// program can have replaced it since then, and a removal by name would remove its
-// lock. The file is thus first moved, and then compared.
-func removeDeadLock(path string, seen []byte) error {
-	aside := path + "-" + strconv.Itoa(os.Getpid())
-	err := os.Rename(path, aside)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("take the lock of a process that ended: %w", err)
-	}
-	moved, err := os.ReadFile(aside)
-	if err == nil && bytes.Equal(moved, seen) {
-		return os.Remove(aside)
-	}
-	return errors.Join(fmt.Errorf("lock file %s has now %q, expected %q: a different program took the study", path, moved, seen),
-		err, os.Link(aside, path), os.Remove(aside))
 }

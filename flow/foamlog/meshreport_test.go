@@ -101,15 +101,10 @@ func TestCheckMeshWithoutVerdict(t *testing.T) {
 }
 
 func TestLeakPathFile(t *testing.T) {
-	cases := map[string]string{
-		"/work/postProcessing/constant/leakPath.vtp":        "postProcessing/constant/leakPath.vtp",
-		"/home/x/case/postProcessing/constant/leakPath.vtp": "postProcessing/constant/leakPath.vtp",
-		"/work/constant/leakPath.vtp":                       "constant/leakPath.vtp",
-	}
-	for dumped, want := range cases {
-		got, ok := foamlog.LeakPathFile(strings.NewReader("x\nDumped leak path to \"" + dumped + "\"\n"))
+	for _, want := range []string{"/work/postProcessing/constant/leakPath.vtp", "postProcessing/constant/leakPath.vtp"} {
+		got, ok := foamlog.LeakPathFile(strings.NewReader("x\nDumped leak path to \"" + want + "\"\n"))
 		if !ok || got != want {
-			t.Errorf("%s: got %q, %v; want %q", dumped, got, ok, want)
+			t.Errorf("got %q, %v; want %q", got, ok, want)
 		}
 	}
 	if got, ok := foamlog.LeakPathFile(strings.NewReader("End\n")); ok {

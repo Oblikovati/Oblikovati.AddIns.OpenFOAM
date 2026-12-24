@@ -27,11 +27,18 @@ type Request struct {
 // commands are for a container, which is not a child of the process, and they are
 // empty for a native run: StopArgv asks the container to end, KillArgv ends it
 // immediately, and RemoveArgv makes sure that no container of the name is there.
-// The name is different for each specification, so use one only for one run.
+// The name is different for each specification, so use one only for one run. Engine
+// and Container are the parts of these commands that EndLeftover needs.
+//
+// OnStart can be nil. The runner calls it after the start and before it waits, and
+// it gets what EndLeftover needs after a crash of this process. An error of OnStart
+// ends the program.
 type ProcessSpec struct {
 	Argv                           []string
 	Dir                            string
 	StopArgv, KillArgv, RemoveArgv []string
+	Engine, Container              string
+	OnStart                        func(StartedProgram) error
 }
 
 // Runtime is one usable OpenFOAM installation and the method to start programs

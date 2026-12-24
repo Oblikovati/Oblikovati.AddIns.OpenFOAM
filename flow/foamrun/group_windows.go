@@ -18,11 +18,15 @@ var (
 	assignProcessToJobObject  = kernel32.NewProc("AssignProcessToJobObject")
 	terminateJobObject        = kernel32.NewProc("TerminateJobObject")
 	queryInformationJobObject = kernel32.NewProc("QueryInformationJobObject")
+	setInformationJobObject   = kernel32.NewProc("SetInformationJobObject")
 )
 
 const (
 	createNoWindow                = 0x08000000
+	processSetQuota               = 0x0100
 	jobBasicAccountingInformation = 1
+	jobExtendedLimitInformation   = 9
+	jobLimitKillOnJobClose        = 0x2000
 	killedExitCode                = 1
 )
 
@@ -30,6 +34,20 @@ const (
 type jobAccounting struct {
 	totalUserTime, totalKernelTime, periodUserTime, periodKernelTime      int64
 	pageFaults, totalProcesses, activeProcesses, totalTerminatedProcesses uint32
+}
+
+// jobLimits has the layout of JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
+type jobLimits struct {
+	perProcessUserTime, perJobUserTime int64
+	limitFlags                         uint32
+	minimumWorkingSet                  uintptr
+	maximumWorkingSet                  uintptr
+	activeProcessLimit                 uint32
+	affinity                           uintptr
+	priorityClass, schedulingClass     uint32
+	ioCounters                         [6]uint64
+	processMemory, jobMemory           uintptr
+	peakProcessMemory, peakJobMemory   uintptr
 }
 
 // processGroup is a job object with the started program and its children.
@@ -45,25 +63,56 @@ func isolate(cmd *exec.Cmd) {
 // before this call. A child that it starts in this gap is not in the job, and a
 // stop does not end that child. os/exec cannot start a program inside a job; the
 // correction is a start in the suspended state, or a job list for the new process.
-func groupOf(started *os.Process) (processGroup, error) {
+func groupOf(started *os.Process) (group processGroup, err error) {
+	handleErr := started.WithHandle(func(process uintptr) { group, err = newJob(started.Pid, process) })
+	if handleErr != nil {
+		return processGroup{}, fmt.Errorf("process %d: %w", started.Pid, handleErr)
+	}
+	return group, err
+}
+
+// groupOfLeftover opens the process itself, because a handle of os.FindProcess has no
+// right to put the process in a job.
+func groupOfLeftover(id int) (processGroup, error) {
+	process, err := syscall.OpenProcess(processSetQuota|syscall.PROCESS_TERMINATE, false, uint32(id))
+	if err != nil {
+		return processGroup{}, fmt.Errorf("open the process %d: %w", id, err)
+	}
+	defer func() { _ = syscall.CloseHandle(process) }()
+	return newJob(id, uintptr(process))
+}
+
+func newJob(id int, process uintptr) (processGroup, error) {
 	job, _, err := createJobObject.Call(0, 0)
 	if job == 0 {
-		return processGroup{}, fmt.Errorf("process %d: no job object for it: %w", started.Pid, err)
+		return processGroup{}, fmt.Errorf("process %d: no job object for it: %w", id, err)
 	}
 	group := processGroup{job: syscall.Handle(job)}
-	var assigned uintptr
-	handleErr := started.WithHandle(func(process uintptr) {
-		assigned, _, err = assignProcessToJobObject.Call(job, process)
-	})
-	if handleErr != nil {
-		err = handleErr
-	}
-	if assigned == 0 {
+	if err := group.endWithStarter(); err != nil {
 		group.close()
-		return processGroup{}, fmt.Errorf("process %d: not accepted in a job object: %w", started.Pid, err)
+		return processGroup{}, fmt.Errorf("process %d: %w", id, err)
+	}
+	if assigned, _, err := assignProcessToJobObject.Call(job, process); assigned == 0 {
+		group.close()
+		return processGroup{}, fmt.Errorf("process %d: not accepted in a job object: %w", id, err)
 	}
 	return group, nil
 }
+
+// endWithStarter makes the system end all processes of the job when its last handle
+// closes, thus also after a crash of this process.
+func (g processGroup) endWithStarter() error {
+	limits := jobLimits{limitFlags: jobLimitKillOnJobClose}
+	ok, _, err := setInformationJobObject.Call(uintptr(g.job), jobExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits))
+	if ok == 0 {
+		return fmt.Errorf("limits of its job object: %w", err)
+	}
+	return nil
+}
+
+// orphansOf finds nothing: the system ends the children of a run with its job.
+func orphansOf(int) (processGroup, bool) { return processGroup{}, false }
 
 // askToEnd does nothing: Windows has no end signal for a program without a
 // console window. The kill step follows immediately.

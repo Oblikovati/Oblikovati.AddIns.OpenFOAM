@@ -140,9 +140,9 @@ func parseLayerRow(line string) (LayerRow, error) {
 		Obtained: numbers[2], ThicknessPercent: numbers[4]}, nil
 }
 
-// LeakPathFile gives the file with the path through a hole in the geometry,
-// relative to the case folder. It is false for a log without a leak, and for a
-// log that cannot be read.
+// LeakPathFile gives the file with the path through a hole in the geometry, as the
+// log names it: usually an absolute path as the program sees the case folder. It is
+// false for a log without a leak, and for a log that cannot be read.
 //
 //	file, leaks := foamlog.LeakPathFile(logFile)
 func LeakPathFile(log io.Reader) (string, bool) {
@@ -150,17 +150,9 @@ func LeakPathFile(log io.Reader) (string, bool) {
 	err := forEachLine(log, func(line string) bool {
 		rest, ok := strings.CutPrefix(line, "Dumped leak path to ")
 		if ok {
-			path, found = caseRelative(strings.Trim(rest, `" `)), true
+			path, found = strings.Trim(rest, `" `), true
 		}
 		return !found
 	})
 	return path, found && err == nil
-}
-
-// caseRelative removes the folder of the case, which is /work in a container.
-func caseRelative(path string) string {
-	if at := strings.LastIndex(path, "postProcessing/"); at >= 0 {
-		return path[at:]
-	}
-	return strings.TrimPrefix(path, "/work/")
 }
