@@ -82,6 +82,17 @@ func TestPipeStudyIsReady(t *testing.T) {
 	}
 }
 
+func TestPipeInputIsNewInEachCall(t *testing.T) {
+	in := flowtest.PipeInput()
+	if len(in.Surface.Regions) != 6 || in.Ranks != 4 || in.Study.Conditions[0].ID != "inlet" || in.Study.Conditions[1].ID != "outlet" {
+		t.Fatalf("got %d regions, %d ranks, and the conditions %v, want 6, 4, and inlet and outlet", len(in.Surface.Regions), in.Ranks, in.Study.Conditions)
+	}
+	in.Study.Conditions[0].ID, in.Surface.Regions[0].Patch = "changed", "changed"
+	if again := flowtest.PipeInput(); again.Study.Conditions[0].ID != "inlet" || again.Surface.Regions[0].Patch != "F0001" {
+		t.Fatal("a change of one input is in the next one")
+	}
+}
+
 // The mean velocity in a round bore of 10 mm is 2 mm/s, so the Reynolds number
 // is 20 and the flow is laminar.
 func TestPipeStudyHasAReynoldsNumberOf20(t *testing.T) {

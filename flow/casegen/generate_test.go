@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package casegen_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"oblikovati.org/flow/flow/casegen"
+	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/study"
+)
+
+const (
+	controlPath  = "system/controlDict"
+	solutionPath = "system/fvSolution"
+)
+
+func TestErrorPathLeadsToTheCondition(t *testing.T) {
+	got, err := casegen.Generate(flowtest.PipeInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id := got.Sources["0/U/boundaryField/L0001"]; id != "inlet" {
+		t.Fatalf("source of L0001 is %q, want the condition \"inlet\"", id)
+	}
+	if id := got.Sources["0/p/boundaryField/F0001"]; id != "F0001" {
+		t.Fatalf("source of the default wall is %q, want the patch ID", id)
+	}
+}
+
+func TestGenerateOfThePipe(t *testing.T) {
+	got, _ := generated(t, flowtest.PipeInput())
+	var paths []string
+	for _, f := range got.Files {
+		paths = append(paths, f.Path)
+		compareGolden(t, filepath.Join("testdata", "pipe", filepath.FromSlash(f.Path)), f.Content)
+	}
+	want := []string{
+		pressurePath, velocityPath,
+		"constant/transportProperties", "constant/triSurface/domain.stl", "constant/triSurface/features.obj", "constant/turbulenceProperties",
+		blockMeshPath, controlPath, "system/decomposeParDict", "system/fvSchemes", solutionPath, qualityPath, snappyPath,
+	}
+	slices.Sort(want)
+	if !slices.Equal(paths, want) {
+		t.Fatalf("got the files %q, want %q", paths, want)
+	}
+}
+
+func TestGenerateIsDeterministic(t *testing.T) {
+	first, _ := generated(t, flowtest.PipeInput())
+	for range 19 {
+		next, _ := generated(t, flowtest.PipeInput())
+		if !slices.EqualFunc(first.Files, next.Files, func(a, b casegen.File) bool {
+			return a.Path == b.Path && string(a.Content) == string(b.Content)
+		}) {
+			t.Fatal("an equal study gave different files")
+		}
+	}
+	for _, f := range first.Files {
+		for what, name := range localNames(t) {
+			if regexp.MustCompile(`(^|[^\w.])` + regexp.QuoteMeta(name) + `($|[^\w.])`).Match(f.Content) {
+				t.Errorf("%s has the %s %q", f.Path, what, name)
+			}
+		}
+	}
+}
+
+// localNames gives the facts about this computer and this day that a case must not have.
+func localNames(t *testing.T) map[string]string {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{"host name": host, "user name": account.Username, "folder": folder, "year": fmt.Sprint(time.Now().Year())}
+}
+
+func TestControlDictionaryHasTheLiveChannel(t *testing.T) {
+	_, files := generated(t, flowtest.PipeInput())
+	control := files[controlPath]
+	wantText(t, control, "application simpleFoam;", "startFrom latestTime;", "stopAt endTime;", "endTime 2000;",
+		"runTimeModifiable true;", "writeFormat ascii;", "writePrecision 10;")
+	functions := block(t, control, "functions")
+	for name, want := range map[string][]string{
+		"residuals":             {"type solverInfo;", "fields (p U);"},
+		"openingPressure_L0001": {"type surfaceFieldValue;", "regionType patch;", "name L0001;", "operation areaAverage;", "fields (p);"},
+		"openingFlow_L0001":     {"type surfaceFieldValue;", "regionType patch;", "name L0001;", "operation sum;", "fields (phi);"},
+		"openingPressure_L0002": {"name L0002;"},
+		"openingFlow_L0002":     {"name L0002;"},
+		"wallForce":             {"type forces;", "rho rhoInf;", "rhoInf 998.2;", `patches ("F.*");`},
+		"surfaces":              {"type surfaces;", "surfaceFormat vtk;", "format ascii;", `patches ("F.*");`, "fields (p U);"},
+		"stop":                  {"type abort;", "file \"" + casegen.StopFile + "\";", "action writeNow;"},
+	} {
+		wantText(t, block(t, functions, name), want...)
+	}
+	// surfaceFieldValue stops the solver when its patch does not exist.
+	if strings.Contains(functions, "name F") {
+		t.Errorf("a monitor names one face, and that face can be outside the fluid:\n%s", functions)
+	}
+}
+
+func TestSolverSettingsFollowTheStudy(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Stop.ResidualTarget, in.Ranks = 1e-7, 3
+	_, files := generated(t, in)
+	solution := files[solutionPath]
+	wantText(t, block(t, solution, "residualControl"), "p 1e-07;", "U 1e-07;")
+	wantText(t, block(t, solution, "SIMPLE"), "consistent true;")
+	wantText(t, block(t, solution, "equations"), "U 0.9;")
+	wantText(t, block(t, solution, "p"), "solver GAMG;")
+	wantText(t, block(t, solution, "U"), "solver smoothSolver;")
+	wantText(t, files["system/fvSchemes"], "div(phi,U) bounded Gauss linearUpwind grad(U);", "default steadyState;")
+	wantText(t, files["constant/transportProperties"], "transportModel Newtonian;", "nu 1e-06;")
+	wantText(t, files["constant/turbulenceProperties"], "simulationType laminar;")
+	wantText(t, files["system/decomposeParDict"], "numberOfSubdomains 3;", "method scotch;")
+}
+
+// With 0.9 the solver diverges for a total pressure inlet: measured with OpenFOAM
+// v2512 for pipes with Reynolds numbers of 190 to 1800.
+func TestTotalPressureInletHasMoreRelaxation(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Conditions[0].Kind = study.ConditionTotalPressureInlet
+	in.Study.Conditions[0].Value = study.Quantity{Value: 1, Unit: "Pa"}
+	_, files := generated(t, in)
+	wantText(t, block(t, files[solutionPath], "equations"), "U 0.7;")
+}
+
+// The solver writes only at a multiple of writeInterval, and not at endTime. A run
+// that reaches the maximum must not lose its last result.
+func TestLastIterationIsWritten(t *testing.T) {
+	for maximum, want := range map[int]int{1: 1, 99: 99, 100: 100, 150: 150, 2000: 100, 2003: 2003, 2050: 205, 2_147_483_647: 2_147_483_647} {
+		in := flowtest.PipeInput()
+		in.Study.Stop.MaxIterations = maximum
+		_, files := generated(t, in)
+		wantText(t, files[controlPath], fmt.Sprintf("endTime %d;", maximum), fmt.Sprintf("writeInterval %d;", want))
+	}
+}
+
+func TestGenerateRefusesAStudyWithFindings(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Fluid.DensityKgM3 = 0
+	in.Study.Conditions[0].Value = study.Quantity{Value: 100, Unit: "l/min"}
+	got, err := casegen.Generate(in)
+	if err == nil || len(got.Files) != 0 {
+		t.Fatalf("got %d files and %v, want an error only", len(got.Files), err)
+	}
+	for _, want := range []string{"fluid.missing", "regime.turbulent"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error %q does not have the code %s", err, want)
+		}
+	}
+}
+
+func TestGenerateRefusesPartsThatDoNotFit(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*casegen.Input)
+		want   string
+	}{
+		"no ranks":                    {func(in *casegen.Input) { in.Ranks = 0 }, "0 ranks"},
+		"surface without the opening": {func(in *casegen.Input) { in.Surface.Regions = in.Surface.Regions[:5] }, "L0002"},
+		"snapshot without the face":   {func(in *casegen.Input) { in.Snapshot.Faces = in.Snapshot.Faces[:3] }, "end-1"},
+		"opening without a loop":      {func(in *casegen.Input) { in.Study.Openings[1].Loop = 9 }, "L0002"},
+		"too many cells":              {func(in *casegen.Input) { in.Study.Mesh.MaxCells = 1000 }, "1000"},
+		"wrong inside point":          {func(in *casegen.Input) { in.Seeds.Inside[0] = 1 }, "inside point"},
+	} {
+		in := flowtest.PipeInput()
+		c.change(&in)
+		if _, err := casegen.Generate(in); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want an error with %q", name, err, c.want)
+		}
+	}
+}
+
+func TestNewInputRefusesWhatGenerateRefuses(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	incomplete := flowtest.PipeStudy(snap)
+	incomplete.Conditions = nil
+	if _, err := casegen.NewInput(incomplete, snap, 1); err == nil || !strings.Contains(err.Error(), "condition.missing") {
+		t.Errorf("no conditions: got %v, want the code condition.missing", err)
+	}
+	unbound := flowtest.PipeStudy(snap)
+	unbound.Faces = unbound.Faces[1:]
+	if _, err := casegen.NewInput(unbound, snap, 1); err == nil || !strings.Contains(err.Error(), "bore") {
+		t.Errorf("face without a patch ID: got %v, want an error with the face key", err)
+	}
+	large := flowtest.PipeStudy(snap)
+	large.Mesh.MaxCells = 1000
+	if _, err := casegen.NewInput(large, snap, 1); err == nil || !strings.Contains(err.Error(), "1000") {
+		t.Errorf("too many cells: got %v, want an error with the limit", err)
+	}
+}
+
+// Each place in the source map is in a file of the case, and each value is a
+// condition, a patch, or a field of the study.
+func TestSourcesRelateRealPlacesToTheStudy(t *testing.T) {
+	in := flowtest.PipeInput()
+	got, files := generated(t, in)
+	raw, err := study.Encode(in.Study)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for place, source := range got.Sources {
+		checkPlace(t, files, place)
+		if !isPatchOrCondition(in.Study, source) && !hasJSONField(t, raw, source) {
+			t.Errorf("%s comes from %q, want a condition ID, a patch ID, or a field of the study", place, source)
+		}
+	}
+	for place, want := range map[string]string{
+		"constant/transportProperties":                                                             "fluid",
+		"system/snappyHexMeshDict/geometry":                                                        "domain",
+		"system/snappyHexMeshDict/addLayersControls/layers/F0002":                                  "F0002",
+		"system/snappyHexMeshDict/castellatedMeshControls/refinementSurfaces/domain/regions/L0002": "L0002",
+		"system/controlDict/endTime":                                                               "stop.maxIterations",
+		"system/controlDict/functions/openingPressure_L0002":                                       "outlet",
+		"system/fvSolution/SIMPLE/residualControl":                                                 "stop.residualTarget",
+	} {
+		if got.Sources[place] != want {
+			t.Errorf("%s comes from %q, want %q", place, got.Sources[place], want)
+		}
+	}
+}
+
+// checkPlace follows a path such as system/controlDict/functions/stop.
+func checkPlace(t *testing.T, files map[string]string, place string) {
+	t.Helper()
+	for path, text := range files {
+		if place == path {
+			return
+		}
+		rest, inFile := strings.CutPrefix(place, path+"/")
+		if !inFile {
+			continue
+		}
+		keys := strings.Split(rest, "/")
+		for _, key := range keys[:len(keys)-1] {
+			text = block(t, text, key)
+		}
+		if !regexp.MustCompile(`(?m)^ *` + regexp.QuoteMeta(keys[len(keys)-1]) + `( |$)`).MatchString(text) {
+			t.Errorf("%s is not in the case", place)
+		}
+		return
+	}
+	t.Errorf("%s is in no file of the case", place)
+}
+
+func isPatchOrCondition(s study.Study, id string) bool {
+	return slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.ID == id }) ||
+		slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return string(o.Patch) == id }) ||
+		slices.ContainsFunc(s.Faces, func(b study.PatchBinding) bool { return string(b.Patch) == id })
+}
+
+func hasJSONField(t *testing.T, raw json.RawMessage, path string) bool {
+	t.Helper()
+	for _, name := range strings.Split(path, ".") {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		inner, known := fields[name]
+		if !known {
+			return false
+		}
+		raw = inner
+	}
+	return true
+}

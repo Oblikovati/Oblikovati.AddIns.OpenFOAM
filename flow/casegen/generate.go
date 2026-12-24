@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package casegen
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+
+	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/study"
+)
+
+// NewInput prepares the input of Generate from a study and the facets of its body.
+// The points and the case files then use the same cell size.
+//
+//	in, err := casegen.NewInput(s, snap, 4)
+func NewInput(s study.Study, snap domain.Snapshot, ranks int) (Input, error) {
+	openings, err := readyOpenings(s, snap)
+	if err != nil {
+		return Input{}, err
+	}
+	surface, err := domain.Assemble(s, snap)
+	if err != nil {
+		return Input{}, err
+	}
+	size, err := Size(s, surface, openings.smallestM())
+	if err != nil {
+		return Input{}, err
+	}
+	seeds, err := domain.FindSeeds(s, snap, size.SurfaceM)
+	if err != nil {
+		return Input{}, err
+	}
+	return Input{Study: s, Snapshot: snap, Surface: surface, Seeds: seeds, Ranks: ranks}, nil
+}
+
+// Generate gives all files of the case, sorted by path, and the relation of the
+// case to the study. It refuses a study with findings. Equal input gives equal
+// bytes.
+//
+//	made, err := casegen.Generate(in)
+func Generate(in Input) (Case, error) {
+	if in.Ranks < 1 {
+		return Case{}, fmt.Errorf("the case is for %d ranks, expected 1 or more", in.Ranks)
+	}
+	openings, err := readyOpenings(in.Study, in.Snapshot)
+	if err != nil {
+		return Case{}, err
+	}
+	size, err := Size(in.Study, in.Surface, openings.smallestM())
+	if err != nil {
+		return Case{}, err
+	}
+	files, err := caseFiles(in, size)
+	if err != nil {
+		return Case{}, err
+	}
+	slices.SortFunc(files, func(a, b File) int { return cmp.Compare(a.Path, b.Path) })
+	return Case{Files: files, Sources: sourceMap(in)}, nil
+}
+
+func caseFiles(in Input, size Sizing) ([]File, error) {
+	mesh, err := MeshFiles(in, size)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := fieldFiles(in)
+	if err != nil {
+		return nil, err
+	}
+	solver, err := solverFiles(in)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(mesh, fields, solver), nil
+}
+
+// openingSizes are measured on the lids, and not on the faces that have the holes.
+type openingSizes struct{ diameterM, areaM2 map[study.PatchID]float64 }
+
+// smallestM is infinite without openings, and Size refuses that.
+func (o openingSizes) smallestM() float64 {
+	smallest := math.Inf(1)
+	for _, diameter := range o.diameterM {
+		smallest = min(smallest, diameter)
+	}
+	return smallest
+}
+
+// readyOpenings measures the openings and refuses a study with findings. The
+// findings go before an error of the measurement, because an incomplete study is
+// frequently the reason for it.
+func readyOpenings(s study.Study, snap domain.Snapshot) (openingSizes, error) {
+	findings := study.Check(s)
+	openings, err := measureOpenings(s, snap)
+	if err == nil {
+		findings = append(findings, study.CheckRegime(s, openings.diameterM, openings.areaM2)...)
+	}
+	if len(findings) == 0 {
+		return openings, err
+	}
+	messages := make([]string, len(findings))
+	for i, f := range findings {
+		messages[i] = fmt.Sprintf("%s (%s): %s", f.Code, f.Target, f.Message)
+	}
+	return openingSizes{}, fmt.Errorf("the study has %d findings, expected none: %s", len(findings), strings.Join(messages, "; "))
+}
+
+func measureOpenings(s study.Study, snap domain.Snapshot) (openingSizes, error) {
+	sizes := openingSizes{map[study.PatchID]float64{}, map[study.PatchID]float64{}}
+	for _, o := range s.Openings {
+		i := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return f.Key == o.FaceKey })
+		if i < 0 {
+			return openingSizes{}, fmt.Errorf("opening %s is on the face %q, expected a face of the snapshot", o.Patch, o.FaceKey)
+		}
+		lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
+		if err != nil {
+			return openingSizes{}, fmt.Errorf("opening %s: %w", o.Patch, err)
+		}
+		sizes.diameterM[o.Patch], sizes.areaM2[o.Patch] = domain.HydraulicDiameter(lid), domain.Area(lid)
+	}
+	return sizes, nil
+}
+
+// studySources are the places that come from one field of the study.
+var studySources = SourceMap{
+	"constant/transportProperties":                                    "fluid",
+	"constant/triSurface/" + surfaceFile:                              "domain",
+	"constant/triSurface/" + featureFile:                              "domain",
+	"system/blockMeshDict":                                            "mesh",
+	"system/snappyHexMeshDict":                                        "mesh",
+	"system/snappyHexMeshDict/geometry":                               "domain",
+	"system/snappyHexMeshDict/castellatedMeshControls/maxGlobalCells": "mesh.maxCells",
+	"system/snappyHexMeshDict/castellatedMeshControls/locationInMesh": "openings",
+	"system/snappyHexMeshDict/addLayersControls":                      "mesh.layers",
+	"system/snappyHexMeshDict/addLayersControls/expansionRatio":       "mesh.layerGrowth",
+	"system/meshQualityDict":                                          "mesh",
+	"system/controlDict/endTime":                                      "stop.maxIterations",
+	"system/fvSolution/SIMPLE/residualControl":                        "stop.residualTarget",
+}
+
+// sourceMap leads from a place in the case to the part of the study that repairs it.
+func sourceMap(in Input) SourceMap {
+	sources := maps.Clone(studySources)
+	for _, r := range in.Surface.Regions {
+		addPatchSources(sources, in.Study, r.Patch)
+	}
+	return sources
+}
+
+// addPatchSources gives the condition for the solver and the patch for the mesher,
+// because a condition does not change the mesh.
+func addPatchSources(sources SourceMap, s study.Study, patch study.PatchID) {
+	id, source := string(patch), string(patch)
+	if c, found := conditionOn(s, patch); found {
+		source = c.ID
+	}
+	for _, field := range []string{velocityField, pressureField} {
+		sources["0/"+field+"/boundaryField/"+id] = source
+	}
+	const snappy = "system/snappyHexMeshDict/"
+	sources[snappy+"geometry/"+surfaceFile+"/regions/"+id] = id
+	sources[snappy+"castellatedMeshControls/refinementSurfaces/"+surfaceName+"/regions/"+id] = id
+	if !openingPatches(s)[patch] {
+		sources[snappy+"addLayersControls/layers/"+id] = id
+		return
+	}
+	for _, monitor := range []string{pressureMonitor, flowMonitor} {
+		sources["system/controlDict/functions/"+monitor+id] = source
+	}
+}

@@ -22,7 +22,9 @@ type File struct {
 }
 
 // SourceMap relates a place in the case, for example "0/U/boundaryField/F0003",
-// to the condition ID or the patch ID that it comes from.
+// to the condition ID or the patch ID that it comes from. Other places, for example
+// "system/controlDict/endTime", have the field of the study in the form of
+// study.Finding.Target. The place with the longest path is the nearest source.
 type SourceMap map[string]string
 
 // Case is all files of a case and their relation to the study.
@@ -113,20 +115,27 @@ func geometryFiles(in Input) ([]File, error) {
 }
 
 func meshDictionaries(in Input, size Sizing) ([]File, error) {
-	var files []File
-	for _, d := range []struct {
-		object string
-		root   foamdict.Dict
-	}{
-		{"blockMeshDict", blockMeshDict(in.Surface, size)},
-		{"snappyHexMeshDict", snappyHexMeshDict(in, size)},
-		{"meshQualityDict", meshQualityDict(size)},
-	} {
-		text, err := foamdict.Render("dictionary", d.object, d.root)
+	return renderFiles([]dictionaryFile{
+		{"system", "dictionary", "blockMeshDict", blockMeshDict(in.Surface, size)},
+		{"system", "dictionary", "snappyHexMeshDict", snappyHexMeshDict(in, size)},
+		{"system", "dictionary", "meshQualityDict", meshQualityDict(size)},
+	})
+}
+
+// dictionaryFile is a dictionary before it is text. Its object is its file name.
+type dictionaryFile struct {
+	folder, class, object string
+	root                  foamdict.Dict
+}
+
+func renderFiles(dictionaries []dictionaryFile) ([]File, error) {
+	files := make([]File, len(dictionaries))
+	for i, d := range dictionaries {
+		text, err := foamdict.Render(d.class, d.object, d.root)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, File{"system/" + d.object, text})
+		files[i] = File{d.folder + "/" + d.object, text}
 	}
 	return files, nil
 }

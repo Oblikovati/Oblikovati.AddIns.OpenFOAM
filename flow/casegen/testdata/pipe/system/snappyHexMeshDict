@@ -118,8 +118,8 @@ castellatedMeshControls
     refinementRegions
     {
     }
-    locationInMesh (0.002508405307253863 1.7583333333333335e-05 1.4416666666666667e-05);
-    locationsOutsideMesh ((-0.0025 -0.0095 -0.0095));
+    locationInMesh (0.0025083915553792114 1.7562153438796613e-05 1.4399301160719498e-05);
+    locationsOutsideMesh ((-0.002496988640587196 -0.009496988640587196 -0.009496988640587196));
 }
 snapControls
 {
@@ -178,7 +178,7 @@ meshQualityControls
     maxBoundarySkewness 20;
     maxInternalSkewness 4;
     maxConcave 80;
-    minVol 5.787037037037039e-14;
+    minVol 5.766149998460522e-14;
     minTetQuality 1e-15;
     minArea -1;
     minEdgeLength -1;

@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,22 +90,6 @@ func wantText(t *testing.T, text string, wanted ...string) {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
-	}
-}
-
-func TestMeshFilesOfThePipe(t *testing.T) {
-	files, err := casegen.MeshFiles(pipeMesh(t, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var paths []string
-	for _, f := range files {
-		paths = append(paths, f.Path)
-		compareGolden(t, filepath.Join("testdata", "pipe", filepath.FromSlash(f.Path)), f.Content)
-	}
-	want := []string{"constant/triSurface/domain.stl", "constant/triSurface/features.obj", blockMeshPath, snappyPath, qualityPath}
-	if !slices.Equal(paths, want) {
-		t.Fatalf("got the files %q, want %q", paths, want)
 	}
 }
 

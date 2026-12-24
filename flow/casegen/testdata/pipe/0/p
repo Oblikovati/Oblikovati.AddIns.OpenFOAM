@@ -1,0 +1,37 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class volScalarField;
+    object p;
+}
+dimensions [0 2 -2 0 0 0 0];
+internalField uniform 0;
+boundaryField
+{
+    F0001
+    {
+        type zeroGradient;
+    }
+    F0002
+    {
+        type zeroGradient;
+    }
+    F0003
+    {
+        type zeroGradient;
+    }
+    F0004
+    {
+        type zeroGradient;
+    }
+    L0001
+    {
+        type zeroGradient;
+    }
+    L0002
+    {
+        type fixedValue;
+        value uniform 0;
+    }
+}

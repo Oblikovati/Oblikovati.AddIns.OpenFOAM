@@ -4,8 +4,10 @@
 package flowtest
 
 import (
+	"fmt"
 	"math"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/study"
 )
@@ -44,6 +46,20 @@ func PipeStudy(snap domain.Snapshot) study.Study {
 		{ID: "outlet", Kind: study.ConditionPressureOutlet, Patch: outlet, Value: study.Quantity{Value: 0, Unit: "Pa"}},
 	}
 	return s
+}
+
+// PipeInput is the complete input of the case generator for a pipe with a bore of
+// 10 mm, an outer diameter of 14 mm, and a length of 100 mm, for 4 ranks. Each call
+// gives a new input, so a test can change it.
+//
+//	got, err := casegen.Generate(flowtest.PipeInput())
+func PipeInput() casegen.Input {
+	snap := PipeSnapshot(0.010, 0.014, 0.100, 64)
+	in, err := casegen.NewInput(PipeStudy(snap), snap, 4)
+	if err != nil {
+		panic(fmt.Sprintf("the pipe of the tests is refused: %v, expected a valid input", err))
+	}
+	return in
 }
 
 // FluidCylinder is a solid cylinder along x from 0 to lengthM, with the faces
