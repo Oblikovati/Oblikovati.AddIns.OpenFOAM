@@ -221,7 +221,7 @@ type Finding struct{ Code, Target, Message string }
 func Check(s Study) []Finding                             // sorted by Code, then Target
 ```
 
-- Defaults of `New`: `CellsAcrossOpening 12`, `SurfaceLevel 1`, `Layers 3`, `LayerGrowth 1.2`, `MaxCells 2000000`, `MaxIterations 2000`, `StableWindow 50`, `ResidualTarget 1e-5`, `StableTolerance 1e-3`.
+- Defaults of `New`: `CellsAcrossOpening 12`, `SurfaceLevel 1`, `Layers 3`, `LayerGrowth 1.2`, `MaxCells 2000000`, `MaxIterations 2000`, `StableWindow 50`, `ResidualTarget 1e-6`, `StableTolerance 1e-3`.
 - Codes: `fluid.missing`, `opening.tooFew`, `condition.missing`, `condition.duplicate`, `condition.unknownPatch`, `condition.unit`, `pressure.noReference`, `mesh.range`, `regime.turbulent`.
 
 - [ ] **Step 1: Write the failing tests**
