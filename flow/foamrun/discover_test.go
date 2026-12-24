@@ -19,6 +19,10 @@ type fakeSystem struct {
 	env, files, outputs map[string]string
 	globs               map[string][]string
 	calls               [][]string
+	reads               []string
+	// during is called while a command with this program runs, for example a cancel.
+	duringProgram string
+	during        func()
 }
 
 func newFakeSystem() *fakeSystem {
@@ -30,6 +34,7 @@ func (s *fakeSystem) Env(name string) string       { return s.env[name] }
 func (s *fakeSystem) Glob(pattern string) []string { return s.globs[pattern] }
 
 func (s *fakeSystem) ReadFile(file string) ([]byte, error) {
+	s.reads = append(s.reads, file)
 	text, found := s.files[file]
 	if !found {
 		return nil, errors.New("no such file")
@@ -39,11 +44,32 @@ func (s *fakeSystem) ReadFile(file string) ([]byte, error) {
 
 func (s *fakeSystem) Output(ctx context.Context, argv ...string) ([]byte, error) {
 	s.calls = append(s.calls, argv)
-	text, found := s.outputs[strings.Join(argv, " ")]
+	if s.during != nil && slices.Contains(argv, s.duringProgram) {
+		s.during()
+	}
+	text, found := s.outputs[strings.Join(withoutName(argv), " ")]
 	if !found || ctx.Err() != nil {
 		return nil, errors.New("command failed")
 	}
 	return []byte(text), nil
+}
+
+// containerName gives the value of --name, or "" without one.
+func containerName(argv []string) string {
+	i := slices.Index(argv, "--name")
+	if i < 0 {
+		return ""
+	}
+	return argv[i+1]
+}
+
+// withoutName removes the name of the container, which is different each time.
+func withoutName(argv []string) []string {
+	i := slices.Index(argv, "--name")
+	if i < 0 {
+		return argv
+	}
+	return slices.Concat(argv[:i], argv[i+2:])
 }
 
 func (s *fakeSystem) install(folder string, api int) {
@@ -64,7 +90,7 @@ func (s *fakeSystem) image(engine, image string, api int) {
 	run := func(program string) string {
 		return engine + " run --rm --pull=never --network none --entrypoint " + program + " " + image + " "
 	}
-	s.outputs[run("ls")+"-1 /usr/lib/openfoam"] = path.Base(root) + "\n"
+	s.outputs[run("ls")+"-1 /usr/lib/openfoam"] += path.Base(root) + "\n"
 	s.outputs[run("cat")+root+"/META-INFO/api-info"] = fmt.Sprintf("api=%d\npatch=0\n", api)
 	s.outputs[run("ls")+root+"/etc/openfoam"] = root + "/etc/openfoam\n"
 }
@@ -184,5 +210,78 @@ func TestDiscoverObeysACancelledContext(t *testing.T) {
 	foamrun.Discover(ctx, system, "")
 	if len(system.calls) != 0 {
 		t.Fatalf("commands after the cancel: %q", system.calls)
+	}
+}
+
+func TestDiscoverInspectsAFolderOnce(t *testing.T) {
+	system := newFakeSystem()
+	system.install("/usr/lib/openfoam/openfoam2612", 2612)
+	system.env["WM_PROJECT_DIR"] = "/opt/broken/"
+	system.globs["/usr/lib/openfoam/openfoam*"] = []string{"/usr/lib/openfoam/openfoam2612", "/opt/broken"}
+	got := labels(foamrun.Discover(context.Background(), system, "/opt/broken"))
+	if !slices.Equal(got, []string{"native 2612 /usr/lib/openfoam/openfoam2612"}) {
+		t.Fatalf("got %q", got)
+	}
+	want := []string{"/opt/broken/META-INFO/api-info", "/usr/lib/openfoam/openfoam2612/META-INFO/api-info",
+		"/usr/lib/openfoam/openfoam2612/etc/openfoam"}
+	if !slices.Equal(system.reads, want) {
+		t.Fatalf("read %q\nwant %q", system.reads, want)
+	}
+}
+
+func TestDiscoverUsesTheNewestFolderOfAnImage(t *testing.T) {
+	system := newFakeSystem()
+	system.user()
+	const image = "opencfd/openfoam-run:latest"
+	system.images("docker", image)
+	list := "docker run --rm --pull=never --network none --entrypoint ls " + image + " -1 /usr/lib/openfoam"
+	system.outputs[list] = "ThirdParty\n"
+	for _, api := range []int{2512, 2612, 2606} {
+		system.image("docker", image, api)
+	}
+	got := labels(foamrun.Discover(context.Background(), system, ""))
+	if !slices.Equal(got, []string{"docker 2612 " + image}) {
+		t.Fatalf("got %q, want only the newest", got)
+	}
+	for _, call := range system.calls {
+		if strings.Contains(strings.Join(call, " "), "ThirdParty") {
+			t.Errorf("a folder without the package prefix was examined: %q", call)
+		}
+	}
+}
+
+func TestProbeContainersHaveDifferentNames(t *testing.T) {
+	system := fullSystem()
+	foamrun.Discover(context.Background(), system, "")
+	var names []string
+	for _, call := range system.calls {
+		if !slices.Contains(call, "run") {
+			continue
+		}
+		name := containerName(call)
+		if !strings.HasPrefix(name, "flow-probe-") || slices.Contains(names, name) {
+			t.Errorf("got the name %q in %q, want a new name flow-probe-...", name, call)
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		t.Fatal("no container ran")
+	}
+}
+
+func TestDiscoverEndsTheProbeContainerOnACancel(t *testing.T) {
+	system := newFakeSystem()
+	system.user()
+	system.images("podman", "opencfd/openfoam-run:2606")
+	system.image("podman", "opencfd/openfoam-run:2606", 2606)
+	ctx, cancel := context.WithCancel(context.Background())
+	system.duringProgram, system.during = "cat", cancel
+	if found := foamrun.Discover(ctx, system, ""); len(found) != 0 {
+		t.Fatalf("got %q after the cancel", labels(found))
+	}
+	last := system.calls[len(system.calls)-1]
+	name := containerName(system.calls[len(system.calls)-2])
+	if !slices.Equal(last, []string{"podman", "rm", "-f", name}) {
+		t.Fatalf("got the last command %q, want the removal of the container %q", last, name)
 	}
 }

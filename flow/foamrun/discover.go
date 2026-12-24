@@ -5,6 +5,7 @@ package foamrun
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"path"
 	"slices"
 	"strconv"
@@ -22,42 +23,35 @@ var imageRepositories = []string{"opencfd/openfoam-run", "opencfd/openfoam-dev",
 //
 // Example: found := foamrun.Discover(ctx, probe, "/opt/OpenFOAM-v2612")
 func Discover(ctx context.Context, probe SystemProbe, setting string) []Runtime {
+	search := folderSearch{probe: probe}
+	chosen := search.usable(setting, probe.Env("WM_PROJECT_DIR"))
+	packaged := search.usable(probe.Glob(path.Join(packageRoot, packagePrefix+"*"))...)
+	slices.SortFunc(packaged, func(a, b Runtime) int {
+		return cmp.Or(newestFirst(a.Version(), b.Version()), strings.Compare(a.Label(), b.Label()))
+	})
+	return slices.Concat(chosen, packaged, imageRuntimes(ctx, probe))
+}
+
+// folderSearch inspects each folder one time only, also a folder that is not
+// usable.
+type folderSearch struct {
+	probe     SystemProbe
+	inspected []string
+}
+
+// usable gives the installations in the folders that were not inspected before.
+func (s *folderSearch) usable(folders ...string) []Runtime {
 	var found []Runtime
-	var seen []string
-	for _, folder := range []string{setting, probe.Env("WM_PROJECT_DIR")} {
-		found, seen = addNative(found, seen, folder, probe)
-	}
-	for _, runtime := range packageRuntimes(probe) {
-		found, seen = addNative(found, seen, runtime.root, probe)
-	}
-	return append(found, imageRuntimes(ctx, probe)...)
-}
-
-// addNative appends the installation in folder if it is usable and not seen.
-func addNative(found []Runtime, seen []string, folder string, probe SystemProbe) ([]Runtime, []string) {
-	if folder == "" || slices.Contains(seen, path.Clean(folder)) {
-		return found, seen
-	}
-	folder = path.Clean(folder)
-	version, err := inspectFolder(folder, probe)
-	if err != nil {
-		return found, seen
-	}
-	return append(found, NewNative(folder, version)), append(seen, folder)
-}
-
-// packageRuntimes lists the installations of the Linux packages, newest first.
-func packageRuntimes(probe SystemProbe) []nativeRuntime {
-	var found []nativeRuntime
-	for _, folder := range probe.Glob(path.Join(packageRoot, packagePrefix+"*")) {
-		version, err := inspectFolder(folder, probe)
-		if err == nil {
-			found = append(found, nativeRuntime{root: folder, version: version})
+	for _, folder := range folders {
+		folder = path.Clean(folder) // "" becomes ".", which is not absolute
+		if slices.Contains(s.inspected, folder) {
+			continue
+		}
+		s.inspected = append(s.inspected, folder)
+		if version, err := inspectFolder(folder, s.probe); err == nil {
+			found = append(found, NewNative(folder, version))
 		}
 	}
-	slices.SortFunc(found, func(a, b nativeRuntime) int {
-		return cmp.Or(newestFirst(a.version, b.version), strings.Compare(a.root, b.root))
-	})
 	return found
 }
 
@@ -120,18 +114,24 @@ func localImages(ctx context.Context, probe SystemProbe, engine string) []string
 }
 
 // appendImage reads the version and the launcher from inside the image, because
-// a tag such as "latest" proves no version.
+// a tag such as "latest" proves no version. An image with several versions gives
+// the newest.
 func appendImage(ctx context.Context, probe SystemProbe, found []Runtime, c ContainerConfig) []Runtime {
 	folders, ok := insideImage(ctx, probe, c, "ls", "-1", packageRoot)
 	if !ok {
 		return found
 	}
+	var usable []Runtime
 	for _, name := range strings.Fields(folders) {
-		if config, usable := inspectImageFolder(ctx, probe, c, path.Join(packageRoot, name)); usable {
-			return append(found, NewContainer(config))
+		if !strings.HasPrefix(name, packagePrefix) {
+			continue
+		}
+		if config, ok := inspectImageFolder(ctx, probe, c, path.Join(packageRoot, name)); ok {
+			usable = append(usable, NewContainer(config))
 		}
 	}
-	return found
+	slices.SortStableFunc(usable, func(a, b Runtime) int { return newestFirst(a.Version(), b.Version()) })
+	return append(found, usable[:min(1, len(usable))]...)
 }
 
 func inspectImageFolder(ctx context.Context, probe SystemProbe, c ContainerConfig, folder string) (ContainerConfig, bool) {
@@ -149,12 +149,24 @@ func inspectImageFolder(ctx context.Context, probe SystemProbe, c ContainerConfi
 }
 
 // insideImage runs one simple program in the image, without network and without
-// a pull.
+// a pull. The container has a name, because a cancel ends only its client.
 func insideImage(ctx context.Context, probe SystemProbe, c ContainerConfig, program string, args ...string) (string, bool) {
 	if ctx.Err() != nil {
 		return "", false
 	}
-	argv := []string{c.Engine, "run", "--rm", "--pull=never", "--network", "none", "--entrypoint", program, c.Image}
+	name := "flow-probe-" + rand.Text()
+	argv := []string{c.Engine, "run", "--rm", "--pull=never", "--name", name, "--network", "none", "--entrypoint", program, c.Image}
 	out, err := probe.Output(ctx, append(argv, args...)...)
+	if err != nil && ctx.Err() != nil {
+		removeProbeContainer(ctx, probe, c.Engine, name)
+	}
 	return string(out), err == nil
+}
+
+// removeProbeContainer has its own time limit, because ctx is cancelled. An error
+// has no receiver: the container ends by itself after its simple program.
+func removeProbeContainer(ctx context.Context, probe SystemProbe, engine, name string) {
+	limited, stop := context.WithTimeout(context.WithoutCancel(ctx), containerLimit)
+	defer stop()
+	_, _ = probe.Output(limited, removeArguments(engine, name)...)
 }
