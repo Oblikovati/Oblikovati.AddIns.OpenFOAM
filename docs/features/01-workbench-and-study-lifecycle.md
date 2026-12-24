@@ -1,0 +1,67 @@
+# Epic E01: Flow Workbench, Study Lifecycle, and Persistence
+
+**Sources:** Oblikovati Design System v1.1, `Oblikovati.API` v0.171.0 (`ui`, `dockableWindows`, `attributes`), Elmer, Generative, and OpenVSP add-ins.
+
+---
+
+## F01.1 — Flow Environment (M1)
+
+### User Stories
+
+- **US-01.01:** As a designer, I want to open **Flow** from the environments list and leave it with **Finish Flow**, so that flow work feels like a part of Oblikovati and not like a different program.
+- **US-01.02:** As a designer, I want one tree, one inspector, and one bottom dock, so that I always know where to look.
+
+### Functional Requirements and Acceptance Criteria
+
+- The add-in registers one Tier 4 parallel environment (`uiTier: workbench`). Ribbon order: Study, Domain & Fluid, Boundary Conditions, Mesh, Solve, Results & Probes, Finish.
+- Dock budget is `1 + 1 + 1`: study tree (left), inspector (right), monitor and log (bottom).
+- Activation makes no dialog, no message, and no process start. The runtime search runs on a worker and shows its result only in the study tree.
+- 3D picks use a task panel. Settings use a modal dialog. Each long operation has progress and a cancel control.
+- Icons are 3-layer SVG 1.1 files that are correct in the light and the dark theme.
+
+---
+
+## F01.2 — Studies in a Document (M1)
+
+### User Stories
+
+- **US-01.03:** As a designer, I want to have several flow studies in one part, copy one, and rename it, so that I can compare ideas.
+- **US-01.04:** As a designer, I want the study to be in the `.opd` file, so that a colleague who opens the part sees the same setup and the same reported values.
+
+### Functional Requirements and Acceptance Criteria
+
+- The study is stored as a versioned JSON envelope in the document attribute set `flow`. A save, a close, and an open give an equal study.
+- A copy is independent. A change to the copy does not change the original.
+- Deletion of a study with results asks for confirmation and tells the user the size of the case folder that it removes.
+- An envelope from a newer add-in version opens as read-only with a message that names both versions. The add-in does not drop unknown entries.
+- Mesh and field files are not in the document. The document keeps the reported values and the case location.
+
+---
+
+## F01.3 — Guided Readiness (M1)
+
+### User Stories
+
+- **US-01.05:** As a designer without CFD experience, I want to see what is still missing and select it to go to the correct field, so that I can complete a study without a manual.
+
+### Functional Requirements and Acceptance Criteria
+
+- The tree shows a state for each node: complete, incomplete, error, or stale. The state has text and an icon, not only a color.
+- **Mesh** and **Solve** stay available when a check fails. They then open the first missing item and start no process.
+- Each check has a stable code, one sentence, and a target field. The automation interface gives the same list.
+
+---
+
+## F01.4 — Stale Results and Undo (M1)
+
+### User Stories
+
+- **US-01.06:** As a designer, I want the add-in to tell me when the model changed after the solve, so that I do not use old numbers.
+- **US-01.07:** As a designer, I want undo to restore a deleted condition, so that a mistake is cheap.
+
+### Functional Requirements and Acceptance Criteria
+
+- After a model change, the add-in calculates the geometry fingerprint again on a worker. If it is different, results become **Stale** in the tree, in the legend title, and in the reported values.
+- A change that does not alter the facets, for example a new color, does not make results stale.
+- A lost face key makes only its own condition incomplete. All other conditions stay valid. The add-in never binds a condition to a near face without the user.
+- Each study edit is one step in the undo history.
