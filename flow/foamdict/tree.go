@@ -45,10 +45,13 @@ type Sequence []Value
 // Scheme is a discretisation scheme, for example "bounded Gauss linearUpwind grad(U)".
 type Scheme string
 
+// Dimensions is a dimension set alone: [0 2 -1 0 0 0 0], as in the
+// "dimensions" entry of a field file.
+type Dimensions [7]int
+
 // Dimensioned is a dimension set before a value: [0 2 -1 0 0 0 0] 1e-06.
-// A nil Value writes the set alone, as the "dimensions" entry of a field file.
 type Dimensioned struct {
-	Dimensions [7]int
+	Dimensions Dimensions
 	Value      Value
 }
 
@@ -73,6 +76,10 @@ func (d Dict) With(key string, value Value) Dict {
 
 // wordBreakers end a token, quote it, or start a directive, variable or comment.
 const wordBreakers = "\"';{}()[]$#/\\"
+
+// keyBreakers are the wordBreakers that a key cannot have. A key can have
+// balanced parentheses.
+var keyBreakers = strings.NewReplacer("(", "", ")", "").Replace(wordBreakers)
 
 // schemeMarks are the characters of a scheme that are not letters or digits.
 const schemeMarks = " .,_-()"
@@ -119,7 +126,7 @@ func checkKey(key string) error {
 		return nil
 	}
 	return fmt.Errorf("key %q: expected a letter or '_', then printable ASCII with balanced ( ) "+
-		"and no space or any of %s", key, strings.Trim(wordBreakers, "()"))
+		"and no space or any of %s", key, keyBreakers)
 }
 
 func (v Word) emit(w *emitter) error {
@@ -186,11 +193,14 @@ func (v Sequence) emit(w *emitter) error {
 	return w.spaced(v)
 }
 
+func (v Dimensions) emit(w *emitter) error { //nolint:unparam // Value needs the result
+	w.write(fmt.Sprintf("[%d %d %d %d %d %d %d]", v[0], v[1], v[2], v[3], v[4], v[5], v[6]))
+	return nil
+}
+
 func (v Dimensioned) emit(w *emitter) error {
-	d := v.Dimensions
-	w.write(fmt.Sprintf("[%d %d %d %d %d %d %d]", d[0], d[1], d[2], d[3], d[4], d[5], d[6]))
-	if v.Value == nil {
-		return nil
+	if err := v.Dimensions.emit(w); err != nil {
+		return err
 	}
 	w.write(" ")
 	return w.plain(v.Value)

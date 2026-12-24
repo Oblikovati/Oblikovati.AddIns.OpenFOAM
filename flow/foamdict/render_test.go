@@ -170,13 +170,35 @@ func TestScalarKinds(t *testing.T) {
 	}
 }
 
-func TestDimensionedWithAndWithoutValue(t *testing.T) {
-	viscosity := [7]int{0, 2, -1}
-	root := foamdict.Dict{}.
-		With("nu", foamdict.Dimensioned{Dimensions: viscosity, Value: foamdict.Scalar(1e-6)}).
-		With("dimensions", foamdict.Dimensioned{Dimensions: viscosity})
-	want := "nu [0 2 -1 0 0 0 0] 1e-06;\ndimensions [0 2 -1 0 0 0 0];\n"
-	if got := body(t, root); got != want {
+func TestKeyErrorStatesTheRule(t *testing.T) {
+	_, err := foamdict.Render("dictionary", "x", one("div(phi,U", foamdict.Integer(1)))
+	want := `render "x": key "div(phi,U": expected a letter or '_', then printable ASCII with balanced ( ) ` +
+		`and no space or any of "';{}[]$#/\`
+	if err == nil || err.Error() != want {
+		t.Fatalf("got error %q, want %q", err, want)
+	}
+}
+
+func TestDimensionedWithoutAValueIsRefused(t *testing.T) {
+	_, err := foamdict.Render("dictionary", "x", one("nu", foamdict.Dimensioned{}))
+	for _, part := range []string{`entry "nu"`, "<nil>", "expected"} {
+		if err == nil || !strings.Contains(err.Error(), part) {
+			t.Fatalf("got error %v, want it to contain %q", err, part)
+		}
+	}
+}
+
+func TestDimensionSetAlone(t *testing.T) {
+	got := body(t, one("dimensions", foamdict.Dimensions{0, 2, -1}))
+	if want := "dimensions [0 2 -1 0 0 0 0];\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestDimensionedValue(t *testing.T) {
+	viscosity := foamdict.Dimensions{0, 2, -1}
+	got := body(t, one("nu", foamdict.Dimensioned{Dimensions: viscosity, Value: foamdict.Scalar(1e-6)}))
+	if want := "nu [0 2 -1 0 0 0 0] 1e-06;\n"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
