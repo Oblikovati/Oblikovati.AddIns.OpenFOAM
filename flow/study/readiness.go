@@ -18,7 +18,13 @@ type Finding struct {
 	Message string `json:"message"`
 }
 
-// The finding codes.
+// CodeMeshRange is the finding code for each field of the mesh request that is not
+// in its range. A package that uses only the mesh request looks for this code.
+//
+//	refused := finding.Code == study.CodeMeshRange
+const CodeMeshRange = "mesh.range"
+
+// The other finding codes.
 const (
 	codeFluidMissing        = "fluid.missing"
 	codeOpeningTooFew       = "opening.tooFew"
@@ -27,7 +33,6 @@ const (
 	codeConditionPatch      = "condition.unknownPatch"
 	codeConditionUnit       = "condition.unit"
 	codePressureNoReference = "pressure.noReference"
-	codeMeshRange           = "mesh.range"
 	codeConditionPatchKind  = "condition.wrongPatchKind"
 	codeConditionDirection  = "condition.direction"
 	codeDomainUnknown       = "domain.unknown"
@@ -214,20 +219,31 @@ func isWall(kind ConditionKind) bool {
 	return kind == ConditionSlipWall || kind == ConditionMovingWall
 }
 
-// checkValue finds a value that does not fit the kind. A slip wall has no value.
+// checkValue finds a value that does not fit the kind.
 func checkValue(c Condition) []Finding {
+	if _, err := c.SI(); err != nil {
+		return []Finding{{codeConditionUnit, c.ID, err.Error()}}
+	}
+	return nil
+}
+
+// SI returns the value of a condition in the SI unit that its kind needs. A slip
+// wall has no value and gives 0.
+//
+//	flow, err := condition.SI() // m3/s for a flow-rate inlet
+func (c Condition) SI() (float64, error) {
 	if c.Kind == ConditionSlipWall {
-		return nil
+		return 0, nil
 	}
 	dimension, ok := conditionDimensions[c.Kind]
 	if !ok {
-		message := fmt.Sprintf("condition %q has kind %q: expected one of %s", c.ID, c.Kind, joinKinds(conditionKinds))
-		return []Finding{{codeConditionUnit, c.ID, message}}
+		return 0, fmt.Errorf("condition %q has kind %q: expected one of %s", c.ID, c.Kind, joinKinds(conditionKinds))
 	}
-	if _, err := c.Value.In(dimension); err != nil {
-		return []Finding{{codeConditionUnit, c.ID, fmt.Sprintf("condition %q: %v", c.ID, err)}}
+	si, err := c.Value.In(dimension)
+	if err != nil {
+		return 0, fmt.Errorf("condition %q: %w", c.ID, err)
 	}
-	return nil
+	return si, nil
 }
 
 // checkDirection refuses a component that is not finite, and a moving wall
@@ -270,7 +286,7 @@ func checkMesh(m MeshRequest) []Finding {
 		// The negated form also refuses NaN.
 		if !(l.value >= l.low && l.value <= l.high) {
 			message := fmt.Sprintf("mesh %s is %v: expected %v to %v", l.field, l.value, l.low, l.high)
-			findings = append(findings, Finding{codeMeshRange, "mesh." + l.field, message})
+			findings = append(findings, Finding{CodeMeshRange, "mesh." + l.field, message})
 		}
 	}
 	return findings

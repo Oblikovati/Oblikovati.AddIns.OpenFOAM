@@ -12,15 +12,14 @@ import (
 
 // Sizing is the size of the cells and the size of the background mesh. Counts are
 // the background cells along x, y, and z. FirstLayerM is the thickness of the
-// layer cell at the wall, and 0 without layers.
+// layer cell at the wall, and 0 without layers. EstimatedCells is the largest number
+// of cells during the mesher run, and not the number in the final mesh, which is
+// smaller.
 type Sizing struct {
 	BackgroundM, SurfaceM, FirstLayerM float64
 	Counts                             [3]int
 	EstimatedCells                     int
 }
-
-// meshRangeCode is the finding code of study.Check for the mesh request.
-const meshRangeCode = "mesh.range"
 
 // Size calculates the cells from the smallest opening and not from the size of
 // the part, so that the flow in each opening has sufficient cells. It refuses a
@@ -49,7 +48,7 @@ func Size(s study.Study, surface domain.Surface, smallestOpeningM float64) (Sizi
 
 func checkSizeInput(s study.Study, smallestOpeningM float64) error {
 	for _, f := range study.Check(s) {
-		if f.Code == meshRangeCode {
+		if f.Code == study.CodeMeshRange {
 			return fmt.Errorf("the mesh request cannot be used: %s", f.Message)
 		}
 	}

@@ -110,6 +110,33 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestConditionGivesItsValueInSI(t *testing.T) {
+	for _, c := range []struct {
+		kind  study.ConditionKind
+		value study.Quantity
+		want  float64
+	}{
+		{study.ConditionFlowRateInlet, study.Quantity{Value: 2, Unit: "l/s"}, 2e-3},
+		{study.ConditionVelocityInlet, study.Quantity{Value: 2, Unit: "mm/s"}, 2e-3},
+		{study.ConditionTotalPressureInlet, study.Quantity{Value: 2, Unit: "bar"}, 2e5},
+		{study.ConditionPressureOutlet, study.Quantity{Value: 2, Unit: "kPa"}, 2e3},
+		{study.ConditionMovingWall, study.Quantity{Value: 2, Unit: "m/s"}, 2},
+		{study.ConditionSlipWall, study.Quantity{Value: 2, Unit: "no unit"}, 0},
+	} {
+		if got, err := (study.Condition{ID: "c", Kind: c.kind, Value: c.value}).SI(); err != nil || got != c.want {
+			t.Errorf("%s: got %g and %v, want %g", c.kind, got, err, c.want)
+		}
+	}
+	for _, c := range []study.Condition{
+		{ID: "odd", Kind: "fan"},
+		{ID: "odd", Kind: study.ConditionPressureOutlet, Value: study.Quantity{Value: 1, Unit: "m/s"}},
+	} {
+		if _, err := c.SI(); err == nil || !strings.Contains(err.Error(), "odd") {
+			t.Errorf("%+v: got %v, want an error with the condition ID", c, err)
+		}
+	}
+}
+
 func addCondition(s *study.Study, id string, patch study.PatchID) {
 	s.Conditions = append(s.Conditions, study.Condition{ID: id, Kind: study.ConditionMovingWall, Patch: patch,
 		Value: study.Quantity{Value: 1, Unit: "m/s"}, Direction: [3]float64{1, 0, 0}})
