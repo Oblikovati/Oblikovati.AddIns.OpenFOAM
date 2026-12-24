@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package pipeline makes the case of a study, runs the OpenFOAM programs in order,
+// and decides the outcome of each stage from evidence.
+package pipeline
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"oblikovati.org/flow/flow/casegen"
+	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/study"
+)
+
+// Progress gets the start of each stage, with the iteration 0, and the iterations of
+// the solver. maximum is 0 for a stage without iterations. The calls of one run come
+// one after the other, but not all from the same goroutine.
+type Progress func(stage string, iteration, maximum int)
+
+// Engine runs studies. It has no state of its own, so runs of different studies can
+// go on at the same time. A second run of the same study waits for the first one.
+// Progress can be nil.
+type Engine struct {
+	Runtime  foamrun.Runtime
+	Window   foamrun.Window
+	Runner   foamrun.Runner
+	Store    Store
+	Progress Progress
+}
+
+const (
+	// triggerGrace is the time in which the solver ends its iteration and writes.
+	triggerGrace = 30 * time.Second
+	// killAfter is longer than the 10 s of "docker stop -t 10".
+	killAfter = 15 * time.Second
+)
+
+// Run makes the case of a study from the facets of its body and executes it. A study
+// that is not ready is an error, and no program starts.
+//
+//	report, err := engine.Run(ctx, s, snap, 4)
+func (e Engine) Run(ctx context.Context, s study.Study, snap domain.Snapshot, ranks int) (Report, error) {
+	report := e.newReport(s)
+	in, err := casegen.NewInput(s, snap, ranks)
+	if err != nil {
+		return report, err
+	}
+	made, err := casegen.Generate(in)
+	if err != nil {
+		return report, err
+	}
+	scale, err := studyScale(s, made.Openings, in.Surface)
+	if err != nil {
+		return report, err
+	}
+	report, err = e.Execute(ctx, made, s, scale, ranks)
+	report.Fingerprint = snap.Fingerprint()
+	return report, err
+}
+
+// Execute writes a case into the store and runs its programs. The scale comes from
+// PressureScale and is the size of the kinematic pressure differences in m²/s². The
+// error is for a run that did not start. The faults of a run, and also a cancel, are
+// in the report.
+//
+//	report, err := engine.Execute(ctx, made, s, 1.3e-4, 4)
+func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int) (Report, error) {
+	report := e.newReport(s)
+	if err := e.checkStart(scale, ranks); err != nil {
+		return report, err
+	}
+	release, err := e.Store.lock(ctx, s.ID)
+	if err == nil {
+		defer release()
+	}
+	if ctx.Err() != nil { // the case of the last run stays
+		report.Outcome = Stopped
+		return report, nil
+	}
+	if err != nil {
+		return report, err
+	}
+	folder, err := e.Store.replaceCase(s.ID, c.Files)
+	if err != nil {
+		return report, err
+	}
+	run := &caseRun{engine: e, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
+	return run.stages(ctx), nil
+}
+
+func (e Engine) newReport(s study.Study) Report {
+	return Report{StudyDigest: s.Digest(), RuntimeLabel: e.Runtime.Label(), Version: e.Runtime.Version(), Outcome: Failed}
+}
+
+func (e Engine) checkStart(scale float64, ranks int) error {
+	if err := e.Window.Accept(e.Runtime.Version()); err != nil {
+		return err
+	}
+	if !(scale > 0) || !isFinite(scale) {
+		return fmt.Errorf("the pressure scale is %g m2/s2, expected a finite number above 0", scale)
+	}
+	if ranks < 1 {
+		return fmt.Errorf("the run is for %d ranks, expected 1 or more", ranks)
+	}
+	return nil
+}
+
+// caseRun is one run in one case folder.
+type caseRun struct {
+	engine Engine
+	folder string
+	made   casegen.Case
+	study  study.Study
+	scale  float64
+	ranks  int
+	report Report
+}
+
+// stages goes on only after a stage that is Complete.
+func (r *caseRun) stages(ctx context.Context) Report {
+	for _, stage := range r.stageList() {
+		r.progress(stage.name, 0, stage.maximum)
+		report := stage.run(ctx)
+		report.Stage = stage.name
+		r.report.Stages = append(r.report.Stages, report)
+		r.report.Outcome = report.Outcome
+		if report.Outcome != Complete {
+			break
+		}
+	}
+	return r.report
+}
+
+func (r *caseRun) progress(stage string, iteration, maximum int) {
+	if r.engine.Progress != nil {
+		r.engine.Progress(stage, iteration, maximum)
+	}
+}
+
+// program runs one program with the usual stop: the end signal at once.
+func (r *caseRun) program(ctx context.Context, name string, arguments ...string) programEnd {
+	request := foamrun.Request{Program: name, Args: arguments, Ranks: 1}
+	return r.start(ctx, request, foamrun.StopLadder{KillAfter: killAfter})
+}
+
+func (r *caseRun) start(ctx context.Context, request foamrun.Request, ladder foamrun.StopLadder) programEnd {
+	request.RunName, request.CaseDir = "flow-"+r.study.ID+"-"+request.Program, r.folder
+	end := programEnd{program: request.Program, logPath: filepath.Join(r.folder, "log."+request.Program)}
+	spec, err := r.engine.Runtime.Process(request)
+	if err != nil {
+		end.err = err
+		return end
+	}
+	end.exit, end.err = r.engine.Runner.Run(ctx, spec, end.logPath, ladder)
+	if end.err != nil && end.exit.StoppedBy == "" && ctx.Err() != nil { // the cancel came before the start
+		end.exit.StoppedBy, end.err = "before the start", nil
+	}
+	return end
+}
+
+func (r *caseRun) judge(end programEnd) StageReport {
+	return judgeProgram(end, r.folder, r.made.Sources)
+}
