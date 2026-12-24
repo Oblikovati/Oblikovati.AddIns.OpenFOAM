@@ -30,8 +30,8 @@ func valueOf(t *testing.T, report pipeline.Report, name string) pipeline.Reporte
 
 func TestReportedValues(t *testing.T) {
 	report := newScriptedPipe(t, 4).run(t, context.Background(), 4)
-	if len(report.Values) != 5 {
-		t.Fatalf("got the values %+v, want 2 for each opening and the pressure drop", report.Values)
+	if len(report.Values) != 6 {
+		t.Fatalf("got the values %+v, want 2 for each opening, the pressure drop, and the mass balance", report.Values)
 	}
 	for name, want := range map[string]pipeline.ReportedValue{
 		"meanPressure.L0001": {Unit: "Pa", Value: flowtest.PipeInletPressure * 998.2},
@@ -39,6 +39,7 @@ func TestReportedValues(t *testing.T) {
 		"volumeFlow.L0001":   {Unit: "m3/s", Value: -flowtest.PipeFlow},
 		"volumeFlow.L0002":   {Unit: "m3/s", Value: flowtest.PipeFlow},
 		"pressureDrop":       {Unit: "Pa", Value: flowtest.PipeInletPressure * 998.2},
+		"massBalance":        {Unit: "%", Value: 0},
 	} {
 		got := valueOf(t, report, name)
 		if got.Unit != want.Unit || math.Abs(got.Value-want.Value) > 1e-9*math.Abs(want.Value) || got.Definition == "" || got.Outcome != pipeline.Complete {
@@ -51,8 +52,8 @@ func TestTwoOutletsHaveNoPressureDrop(t *testing.T) {
 	pipe := newScriptedPipe(t, 4)
 	pipe.study.Conditions[0].Kind, pipe.study.Conditions[0].Value.Unit = study.ConditionPressureOutlet, "Pa"
 	report := pipe.run(t, context.Background(), 4)
-	if len(report.Values) != 4 {
-		t.Fatalf("got the values %+v, want 4 without a pressure drop", report.Values)
+	if len(report.Values) != 5 {
+		t.Fatalf("got the values %+v, want 5 without a pressure drop", report.Values)
 	}
 }
 
@@ -273,4 +274,45 @@ func TestSolveWithoutOpeningSizesIsFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectStage(t, report, pipeline.StageSolve, pipeline.Failed, "regime.noGeometry: opening L0001")
+}
+
+// The flow of a run that did not converge is no evidence for the regime, and the
+// true reason must stay.
+func TestAnUnconvergedTurbulentFlowKeepsItsReason(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	flow := 5000.0 / 20 * flowtest.PipeFlow
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0001", 0.01, -flow))
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, flow))
+	pipe.change("simpleFoam", func(s *flowtest.Script) { s.Log = flowtest.SolverLog(false) })
+	report := pipe.run(t, context.Background(), 4)
+	last := expectStage(t, report, pipeline.StageSolve, pipeline.NotConverged, "87 of 2000")
+	if strings.Contains(last.Reason, "regime") {
+		t.Errorf("got the reason %q, want only the reasons of the solver", last.Reason)
+	}
+	if len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "regime.turbulent") {
+		t.Errorf("got the warnings %q, want one with regime.turbulent", report.Warnings)
+	}
+}
+
+func TestAnUnboundedFlowIsDiverged(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, 1))
+	expectStage(t, pipe.run(t, context.Background(), 4), pipeline.StageSolve, pipeline.Diverged, "flow through L0002")
+}
+
+func TestMassBalanceIsAPercentageOfTheInflow(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, 0.98*flowtest.PipeFlow))
+	report := pipe.run(t, context.Background(), 4)
+	expectStage(t, report, pipeline.StageSolve, pipeline.NotConverged, "mass balance")
+	if got := valueOf(t, report, "massBalance"); math.Abs(got.Value-2) > 1e-6 || got.Outcome != pipeline.NotConverged {
+		t.Fatalf("got %+v, want 2 %% with the outcome NotConverged", got)
+	}
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0001", 0, 0))
+	changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, 0))
+	for _, v := range pipe.run(t, context.Background(), 4).Values {
+		if v.Name == "massBalance" {
+			t.Fatalf("got %+v, want no mass balance without an inflow", v)
+		}
+	}
 }

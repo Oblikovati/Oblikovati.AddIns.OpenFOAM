@@ -75,12 +75,13 @@ func (r *caseRun) watchIterations(ended <-chan struct{}) {
 // solveEvidence reads the files of the solver. On an error the evidence has what
 // was read before it.
 func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
-	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, PressureScale: r.scale}
+	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, AreasM2: map[string]float64{}, PressureScale: r.scale}
 	reference, err := casegen.ReferencePressure(r.study)
 	ev.PressureReference = reference
 	faults := []error{err}
 	for _, o := range r.study.Openings {
 		id := string(o.Patch)
+		ev.AreasM2[id] = r.made.Openings.AreaM2[o.Patch]
 		ev.Pressures[id], err = r.monitorRows(casegen.PressureFile(o.Patch))
 		faults = append(faults, err)
 		ev.Flows[id], err = r.monitorRows(casegen.FlowFile(o.Patch))
@@ -108,10 +109,7 @@ func (r *caseRun) judgeSolver(end programEnd, ev SolveEvidence, evidenceErr erro
 		return failure(withFault("the monitors of the solver cannot be read", evidenceErr))
 	}
 	report.Outcome, report.Reason = JudgeSolve(ev, r.study.Stop)
-	if report.Outcome == Complete || report.Outcome == NotConverged {
-		return r.checkRegime(report, ev)
-	}
-	return report
+	return r.checkRegime(report, ev)
 }
 
 // addDivergence changes a crash with values out of bounds to Diverged. A cancel stays
@@ -132,11 +130,31 @@ func addDivergence(report StageReport, end programEnd, ev SolveEvidence) StageRe
 	return report
 }
 
-// checkRegime compares the measured flow of each opening with the limit for laminar
-// flow. Before the run nobody knows the flow of a total pressure inlet. The measured
-// flow counts without the permitted error, so that a study at the limit that passed
-// the check before the run also passes this one.
+// checkRegime uses the measured flow, because before the run nobody knows the flow of
+// a total pressure inlet. Only a flow that is Complete is evidence for the regime.
+// The flow of a run that did not converge can be wrong, so it gives a warning, and the
+// outcome keeps its true reason.
 func (r *caseRun) checkRegime(report StageReport, ev SolveEvidence) StageReport {
+	if report.Outcome != Complete && report.Outcome != NotConverged {
+		return report
+	}
+	findings := r.regimeFindings(ev)
+	if len(findings) == 0 {
+		return report
+	}
+	first := findings[0]
+	reason := fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)
+	if report.Outcome == NotConverged {
+		r.report.Warnings = append(r.report.Warnings, reason+", with a flow that did not converge")
+		return report
+	}
+	return StageReport{Outcome: Failed, SourceID: first.Target, Reason: reason}
+}
+
+// regimeFindings compares the flow of each opening with the limit for laminar flow.
+// The flow counts without the permitted error, so that a study at the limit that
+// passed the check before the run also passes this one.
+func (r *caseRun) regimeFindings(ev SolveEvidence) []study.Finding {
 	measured := study.Study{Fluid: r.study.Fluid}
 	for _, o := range r.study.Openings {
 		flow := lastValue(ev.Flows[string(o.Patch)]) * (1 - massLimit)
@@ -145,13 +163,7 @@ func (r *caseRun) checkRegime(report StageReport, ev SolveEvidence) StageReport 
 			Value: study.Quantity{Value: flow, Unit: "m3/s"},
 		})
 	}
-	findings := study.CheckRegime(measured, r.made.Openings.DiameterM, r.made.Openings.AreaM2)
-	if len(findings) == 0 {
-		return report
-	}
-	first := findings[0]
-	return StageReport{Outcome: Failed, SourceID: first.Target,
-		Reason: fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)}
+	return study.CheckRegime(measured, r.made.Openings.DiameterM, r.made.Openings.AreaM2)
 }
 
 // patchOf changes the target of a finding, which can be a condition or a patch.

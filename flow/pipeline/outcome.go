@@ -36,15 +36,19 @@ const (
 	// massLimit is the permitted difference between inflow and outflow, as a part
 	// of the inflow.
 	massLimit = 0.005
+	// leastRows is the smallest number of iterations that can show a stable value.
+	leastRows = 10
 )
 
 // SolveEvidence is what the solver wrote about its result. The rows are those of
 // the opening monitors: kinematic pressures in m²/s², and flows in m³/s that are
 // above 0 for fluid that leaves. PressureReference is the kinematic pressure of the
 // outlet. An outlet at 2 bar with a slow flow is correct, thus each check uses the
-// difference to the reference and not the pressure itself.
+// difference to the reference and not the pressure itself. AreasM2 are the areas of
+// the openings. The speed of a flow without an area has no limit.
 type SolveEvidence struct {
 	Pressures, Flows  map[string][]foamlog.Row
+	AreasM2           map[string]float64
 	Converged         bool
 	Iterations        int
 	PressureScale     float64 // kinematic, m²/s²
@@ -112,9 +116,18 @@ func unboundedValue(ev SolveEvidence) string {
 			return fmt.Sprintf("the kinematic pressure on %s is %g m2/s2, expected a difference of %g m2/s2 or less to the reference %g m2/s2", patch, pressure, limit, ev.PressureReference)
 		}
 	}
+	return unboundedFlow(ev, limit)
+}
+
+// unboundedFlow uses the same limit for the dynamic pressure of the mean speed.
+func unboundedFlow(ev SolveEvidence, limit float64) string {
 	for _, patch := range slices.Sorted(maps.Keys(ev.Flows)) {
-		if flow := lastValue(ev.Flows[patch]); !isFinite(flow) {
-			return fmt.Sprintf("the flow through %s is %g m3/s, expected a finite number", patch, flow)
+		flow, dynamic := lastValue(ev.Flows[patch]), 0.0
+		if area := ev.AreasM2[patch]; area > 0 {
+			dynamic = flow / area * (flow / area) / 2
+		}
+		if !isFinite(flow) || !(dynamic <= limit) {
+			return fmt.Sprintf("the flow through %s is %g m3/s with a dynamic pressure of %g m2/s2, expected a finite flow with %g m2/s2 or less", patch, flow, dynamic, limit)
 		}
 	}
 	return ""
@@ -140,15 +153,22 @@ func changes(quantity string, monitors map[string][]foamlog.Row, reference, smal
 	var reasons []string
 	for _, patch := range slices.Sorted(maps.Keys(monitors)) {
 		rows := monitors[patch]
-		if len(rows) < stop.StableWindow {
-			return []string{fmt.Sprintf("the %s on %s has %d iterations, expected %d or more to see that it is stable", quantity, patch, len(rows), stop.StableWindow)}
+		if len(rows) < leastRows {
+			return []string{fmt.Sprintf("the %s on %s has %d iterations, expected %d or more to see that it is stable", quantity, patch, len(rows), leastRows)}
 		}
-		change := relativeChange(rows[len(rows)-stop.StableWindow:], reference, small)
+		window := stableWindow(len(rows), stop)
+		change := relativeChange(rows[len(rows)-window:], reference, small)
 		if !(change < stop.StableTolerance) {
-			reasons = append(reasons, fmt.Sprintf("the %s on %s changes by %.2g %% in the last %d iterations, expected less than %.2g %%", quantity, patch, 100*change, stop.StableWindow, 100*stop.StableTolerance))
+			reasons = append(reasons, fmt.Sprintf("the %s on %s changes by %.2g %% in the last %d iterations, expected less than %.2g %%", quantity, patch, 100*change, window, 100*stop.StableTolerance))
 		}
 	}
 	return reasons
+}
+
+// stableWindow is not more than half of the iterations. A solver that converges in 66
+// iterations stops by itself, and its first iterations are never stable.
+func stableWindow(iterations int, stop study.StopRules) int {
+	return max(leastRows, min(stop.StableWindow, iterations/2))
 }
 
 func relativeChange(rows []foamlog.Row, reference, small float64) float64 {
@@ -164,18 +184,23 @@ func relativeChange(rows []foamlog.Row, reference, small float64) float64 {
 }
 
 func totalInflow(flows map[string][]foamlog.Row) float64 {
-	inflow := 0.0
-	for _, rows := range flows {
-		inflow += max(0, -lastValue(rows))
-	}
+	inflow, _ := flowTotals(flows)
 	return inflow
 }
 
-func massError(ev SolveEvidence) []string {
-	inflow, net := totalInflow(ev.Flows), 0.0
-	for _, rows := range ev.Flows {
-		net += lastValue(rows)
+// flowTotals adds in the order of the patches, so that equal files give equal digits.
+// net is above 0 when more fluid leaves than enters.
+func flowTotals(flows map[string][]foamlog.Row) (inflow, net float64) {
+	for _, patch := range slices.Sorted(maps.Keys(flows)) {
+		flow := lastValue(flows[patch])
+		inflow += max(0, -flow)
+		net += flow
 	}
+	return inflow, net
+}
+
+func massError(ev SolveEvidence) []string {
+	inflow, net := flowTotals(ev.Flows)
 	if math.Abs(net) <= massLimit*inflow {
 		return nil
 	}

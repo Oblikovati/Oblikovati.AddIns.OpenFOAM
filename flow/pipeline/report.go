@@ -4,6 +4,7 @@ package pipeline
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -53,6 +54,7 @@ func reportedValues(s study.Study, ev SolveEvidence, outcome Outcome) []Reported
 		values = append(values, openingValues(s, o.Patch, ev)...)
 	}
 	values = append(values, pressureDrop(s, ev)...)
+	values = append(values, massBalance(s, ev)...)
 	values = slices.DeleteFunc(values, func(v ReportedValue) bool { return !isFinite(v.Value) })
 	for i := range values {
 		values[i].Outcome = outcome
@@ -83,6 +85,19 @@ func pressureDrop(s study.Study, ev SolveEvidence) []ReportedValue {
 	drop := lastValue(ev.Pressures[inlet]) - lastValue(ev.Pressures[outlet])
 	return []ReportedValue{{Name: "pressureDrop", Unit: "Pa", Value: casegen.PressurePa(drop, s.Fluid.DensityKgM3),
 		Definition: fmt.Sprintf("area mean of the static pressure on the inlet %s minus that on the outlet %s", inlet, outlet)}}
+}
+
+// massBalance is absent when a flow is not known. Without an inflow it is not finite,
+// and thus also no value.
+func massBalance(s study.Study, ev SolveEvidence) []ReportedValue {
+	for _, o := range s.Openings {
+		if !hasValue(ev.Flows[string(o.Patch)]) {
+			return nil
+		}
+	}
+	inflow, net := flowTotals(ev.Flows)
+	return []ReportedValue{{Name: "massBalance", Unit: "%", Value: 100 * math.Abs(net) / inflow,
+		Definition: "difference between the volume flows into and out of all openings, as a percentage of the inflow"}}
 }
 
 func hasValue(rows []foamlog.Row) bool {

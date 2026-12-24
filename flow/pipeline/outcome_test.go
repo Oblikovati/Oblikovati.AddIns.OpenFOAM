@@ -31,6 +31,7 @@ func steadyEvidence() pipeline.SolveEvidence {
 	return pipeline.SolveEvidence{
 		Pressures:     map[string][]foamlog.Row{"L0001": constantRows(6.9e-5, 60), "L0002": constantRows(0, 60)},
 		Flows:         map[string][]foamlog.Row{"L0001": constantRows(-1.57e-7, 60), "L0002": constantRows(1.57e-7, 60)},
+		AreasM2:       map[string]float64{"L0001": 7.85e-5, "L0002": 7.85e-5},
 		Converged:     true,
 		Iterations:    60,
 		PressureScale: pipeline.PressureScale(0.002, 20, 0.1, 0.01),
@@ -81,11 +82,18 @@ func TestJudgeSolve(t *testing.T) {
 		{"no convergence", func(ev *pipeline.SolveEvidence) { ev.Converged, ev.Iterations = false, 2000 }, pipeline.NotConverged, "2000 of 2000"},
 		{"pressure changes by 1 %", func(ev *pipeline.SolveEvidence) { ev.Pressures["L0001"] = drifting }, pipeline.NotConverged, "pressure on L0001"},
 		{"flow changes by 1 %", func(ev *pipeline.SolveEvidence) {
-			ev.Flows["L0002"][20].Values = []float64{1.5857e-7}
+			ev.Flows["L0002"][40].Values = []float64{1.5857e-7}
 		}, pipeline.NotConverged, "flow on L0002"},
 		{"imbalance of 1 %", func(ev *pipeline.SolveEvidence) { ev.Flows["L0002"] = constantRows(1.5857e-7, 60) }, pipeline.NotConverged, "mass balance"},
 		{"imbalance of 0.4 %", func(ev *pipeline.SolveEvidence) { ev.Flows["L0002"] = constantRows(1.5763e-7, 60) }, pipeline.Complete, ""},
-		{"less rows than the window", func(ev *pipeline.SolveEvidence) { ev.Pressures["L0001"] = constantRows(6.9e-5, 49) }, pipeline.NotConverged, "49 iterations"},
+		{"9 rows", func(ev *pipeline.SolveEvidence) { ev.Pressures["L0001"] = constantRows(6.9e-5, 9) }, pipeline.NotConverged, "9 iterations, expected 10"},
+		{"10 rows", func(ev *pipeline.SolveEvidence) { ev.Pressures["L0001"] = constantRows(6.9e-5, 10) }, pipeline.Complete, ""},
+		{"flow of 1 m/s", func(ev *pipeline.SolveEvidence) {
+			ev.Flows["L0001"], ev.Flows["L0002"] = constantRows(-7.85e-5, 60), constantRows(7.85e-5, 60)
+		}, pipeline.Complete, ""},
+		{"flow of 20 m/s", func(ev *pipeline.SolveEvidence) { // 200 m2/s2, and the limit is 132 m2/s2
+			ev.Flows["L0001"], ev.Flows["L0002"] = constantRows(-1.57e-3, 60), constantRows(1.57e-3, 60)
+		}, pipeline.Diverged, "dynamic pressure"},
 		{"no flow at all", func(ev *pipeline.SolveEvidence) {
 			ev.Flows["L0001"], ev.Flows["L0002"] = constantRows(0, 60), constantRows(0, 60)
 		}, pipeline.Complete, ""},
@@ -137,5 +145,28 @@ func TestAHighPressureInTheFirstIterationsIsNotDiverged(t *testing.T) {
 	ev.Pressures["L0001"][1].Values = []float64{8.5e5}
 	if got, reason := pipeline.JudgeSolve(ev, study.New("S", "").Stop); got != pipeline.Complete {
 		t.Fatalf("got %s (%s), want Complete", got, reason)
+	}
+}
+
+// A pipe of 10 mm converged after 66 iterations. The last 50 of them include the start,
+// where the pressure still changed by 10 %.
+func TestTheStartOfAShortRunIsNotInTheWindow(t *testing.T) {
+	shortRun := func(startRows int) pipeline.SolveEvidence {
+		ev := steadyEvidence()
+		ev.Pressures["L0001"] = append(constantRows(6e-5, startRows), constantRows(6.9e-5, 66-startRows)...)
+		return ev
+	}
+	stop := study.New("S", "").Stop
+	if got, reason := pipeline.JudgeSolve(shortRun(33), stop); got != pipeline.Complete {
+		t.Errorf("got %s (%s), want Complete for a pressure that is stable in the last half", got, reason)
+	}
+	if got, reason := pipeline.JudgeSolve(shortRun(34), stop); got != pipeline.NotConverged || !strings.Contains(reason, "last 33 iterations") {
+		t.Errorf("got %s (%s), want NotConverged for a change in the last half", got, reason)
+	}
+	// A long run still has the window of the study.
+	ev := steadyEvidence()
+	ev.Pressures["L0001"] = append(constantRows(6e-5, 150), constantRows(6.9e-5, 50)...)
+	if got, reason := pipeline.JudgeSolve(ev, stop); got != pipeline.Complete {
+		t.Errorf("got %s (%s), want Complete for 50 stable iterations", got, reason)
 	}
 }
