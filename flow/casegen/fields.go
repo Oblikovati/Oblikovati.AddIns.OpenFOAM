@@ -46,7 +46,7 @@ func fieldFiles(in Input) ([]File, error) {
 		velocity = velocity.With(string(r.Patch), entries.velocity)
 		pressure = pressure.With(string(r.Patch), entries.pressure)
 	}
-	start, err := startPressure(in.Study)
+	start, err := ReferencePressure(in.Study)
 	if err != nil {
 		return nil, err
 	}
@@ -73,10 +73,13 @@ func fieldRoot(dimensions foamdict.Dimensions, start foamdict.Value, patches foa
 		With("boundaryField", patches)
 }
 
-// startPressure is the kinematic pressure of the first iteration. It is the
-// pressure of an outlet. From 0, a pipe with an outlet at 2 bar had a false inlet
-// pressure of 8500 bar in iteration 2, and needed 454 iterations and not 89.
-func startPressure(s study.Study) (float64, error) {
+// ReferencePressure is the kinematic pressure of the first iteration in m²/s². It is
+// the pressure of the first outlet, or of the first total pressure inlet without an
+// outlet. From 0, a pipe with an outlet at 2 bar had a false inlet pressure of 8500
+// bar in iteration 2, and needed 454 iterations and not 89.
+//
+//	reference, err := casegen.ReferencePressure(s)
+func ReferencePressure(s study.Study) (float64, error) {
 	for _, kind := range []study.ConditionKind{study.ConditionPressureOutlet, study.ConditionTotalPressureInlet} {
 		i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Kind == kind })
 		if i >= 0 {

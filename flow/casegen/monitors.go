@@ -19,6 +19,28 @@ const (
 	flowMonitor     = "openingFlow_"
 )
 
+// ResidualFile is the monitor file with one row for each iteration, relative to
+// the case folder. The folder 0 is the start time: each run starts a new case.
+//
+//	tail := foamlog.NewTail(filepath.Join(caseFolder, casegen.ResidualFile))
+const ResidualFile = "postProcessing/residuals/0/solverInfo.dat"
+
+// PressureFile is the monitor file with the area mean of the kinematic pressure on
+// an opening, relative to the case folder.
+//
+//	path := filepath.Join(caseFolder, casegen.PressureFile("L0001"))
+func PressureFile(opening study.PatchID) string { return openingFile(pressureMonitor, opening) }
+
+// FlowFile is the monitor file with the volume flow in m³/s through an opening,
+// relative to the case folder. The flow is above 0 for fluid that leaves.
+//
+//	path := filepath.Join(caseFolder, casegen.FlowFile("L0001"))
+func FlowFile(opening study.PatchID) string { return openingFile(flowMonitor, opening) }
+
+func openingFile(monitor string, opening study.PatchID) string {
+	return "postProcessing/" + monitor + string(opening) + "/0/surfaceFieldValue.dat"
+}
+
 // allFaces is the pattern for the patches of CAD faces. A pattern can find no
 // patch, and a name cannot: surfaceFieldValue stops the solver when its patch does
 // not exist, and a face outside the fluid has no patch.

@@ -27,11 +27,17 @@ type File struct {
 // study.Finding.Target. The place with the longest path is the nearest source.
 type SourceMap map[string]string
 
-// Case is all files of a case and their relation to the study.
+// Case is all files of a case, their relation to the study, and the sizes of the
+// openings, which the checks after the solve need.
 type Case struct {
-	Files   []File
-	Sources SourceMap
+	Files    []File
+	Sources  SourceMap
+	Openings OpeningSizes
 }
+
+// OpeningSizes are the hydraulic diameter and the area of each opening. They are
+// measured on the lids, and not on the faces that have the holes.
+type OpeningSizes struct{ DiameterM, AreaM2 map[study.PatchID]float64 }
 
 // Input is all that the case files are made from. Surface comes from
 // domain.Assemble, and Seeds comes from domain.FindSeeds with Sizing.SurfaceM.

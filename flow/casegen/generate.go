@@ -60,7 +60,7 @@ func Generate(in Input) (Case, error) {
 		return Case{}, err
 	}
 	slices.SortFunc(files, func(a, b File) int { return cmp.Compare(a.Path, b.Path) })
-	return Case{Files: files, Sources: sourceMap(in)}, nil
+	return Case{Files: files, Sources: sourceMap(in), Openings: openings}, nil
 }
 
 func caseFiles(in Input, size Sizing) ([]File, error) {
@@ -79,13 +79,10 @@ func caseFiles(in Input, size Sizing) ([]File, error) {
 	return slices.Concat(mesh, fields, solver), nil
 }
 
-// openingSizes are measured on the lids, and not on the faces that have the holes.
-type openingSizes struct{ diameterM, areaM2 map[study.PatchID]float64 }
-
 // smallestM is infinite without openings, and Size refuses that.
-func (o openingSizes) smallestM() float64 {
+func (o OpeningSizes) smallestM() float64 {
 	smallest := math.Inf(1)
-	for _, diameter := range o.diameterM {
+	for _, diameter := range o.DiameterM {
 		smallest = min(smallest, diameter)
 	}
 	return smallest
@@ -94,11 +91,11 @@ func (o openingSizes) smallestM() float64 {
 // readyOpenings measures the openings and refuses a study with findings. The
 // findings go before an error of the measurement, because an incomplete study is
 // frequently the reason for it.
-func readyOpenings(s study.Study, snap domain.Snapshot) (openingSizes, error) {
+func readyOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) {
 	findings := study.Check(s)
 	openings, err := measureOpenings(s, snap)
 	if err == nil {
-		findings = append(findings, study.CheckRegime(s, openings.diameterM, openings.areaM2)...)
+		findings = append(findings, study.CheckRegime(s, openings.DiameterM, openings.AreaM2)...)
 	}
 	if len(findings) == 0 {
 		return openings, err
@@ -107,21 +104,21 @@ func readyOpenings(s study.Study, snap domain.Snapshot) (openingSizes, error) {
 	for i, f := range findings {
 		messages[i] = fmt.Sprintf("%s (%s): %s", f.Code, f.Target, f.Message)
 	}
-	return openingSizes{}, fmt.Errorf("the study has %d findings, expected none: %s", len(findings), strings.Join(messages, "; "))
+	return OpeningSizes{}, fmt.Errorf("the study has %d findings, expected none: %s", len(findings), strings.Join(messages, "; "))
 }
 
-func measureOpenings(s study.Study, snap domain.Snapshot) (openingSizes, error) {
-	sizes := openingSizes{map[study.PatchID]float64{}, map[study.PatchID]float64{}}
+func measureOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) {
+	sizes := OpeningSizes{map[study.PatchID]float64{}, map[study.PatchID]float64{}}
 	for _, o := range s.Openings {
 		i := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return f.Key == o.FaceKey })
 		if i < 0 {
-			return openingSizes{}, fmt.Errorf("opening %s is on the face %q, expected a face of the snapshot", o.Patch, o.FaceKey)
+			return OpeningSizes{}, fmt.Errorf("opening %s is on the face %q, expected a face of the snapshot", o.Patch, o.FaceKey)
 		}
 		lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
 		if err != nil {
-			return openingSizes{}, fmt.Errorf("opening %s: %w", o.Patch, err)
+			return OpeningSizes{}, fmt.Errorf("opening %s: %w", o.Patch, err)
 		}
-		sizes.diameterM[o.Patch], sizes.areaM2[o.Patch] = domain.HydraulicDiameter(lid), domain.Area(lid)
+		sizes.DiameterM[o.Patch], sizes.AreaM2[o.Patch] = domain.HydraulicDiameter(lid), domain.Area(lid)
 	}
 	return sizes, nil
 }
