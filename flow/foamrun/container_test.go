@@ -27,19 +27,23 @@ func TestContainerRunsAsTheUserWithoutNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"docker", "run", "--rm", "--pull=never", "--name", "flow-s1-solve", "--user", "1000:1000", "--network", "none",
+	name := containerName(got.Argv)
+	if !strings.HasPrefix(name, "flow-s1-solve-") {
+		t.Fatalf("container name %q, want the run name and a random part", name)
+	}
+	want := []string{"docker", "run", "--rm", "--pull=never", "--init", "--name", name, "--user", "1000:1000", "--network", "none",
 		"-e", "HOME=/work", "-v", "/cases/s1:/work", "-w", "/work", "--entrypoint", launcher2606,
 		"opencfd/openfoam-run:2606", "checkMesh"}
 	if !slices.Equal(got.Argv, want) {
 		t.Fatalf("got  %q\nwant %q", got.Argv, want)
 	}
-	if !slices.Equal(got.StopArgv, []string{"docker", "stop", "-t", "10", "flow-s1-solve"}) {
+	if !slices.Equal(got.StopArgv, []string{"docker", "stop", "-t", "10", name}) {
 		t.Fatalf("stop command %q", got.StopArgv)
 	}
-	if !slices.Equal(got.KillArgv, []string{"docker", "kill", "flow-s1-solve"}) {
+	if !slices.Equal(got.KillArgv, []string{"docker", "kill", name}) {
 		t.Fatalf("kill command %q", got.KillArgv)
 	}
-	if !slices.Equal(got.RemoveArgv, []string{"docker", "rm", "-f", "flow-s1-solve"}) {
+	if !slices.Equal(got.RemoveArgv, []string{"docker", "rm", "-f", name}) {
 		t.Fatalf("remove command %q", got.RemoveArgv)
 	}
 }

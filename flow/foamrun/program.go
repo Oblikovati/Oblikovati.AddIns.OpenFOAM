@@ -14,7 +14,8 @@ import (
 const (
 	groupPoll    = 20 * time.Millisecond
 	commandPause = 100 * time.Millisecond
-	// leftoverLimit is the time that killed processes have to disappear.
+	// leftoverLimit is the usual killLimit. Only a process that waits in the
+	// kernel, for example for a broken disk, needs more time.
 	leftoverLimit = 10 * time.Second
 	// pipeLimit is the time that a child of a command can keep its output open.
 	pipeLimit = time.Second
@@ -22,11 +23,11 @@ const (
 
 // program is a started process with all processes that it starts.
 type program struct {
-	cmd     *exec.Cmd
-	group   processGroup
-	exited  chan struct{} // closed when the first process has ended
-	waitErr error         // valid after exited
-	forced  bool          // the first process was killed by us
+	cmd       *exec.Cmd
+	group     processGroup
+	exited    chan struct{} // closed when the first process has ended
+	waitErr   error         // valid after exited
+	killLimit time.Duration // the time that killed processes have to disappear
 }
 
 func startProgram(cmd *exec.Cmd) (*program, error) {
@@ -38,7 +39,7 @@ func startProgram(cmd *exec.Cmd) (*program, error) {
 	if err != nil {
 		return nil, errors.Join(err, cmd.Process.Kill(), exitFault(cmd.Wait()))
 	}
-	p := &program{cmd: cmd, group: group, exited: make(chan struct{})}
+	p := &program{cmd: cmd, group: group, exited: make(chan struct{}), killLimit: leftoverLimit}
 	go func() {
 		p.waitErr = exitFault(cmd.Wait())
 		close(p.exited)
@@ -82,20 +83,33 @@ func (p *program) endsBefore(deadline time.Time) bool {
 }
 
 // end kills each process that still runs, and returns after the end of them. It
-// is necessary also after a usual exit, because a child can stay.
+// is necessary also after a usual exit, because a child can stay. The error names
+// the processes that the kill did not end.
 func (p *program) end() error {
-	if !p.hasExited() {
-		p.forced = true
-		p.group.kill()
-	}
-	<-p.exited
-	for deadline := time.Now().Add(leftoverLimit); !p.group.isEmpty(); time.Sleep(groupPoll) {
+	for deadline := time.Now().Add(p.killLimit); !p.hasExited() || !p.group.isEmpty(); time.Sleep(groupPoll) {
 		if time.Now().After(deadline) {
-			return fmt.Errorf("program %q: a process of it runs %v after the kill, expected none", p.cmd.Args, leftoverLimit)
+			return fmt.Errorf("program %q, process %d: it or its child runs %v after the kill (%s), expected no process",
+				p.cmd.Args, p.cmd.Process.Pid, p.killLimit, p.group)
 		}
 		p.group.kill()
 	}
 	return nil
+}
+
+// exitCode is -1 after a signal, and also for a program that the kill did not end.
+func (p *program) exitCode() int {
+	if !p.hasExited() {
+		return -1
+	}
+	return p.cmd.ProcessState.ExitCode()
+}
+
+// waitFault is the error of the wait, which only a program that ended has.
+func (p *program) waitFault() error {
+	if !p.hasExited() {
+		return nil
+	}
+	return p.waitErr
 }
 
 // repeatCommand runs a command of the container engine until the engine accepts
@@ -140,9 +154,18 @@ func commandOutput(ctx context.Context, argv []string) ([]byte, error) {
 	}
 	defer p.group.close()
 	if err := p.finish(ctx); err != nil {
-		return nil, fmt.Errorf("command %q: %w: %s", argv, err, bytes.TrimSpace(message.Bytes()))
+		return nil, p.commandFault(err, &message)
 	}
 	return output.Bytes(), nil
+}
+
+// commandFault adds the message of the command. A command that the kill did not
+// end still writes to the buffer, so its message cannot be read.
+func (p *program) commandFault(err error, message *bytes.Buffer) error {
+	if !p.hasExited() {
+		return err
+	}
+	return fmt.Errorf("command %q: %w: %s", p.cmd.Args, err, bytes.TrimSpace(message.Bytes()))
 }
 
 // newCommand refuses an empty argument list, for which os/exec has no message.
@@ -161,7 +184,8 @@ func (p *program) finish(ctx context.Context) error {
 	case <-ctx.Done():
 		cancelled = ctx.Err()
 	}
-	if err := errors.Join(cancelled, p.end(), p.waitErr); err != nil {
+	stays := p.end()
+	if err := errors.Join(cancelled, stays, p.waitFault()); err != nil {
 		return err
 	}
 	if !p.cmd.ProcessState.Success() {

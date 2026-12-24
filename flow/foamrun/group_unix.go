@@ -6,6 +6,7 @@ package foamrun
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,6 +55,11 @@ func (g processGroup) isEmpty() bool {
 }
 
 func (g processGroup) close() {}
+
+// String names the processes for an error message.
+func (g processGroup) String() string {
+	return fmt.Sprintf("session %d with the processes %v", g.id, g.members())
+}
 
 // members lists the processes of the session that have not ended.
 func (g processGroup) members() []int {

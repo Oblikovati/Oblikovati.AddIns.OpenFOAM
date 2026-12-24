@@ -3,6 +3,7 @@
 package foamrun
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"path"
@@ -50,12 +51,15 @@ func (c containerRuntime) Process(r Request) (ProcessSpec, error) {
 	if r.RunName == "" {
 		return ProcessSpec{}, errors.New(`run name "": expected a name for the container, to stop it`)
 	}
+	// The random part makes sure that a stop or a removal by name never ends the
+	// container of another run, also when two runs have the same RunName.
+	name := r.RunName + "-" + rand.Text()
 	return ProcessSpec{
-		Argv:       append(c.runArguments(r), line...),
+		Argv:       append(c.runArguments(name, r.CaseDir), line...),
 		Dir:        r.CaseDir,
-		StopArgv:   []string{c.config.Engine, "stop", "-t", "10", r.RunName},
-		KillArgv:   []string{c.config.Engine, "kill", r.RunName},
-		RemoveArgv: removeArguments(c.config.Engine, r.RunName),
+		StopArgv:   []string{c.config.Engine, "stop", "-t", "10", name},
+		KillArgv:   []string{c.config.Engine, "kill", name},
+		RemoveArgv: removeArguments(c.config.Engine, name),
 	}, nil
 }
 
@@ -65,15 +69,16 @@ func removeArguments(engine, name string) []string {
 	return []string{engine, "rm", "-f", name}
 }
 
-// runArguments is the command up to and including the image.
-func (c containerRuntime) runArguments(r Request) []string {
+// runArguments is the command up to and including the image. The option --init is
+// necessary, because a solver that is process 1 ignores the end signal.
+func (c containerRuntime) runArguments(name, caseDir string) []string {
 	user := strconv.Itoa(c.config.UID) + ":" + strconv.Itoa(c.config.GID)
-	argv := []string{c.config.Engine, "run", "--rm", "--pull=never", "--name", r.RunName, "--user", user}
+	argv := []string{c.config.Engine, "run", "--rm", "--pull=never", "--init", "--name", name, "--user", user}
 	// Rootless Podman maps the user to another ID inside the container, which
 	// cannot write the mounted case folder. keep-id keeps the ID.
 	if path.Base(c.config.Engine) == "podman" && c.config.UID != 0 {
 		argv = append(argv, "--userns=keep-id")
 	}
-	return append(argv, "--network", "none", "-e", "HOME="+caseMount, "-v", r.CaseDir+":"+caseMount,
+	return append(argv, "--network", "none", "-e", "HOME="+caseMount, "-v", caseDir+":"+caseMount,
 		"-w", caseMount, "--entrypoint", c.config.Launcher, c.config.Image)
 }

@@ -15,8 +15,8 @@ import (
 	"strings"
 )
 
-// Request is one program to run in one case folder. RunName names the container
-// and CaseDir is an absolute path.
+// Request is one program to run in one case folder. RunName is the first part of
+// the name of the container, and CaseDir is an absolute path.
 type Request struct {
 	RunName, CaseDir, Program string
 	Args                      []string
@@ -27,6 +27,7 @@ type Request struct {
 // commands are for a container, which is not a child of the process, and they are
 // empty for a native run: StopArgv asks the container to end, KillArgv ends it
 // immediately, and RemoveArgv makes sure that no container of the name is there.
+// The name is different for each specification, so use one only for one run.
 type ProcessSpec struct {
 	Argv                           []string
 	Dir                            string

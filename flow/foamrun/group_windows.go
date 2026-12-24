@@ -39,8 +39,12 @@ func isolate(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
 }
 
-// groupOf puts the program in a new job. A child that the program starts before
-// this call is not in the job; os/exec cannot start a program inside a job.
+// groupOf puts the program in a new job.
+//
+// Known limit, to correct in the Windows milestone (M6): the program already runs
+// before this call. A child that it starts in this gap is not in the job, and a
+// stop does not end that child. os/exec cannot start a program inside a job; the
+// correction is a start in the suspended state, or a job list for the new process.
 func groupOf(started *os.Process) (processGroup, error) {
 	job, _, err := createJobObject.Call(0, 0)
 	if job == 0 {
@@ -76,5 +80,8 @@ func (g processGroup) isEmpty() bool {
 		uintptr(unsafe.Pointer(&accounting)), unsafe.Sizeof(accounting), 0)
 	return ok != 0 && accounting.activeProcesses == 0
 }
+
+// String names the processes for an error message.
+func (g processGroup) String() string { return "in its job object" }
 
 func (g processGroup) close() { _ = syscall.CloseHandle(g.job) }

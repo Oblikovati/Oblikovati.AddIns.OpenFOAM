@@ -25,6 +25,8 @@ var childModes = map[string]func(folder string){
 	"talk":   talkChild,
 	"fail":   func(string) { fmt.Fprint(os.Stderr, "no such thing"); os.Exit(3) },
 	"engine": engineChild,
+	"lost":   func(string) { namedEngineChild(true) },
+	"in use": func(string) { namedEngineChild(false) },
 }
 
 // childLife ends a child that a faulty test left behind.
@@ -124,11 +126,6 @@ func grandchildID(t *testing.T, folder string) int {
 	return id
 }
 
-func processExists(id int) bool {
-	process, err := os.FindProcess(id)
-	return err == nil && process.Signal(syscall.Signal(0)) == nil
-}
-
 func longText() string { return strings.Repeat("0123456789abcde\n", 1<<16) }
 
 func talkChild(string) {
@@ -163,4 +160,23 @@ func engineChild(folder string) {
 	case "remove":
 		_ = os.Remove(filepath.Join(folder, "container"))
 	}
+}
+
+// containerFolder names the folder with one file for each container of
+// namedEngineChild. The commands of a real specification have no such argument.
+const containerFolder = "FLOW_CONTAINERS"
+
+// namedEngineChild is an engine that knows its containers by name. Its client
+// fails with the code of the engine itself, with or without a new container.
+func namedEngineChild(makesContainer bool) {
+	folder, name := os.Getenv(containerFolder), os.Args[len(os.Args)-1]
+	if os.Args[1] == "rm" {
+		_ = os.Remove(filepath.Join(folder, name))
+		return
+	}
+	if makesContainer {
+		mark(folder, containerName(os.Args), "")
+	}
+	fmt.Fprint(os.Stderr, "error of the engine")
+	os.Exit(125)
 }

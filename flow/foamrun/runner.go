@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -83,11 +84,13 @@ func (r runner) supervise(ctx context.Context, p *program, spec ProcessSpec, lad
 	case <-ctx.Done():
 		stoppedBy, fault = r.stop(p, spec, ladder)
 	}
-	fault = errors.Join(fault, p.end(), p.waitErr, r.removeContainer(p, spec.RemoveArgv))
-	return Exit{Code: p.cmd.ProcessState.ExitCode(), StoppedBy: stoppedBy}, fault
+	stays := p.end()
+	fault = errors.Join(fault, stays, p.waitFault(), r.removeContainer(p, spec.RemoveArgv))
+	return Exit{Code: p.exitCode(), StoppedBy: stoppedBy}, fault
 }
 
-// stop goes through the ladder and names the step that ended the program.
+// stop goes through the ladder and names the step that ended the program. After
+// the last step supervise kills what still runs.
 func (r runner) stop(p *program, spec ProcessSpec, ladder StopLadder) (string, error) {
 	if p.hasExited() {
 		return "", nil
@@ -100,7 +103,7 @@ func (r runner) stop(p *program, spec ProcessSpec, ladder StopLadder) (string, e
 	if ended {
 		return "signal", triggerErr
 	}
-	return "kill", errors.Join(triggerErr, signalErr, r.kill(p, spec.KillArgv))
+	return "kill", errors.Join(triggerErr, signalErr, r.killContainer(p, spec.KillArgv))
 }
 
 func (p *program) stopByTrigger(ladder StopLadder) (bool, error) {
@@ -128,28 +131,31 @@ func (p *program) stopBySignal(stopArgv []string, deadline time.Time) (bool, err
 	return false, refusal
 }
 
-// kill ends the container first, because the container goes on without its client.
-func (r runner) kill(p *program, killArgv []string) error {
+// killContainer comes before the kill of the client, because the container goes on
+// without its client. A native program has no such command.
+func (r runner) killContainer(p *program, killArgv []string) error {
 	if len(killArgv) == 0 {
-		return p.end()
+		return nil
 	}
 	deadline := time.Now().Add(r.containerLimit)
 	refusal := p.repeatCommand(killArgv, deadline)
 	p.endsBefore(deadline)
-	return errors.Join(refusal, p.end())
+	return refusal
 }
 
-// removeContainer is necessary when a signal ended the client, because then the
-// container can go on. After a usual exit there is no container with this name, or
-// it belongs to another run.
+// removeContainer is necessary after each end that is not a success. The client
+// can end before its container: by a signal, or with an error of its own when it
+// loses the connection to the engine. Its exit code does not show the difference.
 func (r runner) removeContainer(p *program, removeArgv []string) error {
-	if len(removeArgv) == 0 || !p.forced && p.cmd.ProcessState.ExitCode() >= 0 {
+	if len(removeArgv) == 0 || p.exitCode() == 0 {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.containerLimit)
 	defer cancel()
-	if _, err := commandOutput(ctx, removeArgv); err != nil {
-		return fmt.Errorf("the container can still run: %w", err)
+	_, err := commandOutput(ctx, removeArgv)
+	// Podman 3 and old Docker versions refuse to remove an absent container.
+	if err == nil || strings.Contains(strings.ToLower(err.Error()), "no such container") {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("the container can still run: %w", err)
 }

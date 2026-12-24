@@ -164,7 +164,10 @@ func insideImage(ctx context.Context, probe SystemProbe, c ContainerConfig, prog
 }
 
 // removeProbeContainer has its own time limit, because ctx is cancelled. An error
-// has no receiver: the container ends by itself after its simple program.
+// has no receiver, and it has little effect: a container that runs ends and goes
+// by itself after its simple program. A container that the engine makes only after
+// this command never starts, but it stays in the list of the engine. Its random
+// name blocks no other run.
 func removeProbeContainer(ctx context.Context, probe SystemProbe, engine, name string) {
 	limited, stop := context.WithTimeout(context.WithoutCancel(ctx), containerLimit)
 	defer stop()

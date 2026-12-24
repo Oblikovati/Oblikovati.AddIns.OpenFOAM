@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +217,71 @@ func TestStopReportsARefusedStopCommand(t *testing.T) {
 	exit, _, err := runAndCancel(t, folder, containerSpec(t, folder, "refuse", "remove"), ladder)
 	if exit.StoppedBy != "kill" || err == nil || !strings.Contains(err.Error(), "no such container") {
 		t.Fatalf("got %+v, %v, want a kill and the message of the engine", exit, err)
+	}
+}
+
+// runWithBrokenEngine runs a real specification whose engine fails with code 125,
+// next to the containers of other runs. It gives the containers that stay.
+func runWithBrokenEngine(t *testing.T, mode string, others ...string) []string {
+	t.Helper()
+	containers := t.TempDir()
+	t.Setenv(containerFolder, containers)
+	engine := childCommand(t, mode, "")[0]
+	for _, other := range others {
+		mark(containers, other, "")
+	}
+	request := checkMeshRequest()
+	request.CaseDir = t.TempDir()
+	spec, err := newTestContainer(engine, 1000).Process(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit, err := foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(request.CaseDir, "log"), foamrun.StopLadder{})
+	if err != nil || exit != (foamrun.Exit{Code: 125}) {
+		t.Fatalf("got %+v, %v, want the code of the engine", exit, err)
+	}
+	files, err := filepath.Glob(filepath.Join(containers, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range files {
+		files[i] = filepath.Base(files[i])
+	}
+	return files
+}
+
+func TestRunRemovesTheContainerThatItsClientLost(t *testing.T) {
+	if stay := runWithBrokenEngine(t, "lost"); len(stay) != 0 {
+		t.Fatalf("the containers %q stay", stay)
+	}
+}
+
+// Code 125 also means that the name is in use, so the container of another run of
+// the same request must survive.
+func TestRunKeepsTheContainersOfOtherRuns(t *testing.T) {
+	other, err := newTestContainer("docker", 1000).Process(checkMeshRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	others := []string{"flow-s1-solve", containerName(other.Argv)}
+	for _, mode := range []string{"lost", "in use"} {
+		if stay := runWithBrokenEngine(t, mode, others...); !slices.Equal(stay, others) {
+			t.Errorf("%s: the containers %q stay, want %q", mode, stay, others)
+		}
+	}
+}
+
+func TestAnAbsentContainerIsRemoved(t *testing.T) {
+	folder := t.TempDir()
+	spec := containerSpec(t, folder, "nothing", "nothing")
+	engine := spec.Argv[0]
+	spec.Argv, spec.RemoveArgv = []string{engine, folder, "refuse"}, []string{engine, folder, "refuse"}
+	exit, err := foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(folder, "log"), foamrun.StopLadder{})
+	if err != nil || exit.Code != 1 {
+		t.Fatalf("got %+v, %v, want no error: an old engine refuses to remove an absent container", exit, err)
+	}
+	spec.RemoveArgv = []string{engine, folder, "second-time"}
+	if _, err := foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(folder, "log"), foamrun.StopLadder{}); err == nil {
+		t.Fatal("a removal that failed gave no error")
 	}
 }
