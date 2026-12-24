@@ -3,11 +3,13 @@
 package flowtest_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/study"
 )
 
 // polygonArea is the area of a regular polygon with its corners on a circle.
@@ -60,4 +62,36 @@ func signedVolume(f domain.Face) float64 {
 		sum += p[0]*(q[1]*r[2]-q[2]*r[1]) + p[1]*(q[2]*r[0]-q[0]*r[2]) + p[2]*(q[0]*r[1]-q[1]*r[0])
 	}
 	return sum / 6
+}
+
+func TestPipeStudyIsReady(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	s := flowtest.PipeStudy(snap)
+	if findings := study.Check(s); len(findings) != 0 {
+		t.Fatalf("got the findings %v, want none", findings)
+	}
+	for i, f := range snap.Faces {
+		if want := (study.PatchBinding{Patch: study.PatchID(fmt.Sprintf("F%04d", i+1)), FaceKey: f.Key}); s.Faces[i] != want {
+			t.Errorf("binding %d is %v, want %v", i, s.Faces[i], want)
+		}
+	}
+	for i, id := range []string{"inlet", "outlet"} {
+		if c := s.Conditions[i]; c.ID != id || c.Patch != s.Openings[i].Patch {
+			t.Errorf("condition %d is %q on %s, want %q on %s", i, c.ID, c.Patch, id, s.Openings[i].Patch)
+		}
+	}
+}
+
+// The mean velocity in a round bore of 10 mm is 2 mm/s, so the Reynolds number
+// is 20 and the flow is laminar.
+func TestPipeStudyHasAReynoldsNumberOf20(t *testing.T) {
+	s := flowtest.PipeStudy(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
+	flow, err := s.Conditions[0].Value.In(study.VolumeFlow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reynolds := flow / (math.Pi / 4 * 0.010 * 0.010) * 0.010 / s.Fluid.KinematicViscosityM2S
+	if math.Abs(reynolds-20) > 1e-6 {
+		t.Fatalf("Reynolds number %g, want 20", reynolds)
+	}
 }

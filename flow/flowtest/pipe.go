@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package flowtest makes geometry for the tests of the other packages.
+// Package flowtest makes geometry and studies for the tests of the other packages.
 package flowtest
 
 import (
 	"math"
 
 	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/study"
 )
 
 // PipeSnapshot is a solid pipe along x from 0 to lengthM, with the faces "bore",
@@ -23,6 +24,26 @@ func PipeSnapshot(innerDiameterM, outerDiameterM, lengthM float64, segments int)
 		strip("end-0", inner(0), outer(0)),
 		strip("end-1", outer(lengthM), inner(lengthM)),
 	}}
+}
+
+// PipeStudy is a complete study of water in the bore of a PipeSnapshot. All
+// faces have a patch ID in the order of the snapshot. The condition "inlet" is on
+// the lid of end-0 and "outlet" on the lid of end-1. In a bore of 10 mm the mean
+// velocity is 2 mm/s, and thus the Reynolds number is 20.
+//
+//	s := flowtest.PipeStudy(snap)
+func PipeStudy(snap domain.Snapshot) study.Study {
+	s := study.New("S1", "Pipe")
+	s.Fluid = study.Fluid{Name: "water", DensityKgM3: 998.2, KinematicViscosityM2S: 1e-6}
+	for _, f := range snap.Faces {
+		s.BindFace(f.Key)
+	}
+	inlet, outlet := s.AddOpening("end-0", 1), s.AddOpening("end-1", 1)
+	s.Conditions = []study.Condition{
+		{ID: "inlet", Kind: study.ConditionFlowRateInlet, Patch: inlet, Value: study.Quantity{Value: 0.00942477796, Unit: "l/min"}},
+		{ID: "outlet", Kind: study.ConditionPressureOutlet, Patch: outlet, Value: study.Quantity{Value: 0, Unit: "Pa"}},
+	}
+	return s
 }
 
 // FluidCylinder is a solid cylinder along x from 0 to lengthM, with the faces
