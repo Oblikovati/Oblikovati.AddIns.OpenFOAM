@@ -54,6 +54,8 @@ type vtkPiece struct {
 	StripCount string    `xml:"NumberOfStrips,attr"`
 	PolyCount  string    `xml:"NumberOfPolys,attr"`
 	Points     vtkArrays `xml:"Points"`
+	Verts      vtkArrays `xml:"Verts"`
+	Strips     vtkArrays `xml:"Strips"`
 	Lines      vtkArrays `xml:"Lines"`
 	Polys      vtkArrays `xml:"Polys"`
 	PointData  vtkArrays `xml:"PointData"`
@@ -127,14 +129,17 @@ func parseCounts(p vtkPiece) (pieceCounts, error) {
 	if p.PointCount == "" {
 		return n, fmt.Errorf("the Piece has no NumberOfPoints, expected a count")
 	}
-	texts := []string{p.PointCount, p.VertCount, p.LineCount, p.StripCount, p.PolyCount}
-	targets := []*int{&n.points, &n.verts, &n.lines, &n.strips, &n.polys}
-	for i, text := range texts {
-		value, err := strconv.Atoi(cmp.Or(text, "0"))
-		if err != nil || value < 0 {
-			return n, fmt.Errorf("count %q of the Piece, expected an integer of 0 or more", text)
+	for _, c := range []struct {
+		attribute, text string
+		target          *int
+	}{
+		{"NumberOfPoints", p.PointCount, &n.points}, {"NumberOfVerts", p.VertCount, &n.verts},
+		{"NumberOfLines", p.LineCount, &n.lines}, {"NumberOfStrips", p.StripCount, &n.strips},
+		{"NumberOfPolys", p.PolyCount, &n.polys},
+	} {
+		if err := parseCount(c.attribute, c.text, c.target); err != nil {
+			return n, err
 		}
-		*targets[i] = value
 	}
 	if n.strips > 0 {
 		return n, fmt.Errorf("%d triangle strips, expected only lines and polygons", n.strips)
@@ -142,26 +147,86 @@ func parseCounts(p vtkPiece) (pieceCounts, error) {
 	return n, nil
 }
 
+// parseCount reads one count attribute of a Piece; an absent one is 0.
+func parseCount(attribute, text string, target *int) error {
+	value, err := strconv.Atoi(cmp.Or(text, "0"))
+	if err != nil || value < 0 {
+		return fmt.Errorf("%s %q of the Piece, expected an integer of 0 or more", attribute, text)
+	}
+	*target = value
+	return nil
+}
+
 func (c codec) piece(p vtkPiece) (PolyData, error) {
 	n, err := parseCounts(p)
 	if err != nil {
 		return PolyData{}, err
 	}
-	var part PolyData
-	if part.Points, err = c.points(p.Points, n.points); err != nil {
+	if err := c.uncounted(p, n); err != nil {
+		return PolyData{}, err
+	}
+	part, owners, err := c.geometry(p, n)
+	if err != nil {
 		return part, err
 	}
+	part.Fields, err = c.fields(p, n, owners)
+	return part, err
+}
+
+// uncounted refuses values in an element whose count is 0 or absent, because
+// the reader does not decode that element and would drop them.
+func (c codec) uncounted(p vtkPiece, n pieceCounts) error {
+	elements := []struct {
+		attribute string
+		count     int
+		set       vtkArrays
+	}{
+		{"NumberOfPoints", n.points, p.Points}, {"NumberOfVerts", n.verts, p.Verts},
+		{"NumberOfLines", n.lines, p.Lines}, {"NumberOfStrips", n.strips, p.Strips},
+		{"NumberOfPolys", n.polys, p.Polys},
+	}
+	for _, e := range elements {
+		if e.count > 0 {
+			continue
+		}
+		if err := c.noValues(e.set); err != nil {
+			return fmt.Errorf("%s is 0 or absent: %w", e.attribute, err)
+		}
+	}
+	return nil
+}
+
+func (c codec) noValues(set vtkArrays) error {
+	for _, a := range set.Arrays {
+		// An empty inline element has not even a block header.
+		if a.Format != "appended" && withoutSpace(a.Text) == "" {
+			continue
+		}
+		values, err := c.numbers(a)
+		if err != nil {
+			return fmt.Errorf("array %s: %w", a.Name, err)
+		}
+		if len(values) > 0 {
+			return fmt.Errorf("array %s has %d values, expected none", a.Name, len(values))
+		}
+	}
+	return nil
+}
+
+// geometry reads the points and cells; owners gives the polygon of each triangle.
+func (c codec) geometry(p vtkPiece, n pieceCounts) (part PolyData, owners []int, err error) {
+	if part.Points, err = c.points(p.Points, n.points); err != nil {
+		return part, nil, err
+	}
 	if part.Lines, err = c.cells(p.Lines, n.lines, n.points, 0); err != nil {
-		return part, fmt.Errorf("lines: %w", err)
+		return part, nil, fmt.Errorf("lines: %w", err)
 	}
 	polygons, err := c.cells(p.Polys, n.polys, n.points, 3)
 	if err != nil {
-		return part, fmt.Errorf("polygons: %w", err)
+		return part, nil, fmt.Errorf("polygons: %w", err)
 	}
-	var owners []int
 	part.Triangles, owners = fan(polygons)
-	part.Fields, err = c.fields(p, n, owners)
-	return part, err
+	return part, owners, nil
 }
 
 func (c codec) points(set vtkArrays, count int) ([][3]float64, error) {
@@ -262,22 +327,31 @@ func (c codec) fields(p vtkPiece, n pieceCounts, owners []int) ([]Field, error) 
 	if len(p.CellData.Arrays) > 0 && n.verts+n.lines > 0 {
 		return nil, fmt.Errorf("cell data with %d vertices and %d lines, expected polygons only", n.verts, n.lines)
 	}
+	fields, err := c.decodeFields(p.PointData, n.points)
+	if err != nil {
+		return nil, err
+	}
+	onCells, err := c.decodeFields(p.CellData, n.polys)
+	if err != nil {
+		return nil, err
+	}
+	for _, field := range onCells {
+		fields = append(fields, field.onTriangles(owners))
+	}
+	return fields, uniqueNames(fields)
+}
+
+// decodeFields decodes each array of set as a field of count tuples.
+func (c codec) decodeFields(set vtkArrays, count int) ([]Field, error) {
 	var fields []Field
-	for _, a := range p.PointData.Arrays {
-		field, err := c.field(a, n.points)
+	for _, a := range set.Arrays {
+		field, err := c.field(a, count)
 		if err != nil {
 			return nil, err
 		}
 		fields = append(fields, field)
 	}
-	for _, a := range p.CellData.Arrays {
-		field, err := c.field(a, n.polys)
-		if err != nil {
-			return nil, err
-		}
-		fields = append(fields, field.onTriangles(owners))
-	}
-	return fields, uniqueNames(fields)
+	return fields, nil
 }
 
 func (c codec) field(a vtkArray, count int) (Field, error) {

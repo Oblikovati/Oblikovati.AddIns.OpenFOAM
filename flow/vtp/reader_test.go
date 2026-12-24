@@ -180,6 +180,54 @@ func TestInvalidContentIsAnError(t *testing.T) {
 	}
 }
 
+// A count of 0, or no count, must not drop the values of its element.
+func TestValuesWithoutACountAreAnError(t *testing.T) {
+	plane, tracks := fixture(t, "plane.vtp"), fixture(t, "tracks.vtp")
+	counted := func(element string) string {
+		return onePiece("NumberOfPoints='3'", points("0 0 0 1 0 0 2 0 0")+cells(element, "3", "0 1 2"))
+	}
+	cases := []struct{ name, text, attribute, values string }{
+		{"points", onePiece("NumberOfPoints='0'", points("0 0 0")), "NumberOfPoints", "3 values"},
+		{"no polygon count", strings.Replace(plane, "NumberOfPolys='2'", "", 1), "NumberOfPolys", "2 values"},
+		{"polygon count 0", strings.Replace(plane, "NumberOfPolys='2'", "NumberOfPolys='0'", 1), "NumberOfPolys", "2 values"},
+		{"no line count", strings.Replace(tracks, "NumberOfLines='1'", "", 1), "NumberOfLines", "1 values"},
+		{"line count 0", strings.Replace(tracks, "NumberOfLines='1'", "NumberOfLines='0'", 1), "NumberOfLines", "1 values"},
+		{"vertices", counted("Verts"), "NumberOfVerts", "3 values"},
+		{"strips", counted("Strips"), "NumberOfStrips", "3 values"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assertError(t, c.text, c.attribute, c.values)
+		})
+	}
+}
+
+// emptyPiece has no point and no cell, with arrays of no value in each format.
+func emptyPiece(format, content string) string {
+	array := "<DataArray type='Float32' Name='Points' NumberOfComponents='3' format='" +
+		format + "'>" + content + "</DataArray>"
+	lines := strings.ReplaceAll(array, "Name='Points' NumberOfComponents='3'", "Name='offsets'")
+	return onePiece("NumberOfPoints='0' NumberOfLines='0'",
+		"<Points>"+array+"</Points><Lines>"+lines+"</Lines>")
+}
+
+func TestEmptyPieceIsRead(t *testing.T) {
+	zeroBytes := base64.StdEncoding.EncodeToString(make([]byte, 4))
+	for _, text := range []string{emptyPiece("ascii", "\n"), emptyPiece("binary", zeroBytes), emptyPiece("binary", "\n")} {
+		if poly := read(t, text); len(poly.Points) != 0 || len(poly.Lines) != 0 {
+			t.Errorf("got %+v from %q", poly, text)
+		}
+	}
+}
+
+func TestBadCountNamesTheAttribute(t *testing.T) {
+	text := fixture(t, "plane.vtp")
+	for _, attribute := range []string{"NumberOfPoints", "NumberOfPolys"} {
+		bad := strings.Replace(text, attribute+"='", attribute+"='-", 1)
+		assertError(t, bad, attribute)
+	}
+}
+
 func TestPiecesWithOtherFieldsAreAnError(t *testing.T) {
 	text := fixture(t, "tracks.vtp")
 	start := strings.Index(text, "<Piece")
