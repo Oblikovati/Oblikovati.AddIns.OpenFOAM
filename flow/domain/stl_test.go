@@ -5,11 +5,13 @@ package domain_test
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/study"
 )
 
 // fullDisk refuses each write.
@@ -26,14 +28,51 @@ func TestSTLHasNamedSolids(t *testing.T) {
 	if err := errors.Join(domain.WriteSTL(&first, surface), domain.WriteSTL(&second, surface)); err != nil {
 		t.Fatal(err)
 	}
+	lines := strings.Split(first.String(), "\n")
 	for _, r := range surface.Regions {
-		if !strings.Contains(first.String(), "solid "+string(r.Patch)+"\n") || !strings.Contains(first.String(), "endsolid "+string(r.Patch)+"\n") {
+		if !slices.Contains(lines, "solid "+string(r.Patch)) || !slices.Contains(lines, "endsolid "+string(r.Patch)) {
 			t.Errorf("no solid block for %s", r.Patch)
 		}
 	}
 	if !bytes.Equal(first.Bytes(), second.Bytes()) {
 		t.Error("two writes of one surface are not equal")
 	}
+}
+
+// The host does not promise an order of the faces, and an equal fingerprint must
+// mean equal files.
+func TestFilesDoNotDependOnTheFaceOrder(t *testing.T) {
+	s, snap := pipeWithOpenings()
+	swapped := snap
+	swapped.Faces = slices.Clone(snap.Faces)
+	slices.Reverse(swapped.Faces)
+	if snap.Fingerprint() != swapped.Fingerprint() {
+		t.Fatal("the fingerprint depends on the face order")
+	}
+	if !bytes.Equal(stlBytes(t, s, snap), stlBytes(t, s, swapped)) {
+		t.Error("the STL file depends on the face order")
+	}
+	if !bytes.Equal(featureBytes(t, snap), featureBytes(t, swapped)) {
+		t.Error("the OBJ file depends on the face order")
+	}
+}
+
+func stlBytes(t *testing.T, s study.Study, snap domain.Snapshot) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := domain.WriteSTL(&out, mustAssemble(t, s, snap)); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func featureBytes(t *testing.T, snap domain.Snapshot) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := domain.WriteFeatureOBJ(&out, snap); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
 }
 
 func TestSTLTextOfOneTriangle(t *testing.T) {

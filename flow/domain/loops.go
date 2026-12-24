@@ -14,8 +14,10 @@ type directedEdge struct{ from, to int }
 func (e directedEdge) reversed() directedEdge { return directedEdge{e.to, e.from} }
 
 // BoundaryLoops gives the closed boundary loops of a face as vertex indices, in
-// the direction of the triangles. Loop 0 is the outer loop, the one with the
-// largest area. The holes follow by area, largest first. A closed face, for
+// the direction of the triangles, by area with the largest first. On a plane face
+// loop 0 is therefore the outer loop, and the others are the holes. A curved face
+// has no such guarantee: the outline of a cylinder face of 340 degrees can have a
+// smaller area in its mean plane than a window in the face. A closed face, for
 // example a sphere, has no loop.
 //
 //	loops, err := domain.BoundaryLoops(face) // loops[1] is the largest hole

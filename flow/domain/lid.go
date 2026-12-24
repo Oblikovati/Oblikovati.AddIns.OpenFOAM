@@ -74,6 +74,12 @@ type flatCorner [2]float64
 // flatCorners omits the coordinate along which the normal is longest. The other
 // two stay exact, so an orientation test on them can be exact too. The order of
 // the axes makes the loop counterclockwise.
+//
+// The normal is rounded, so its sign can be wrong for a loop with almost no area.
+// The loop is then clockwise, and its exact signed area is negative. The signed
+// areas of the triangles of clipEars always have this same sum, but each of them
+// is positive by an exact test. clipEars can thus not finish and gives an error,
+// and never a lid that is turned over.
 func flatCorners(rim []Point, normal Point) []flatCorner {
 	longest := 0
 	for axis := range normal {

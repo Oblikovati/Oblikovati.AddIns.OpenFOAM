@@ -16,7 +16,8 @@ type Region struct {
 	AreaM2    float64
 }
 
-// Surface is the closed boundary of the flow domain and its box.
+// Surface is the boundary of the flow domain and its box. It is closed only when
+// the study has all openings of the domain. Assemble does not check that.
 type Surface struct {
 	Regions  []Region
 	Min, Max Point

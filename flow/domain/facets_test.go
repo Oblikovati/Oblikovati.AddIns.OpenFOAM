@@ -32,6 +32,13 @@ func TestAreaOfAFace(t *testing.T) {
 	}
 }
 
+func TestFacetsThatAreNotValidHaveNoSize(t *testing.T) {
+	face := domain.Face{Key: "index", Vertices: []domain.Point{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, Triangles: [][3]int{{0, 1, 2}, {0, 1, 3}}}
+	if area, diameter := domain.Area(face), domain.HydraulicDiameter(face); area != 0 || diameter != 0 {
+		t.Fatalf("got the area %g and the diameter %g, want 0 and 0", area, diameter)
+	}
+}
+
 func TestFingerprintChangesOnlyWithGeometry(t *testing.T) {
 	first := flowtest.PipeSnapshot(0.010, 0.014, 0.1, 16).Fingerprint()
 	if same := flowtest.PipeSnapshot(0.010, 0.014, 0.1, 16).Fingerprint(); same != first || len(first) != 64 {

@@ -49,12 +49,13 @@ func pointText(p Point) string {
 // WriteFeatureOBJ writes the boundary loops of all faces as OBJ lines in metres.
 // Two faces share an edge, but it is written one time. snappyHexMesh makes a
 // corner of each point with more than 2 edges, so a second copy of the edges
-// would make a corner of each point on a smooth rim.
+// would make a corner of each point on a smooth rim. The order of the faces in
+// the snapshot has no effect.
 //
 //	err := domain.WriteFeatureOBJ(file, snap)
 func WriteFeatureOBJ(w io.Writer, snap Snapshot) error {
 	features := featureLines{out: bufio.NewWriter(w), numbers: map[Point]int{}, written: map[directedEdge]bool{}}
-	for _, f := range snap.Faces {
+	for _, f := range snap.facesInKeyOrder() {
 		loops, err := BoundaryLoops(f)
 		if err != nil {
 			return err

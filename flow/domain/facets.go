@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package domain turns the facets of a CAD body into one closed surface with a
-// named region for each CAD face and for each lid.
+// Package domain turns the facets of a CAD body into one surface with a named
+// region for each CAD face and for each lid. The surface is closed only when the
+// study has an opening for each hole through which fluid can pass. This package
+// does not check that: the mesher finds a leak.
 package domain
 
 import (
@@ -52,14 +54,20 @@ func FromCentimetres(bodyKey string, faces []Face) Snapshot {
 //
 //	stale := snap.Fingerprint() != report.Fingerprint
 func (s Snapshot) Fingerprint() string {
-	faces := slices.Clone(s.Faces)
-	slices.SortStableFunc(faces, func(a, b Face) int { return cmp.Compare(a.Key, b.Key) })
 	raw := appendText(nil, s.BodyKey)
-	for _, f := range faces {
+	for _, f := range s.facesInKeyOrder() {
 		raw = f.appendDigestInput(raw)
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// facesInKeyOrder is the order for each output that contains all faces. An equal
+// fingerprint then means equal files.
+func (s Snapshot) facesInKeyOrder() []Face {
+	faces := slices.Clone(s.Faces)
+	slices.SortStableFunc(faces, func(a, b Face) int { return cmp.Compare(a.Key, b.Key) })
+	return faces
 }
 
 // appendDigestInput writes each list after its length, so that two different
@@ -96,10 +104,14 @@ func positiveZero(v float64) float64 {
 	return v
 }
 
-// Area is the sum of the triangle areas of a face in m².
+// Area is the sum of the triangle areas of a face in m². It is 0 for facets that
+// are not valid, as HydraulicDiameter is. BoundaryLoops gives the reason.
 //
 //	areaM2 := domain.Area(lid)
 func Area(f Face) float64 {
+	if f.check() != nil {
+		return 0
+	}
 	sum := 0.0
 	for _, t := range f.corners() {
 		sum += triangleNormal(t).length() / 2
