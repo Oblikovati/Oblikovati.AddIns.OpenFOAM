@@ -1,0 +1,81 @@
+version: "2"
+run:
+  tests: true
+  build-tags:
+    - solvers
+linters:
+  default: none
+  enable:
+    - copyloopvar
+    - dupl
+    - errcheck
+    - forbidigo
+    - funlen
+    - gocritic
+    - gocyclo
+    - govet
+    - ineffassign
+    - misspell
+    - nakedret
+    - nestif
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+  settings:
+    dupl:
+      threshold: 100
+    forbidigo:
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: use log/slog for diagnostics; user-facing CLI text belongs in cmd/
+        - pattern: ^any$
+          msg: use an explicit type
+    funlen:
+      lines: 20
+      statements: 20
+    gocyclo:
+      min-complexity: 12
+    nestif:
+      min-complexity: 3
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: max-control-nesting
+          arguments: [2]
+        - name: file-length-limit
+          arguments: [{ max: 499 }]
+  exclusions:
+    generated: lax
+    presets:
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - linters:
+          - funlen
+        path: _test\.go
+      - linters:
+          - forbidigo
+        path: ^cmd/
+        text: fmt\.Print
+    paths:
+      - reference
+      - build
+issues:
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - oblikovati.org
+  exclusions:
+    generated: lax
+    paths:
+      - reference
+      - build

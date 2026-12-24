@@ -1,0 +1,39 @@
+# Local gate of the Oblikovati Flow engine. `make gate` runs every check.
+export GOTOOLCHAIN := go1.27.0
+export CGO_ENABLED := 0
+# The workspace go.work one level up does not list this module.
+export GOWORK := off
+
+COVER_MIN := 80
+COVER_PROFILE := build/cover.out
+MARKDOWNLINT := markdownlint-cli2@0.25.0
+
+.PHONY: gate test test-solvers cover lint spdx docs-lint
+
+gate: spdx lint test cover docs-lint ## Run every local check
+
+test: ## Run the unit tests (no network, no OpenFOAM, no container)
+	go test -count=1 ./...
+
+test-solvers: ## Run the tests that start OpenFOAM
+	@test -d solvertest || { echo "test-solvers: directory solvertest/ does not exist, expected solver tests in it"; exit 1; }
+	go test -tags solvers -count=1 -timeout 60m ./solvertest/...
+
+cover: ## Fail if the coverage of ./flow/... is below $(COVER_MIN) %
+	@if [ -z "$$(find flow -name '*.go' 2>/dev/null)" ]; then \
+		echo "cover: no package below flow/ yet, nothing to measure"; exit 0; \
+	fi; \
+	mkdir -p build && \
+	go test -count=1 -coverprofile=$(COVER_PROFILE) ./flow/... && \
+	go tool cover -func=$(COVER_PROFILE) | awk -v min=$(COVER_MIN) \
+		'/^total:/ { sub("%", "", $$3); total = $$3 } \
+		END { printf "cover: %s %% of ./flow/..., expected at least %s %%\n", total, min; exit !(total + 0 >= min) }'
+
+lint: ## Run golangci-lint (includes vet, formatting and duplication)
+	golangci-lint run ./...
+
+spdx: ## Verify the GPL-3.0-or-later SPDX header on every Go file
+	python3 scripts/add-spdx-headers.py --check
+
+docs-lint: ## Lint the Markdown files
+	npx --yes $(MARKDOWNLINT) "**/*.md" "#.superpowers/**"
