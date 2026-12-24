@@ -97,7 +97,7 @@ func TestForeignImportsFindsAThirdPartyPackage(t *testing.T) {
 
 - [ ] **Step 2: Run** `go test ./boundary/`. Expected: FAIL, `undefined: boundary.ForeignImports`
 - [ ] **Step 3: Implement `ForeignImports`** with `go/parser` (`ImportsOnly`). A standard package has no dot in its first path element. Skip `reference/` and `build/`. Results are sorted.
-- [ ] **Step 4: Write the Makefile targets.** `cover` fails below 80 % for `./flow/...`. `spdx` runs the script with `--check` and the GPL-3.0-or-later text. Add `/reference/`, `/build/`, `/include/`, and `*.wasm` to `.gitignore`.
+- [ ] **Step 4: Write the Makefile targets.** `cover` fails below 80 % for `./flow/...`, and passes with a message while no package exists there. `lint` has the `dupl` linter for the duplication limit. `test-solvers` fails with a message while `solvertest/` does not exist. `spdx` runs the script with `--check` and the GPL-3.0-or-later text. Add `/reference/`, `/build/`, `/include/`, and `*.wasm` to `.gitignore`.
 - [ ] **Step 5: Run** `make gate`. Expected: PASS
 - [ ] **Step 6: Commit** `build: add the module, the local gate, and the import boundary test`
 
@@ -123,9 +123,11 @@ type Integer int
 type Switch bool          // true, false
 type Vector [3]float64
 type List []Value
+type Sequence []Value      // values with spaces between them: hex (0 1 2 3 4 5 6 7) (10 10 10) simpleGrading (1 1 1)
+type Scheme string         // "bounded Gauss linearUpwind grad(U)": letters, digits, space, and . , _ - with balanced ( )
 type Dimensioned struct{ Dimensions [7]int; Value Value }
 type Uniform struct{ Value Value }
-type Entry struct{ Key string; Value Value }
+type Entry struct{ Key string; Value Value } // Key: as Word, and also ',' and balanced ( ), for example div(phi,U)
 type Dict struct{ Entries []Entry }
 
 func (d Dict) With(key string, value Value) Dict   // returns a copy with one more entry
@@ -163,7 +165,7 @@ func TestRenderRefusesValuesThatChangeTheStructure(t *testing.T) {
 }
 ```
 
-Add `TestRenderRefusesADuplicateKey`: the error text contains the key and `duplicate`. Add `TestUniformVectorField`: `Uniform{Vector{1, 0, 0}}` gives `uniform (1 0 0)`.
+Add `TestRenderRefusesADuplicateKey`: the error text contains the key and `duplicate`. Add `TestUniformVectorField`: `Uniform{Vector{1, 0, 0}}` gives `uniform (1 0 0)`. Add `TestSchemeEntry`: key `div(phi,U)` with `Scheme("bounded Gauss linearUpwind grad(U)")` gives `div(phi,U) bounded Gauss linearUpwind grad(U);`, and `Scheme("grad(U")` and `Scheme("a;b")` are errors. Add `TestDictInAList`: a `Dict` in a `List` is written with its braces.
 
 - [ ] **Step 2: Run** `go test ./flow/foamdict/`. Expected: FAIL, undefined types
 - [ ] **Step 3: Implement the types and `Render`.** Numbers use `strconv.FormatFloat(v, 'g', -1, 64)`, so that text is equal on all platforms.
@@ -389,10 +391,10 @@ func TestSeedsOfAPipeAreInTheBoreAndOutsideThePart(t *testing.T) {
 }
 ```
 
-Add `TestSeedOfAFluidBody` (winding number is 1 within `1e-6`), `TestSeedsRefuseABlockedOpening` (a solid wall 0.1 mm behind the lid gives an error that names the opening), and `flowtest.PipeStudy(snap) study.Study`: water (998.2 kg/m³, 1e-6 m²/s), `end-0` loop 1 with `flowRateInlet 0.00942477796 l/min`, `end-1` loop 1 with `pressureOutlet 0 Pa`.
+Add `TestSeedOfAFluidBody` (winding number is 1 within `1e-6`), `TestSeedsRefuseABlockedOpening` (a solid plate 0.1 mm behind the lid, 0.1 mm thick, gives an error that names the opening, although the bore continues behind the plate), and `flowtest.PipeStudy(snap) study.Study`: water (998.2 kg/m³, 1e-6 m²/s), `end-0` loop 1 with `flowRateInlet 0.00942477796 l/min`, `end-1` loop 1 with `pressureOutlet 0 Pa`.
 
 - [ ] **Step 2: Run** `go test ./flow/domain/ -run Seed`. Expected: FAIL, undefined: FindSeeds
-- [ ] **Step 3: Implement.** The winding number is the sum of the solid angles of the triangles (Van Oosterom–Strackee) divided by 4π. For an internal domain, start at the lid center and go against the face normal by 0.25, 0.5, and 1 times the hydraulic diameter. Take the first point with an absolute winding number below 0.5 and a distance to all facets of at least one cell. Add an offset of `(0.137, 0.211, 0.173) × cellM × 0.1`, so that the point is not on a cell face. The outside point is the minimum corner minus 1.5 cells.
+- [ ] **Step 3: Implement.** The winding number is the sum of the solid angles of the triangles (Van Oosterom–Strackee) divided by 4π. For an internal domain, start at the lid center and go against the face normal by 0.25, 0.5, and 1 times the hydraulic diameter. Take the first point with an absolute winding number below 0.5 a distance to all facets of at least one cell, and no facet between it and the lid center. Add an offset of `(0.137, 0.211, 0.173) × cellM × 0.1`, so that the point is not on a cell face. `cellM` is the surface cell. The outside point is the minimum corner minus 1.5 background cells (`cellM × 2^SurfaceLevel`).
 - [ ] **Step 4: Run the tests.** Expected: PASS
 - [ ] **Step 5: Commit** `feat(domain): find proven inside and outside points`
 
@@ -516,7 +518,7 @@ Add these tests:
 
 - `TestGenerateIsDeterministic`: 20 calls give byte-equal files in the same order, and no file has the host name, the user name, or the current year.
 - `TestEachConditionKind`: a table with the entries of the table above.
-- `TestControlDictionaryHasTheLiveChannel`: function objects `residuals` (`solverInfo`), `openingPressure_<ID>` and `openingFlow_<ID>` (`surfaceFieldValue`), `wallForce` (`forces`, `rho rhoInf`), `surfaces` (VTK, ASCII), and `stop` (`abort`, file `FLOW_STOP`, action `writeNow`). `runTimeModifiable` is `true`, and `startFrom` is `latestTime`.
+- `TestControlDictionaryHasTheLiveChannel`: function objects `residuals` (`solverInfo`), `openingPressure_<ID>` and `openingFlow_<ID>` (`surfaceFieldValue`), `wallForce` (`forces`, `rho rhoInf`, all face patches with the pattern `"F.*"`, because faces outside the fluid give no patch), `surfaces` (VTK, ASCII), and `stop` (`abort`, file `FLOW_STOP`, action `writeNow`). `runTimeModifiable` is `true`, and `startFrom` is `latestTime`.
 - `TestGenerateRefusesAStudyWithFindings`: the error lists the codes from `study.Check` and `study.CheckRegime`.
 
 - [ ] **Step 2: Run** `go test ./flow/casegen/`. Expected: FAIL, undefined: Generate
@@ -695,6 +697,7 @@ type MeshReport struct{ OK bool; Cells int; FailedChecks []string; Layers []Laye
 func ReadCheckMesh(log io.Reader) (MeshReport, error)
 func ReadLayers(log io.Reader) ([]LayerRow, error)
 func LeakPathFile(log io.Reader) (string, bool)            // from "Dumped leak path to "
+func ReadConvergence(log io.Reader) (converged bool, iterations int, err error) // "SIMPLE solution converged in N iterations", else the last "Time = N"
 ```
 
 - [ ] **Step 1: Write the failing tests.** The texts come from the v2512 spike.
@@ -747,7 +750,7 @@ func TestLayerTable(t *testing.T) {
 }
 ```
 
-Add `TestFatalBlockWithRankPrefix`: lines with `[0]` and `[1]` mixed, message `Cannot find scalar/vector field p`, give one block with this message and no prefix. Add `TestVectorColumns`: `(1 2 3)` in a row gives three values. Add `TestCheckMesh`: `Mesh OK.` gives `OK`, and `Failed 1 mesh checks.` with a line that starts with a space and `***` gives that line in `FailedChecks`.
+Add `TestFatalBlockWithRankPrefix`: lines with `[0]` and `[1]` mixed, message `Cannot find scalar/vector field p`, give one block with this message and no prefix. Add `TestReadConvergence` for the two forms. Add `TestVectorColumns`: `(1 2 3)` in a row gives three values. Add `TestCheckMesh`: `Mesh OK.` gives `OK`, and `Failed 1 mesh checks.` with a line that starts with a space and `***` gives that line in `FailedChecks`.
 
 - [ ] **Step 2: Run** `go test ./flow/foamlog/`. Expected: FAIL, undefined functions
 - [ ] **Step 3: Implement.** Read logs line by line with no limit on the file size. A fatal block starts at `--> FOAM FATAL` and ends at the line that starts with `From`.
@@ -803,10 +806,10 @@ type ReportedValue struct{ Name, Unit, Definition string; Value float64; Outcome
 type StageReport struct{ Stage string; Outcome Outcome; Reason, SourceID string; Fatal *foamlog.Fatal }
 type Report struct {
 	StudyDigest, Fingerprint, RuntimeLabel string; Version foamrun.Version
-	Stages []StageReport; Values []ReportedValue; Mesh foamlog.MeshReport; Outcome Outcome
+	Stages []StageReport; Values []ReportedValue; Mesh foamlog.MeshReport; DryPatches []study.PatchID; Outcome Outcome
 }
 type Progress func(stage string, iteration, maximum int)
-type Engine struct{ Runtime foamrun.Runtime; Runner foamrun.Runner; Store Store; Progress Progress }
+type Engine struct{ Runtime foamrun.Runtime; Window foamrun.Window; Runner foamrun.Runner; Store Store; Progress Progress }
 func (e Engine) Run(ctx context.Context, s study.Study, snap domain.Snapshot, ranks int) (Report, error) // Generate, then Execute
 func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int) (Report, error)
 
@@ -852,6 +855,8 @@ Add a table `TestJudgeSolve`: NaN → Diverged; the maximum number of iterations
 - `TestRunCallsProgramsInOrder`: `blockMesh`, `snappyHexMesh -overwrite`, `checkMesh`, `decomposePar -force`, `simpleFoam` (parallel), `reconstructPar -latestTime`. With one rank there is no decompose and no reconstruct.
 - `TestFatalPointsToTheCondition`: a fatal block with `0/U/boundaryField/L0001` gives `SourceID "inlet"` and stops the run.
 - `TestMissingPatchFailsTheMesh`: a `constant/polyMesh/boundary` without `L0002` gives Failed with `L0002` in the reason.
+- `TestDryFaceIsNotAnError`: the outer face of the pipe has no patch in the mesh. The run continues, and the report lists it in `DryPatches`. A condition on such a face gives Failed with the condition ID.
+- `TestVersionOutsideTheWindowStartsNothing`: the runner has zero calls, and no case folder exists.
 - `TestLeakFailsTheMeshWithThePath`: a log with `Dumped leak path to` gives Failed and the file name.
 - `TestOldStopFileIsRemovedBeforeTheStart`.
 - `TestSecondStartWaitsForTheFirst`: a cancel during `snappyHexMesh` and an immediate `Run`. The second run starts its first program only after the first process ends, and its case has no file of the first run.
@@ -888,6 +893,8 @@ Add a table `TestJudgeSolve`: NaN → Diverged; the maximum number of iterations
 
 ### Task 14: Verification with Real OpenFOAM
 
+**Order:** do Task 15 before this task, because the pipe test reads sections with `Engine.Sample`. Task 15 Step 4 needs the helpers of this task, so do that step here.
+
 **Files:**
 
 - Create: `solvertest/runtime_test.go`, `solvertest/pipe_test.go`, `solvertest/failure_test.go`, `solvertest/faces_test.go`, `docs/verification/laminar-pipe.md`
@@ -896,7 +903,7 @@ Add a table `TestJudgeSolve`: NaN → Diverged; the maximum number of iterations
 **Interfaces:**
 
 - Consumes: `pipeline.Engine`, `foamrun.Discover`, `flowtest.PipeSnapshot`, `flowtest.PipeStudy`, `vtp.Read`
-- Produces: `make test-solvers FLOW_RUNTIME=<label>`. Without a runtime the target fails with a message. It never skips silently.
+- Produces: `make test-solvers FLOW_RUNTIME=<label> [FLOW_WINDOW=<api>]`. `FLOW_WINDOW` permits a development run on a different version. Such a run is not evidence for the exit gate. Without a runtime the target fails with a message. It never skips silently.
 
 **Analytic case:** D = 10 mm, L = 100 mm, Q = π/4·D²·U with U = 0.002 m/s, ν = 1e-6 m²/s, ρ = 998.2 kg/m³. Re = 20, and the entry length is about 1.7 D. The gradient is `32·ν·U/D² = 6.4e-4 m/s²`. Between x = 50 mm and x = 80 mm the drop is `1.92e-5 m²/s²`, which is `0.0191654 Pa`. The center velocity is `0.004 m/s`.
 
@@ -952,7 +959,7 @@ func (e Engine) Sample(ctx context.Context, studyID string, req casegen.SampleRe
 - [ ] **Step 1: Write the failing tests:** `TestStreamlineSeedHasAnAxis` (`seedSampleSet` has `type patchSeed`, `patches`, `axis x`, and `maxPoints`), `TestSampleLoadsTheFields` (the arguments contain `-fields`, `(p U)`, and `-latestTime`), `TestSampleWithoutLinesIsAnError` (exit code 0 and no file gives an error that names the sample), `TestSampleRefusesAZeroNormal`.
 - [ ] **Step 2: Run** `go test ./flow/casegen/ ./flow/pipeline/`. Expected: FAIL
 - [ ] **Step 3: Implement.** Without `-fields`, `streamLine` stops with `Cannot find scalar/vector field p`. Without `axis`, it writes a fatal block and the program still ends with exit code 0. Both facts come from the v2512 spike. Keep them as comments.
-- [ ] **Step 4: Write and run the solver test** `TestSectionAndStreamlinesOfThePipe`: the area of the section is within 2 % of `7.854e-5 m²`, the maximum velocity is within 5 % of `0.004 m/s`, and at least one of 40 streamlines is longer than 90 mm. Expected: PASS on both versions
+- [ ] **Step 4 (in Task 14): Write and run the solver test** `TestSectionAndStreamlinesOfThePipe`: the area of the section is within 2 % of `7.854e-5 m²`, the maximum velocity is within 5 % of `0.004 m/s`, and at least one of 40 streamlines is longer than 90 mm. Expected: PASS on both versions
 - [ ] **Step 5: Add** `flowcase sample` and commit `feat(pipeline): sample sections and streamlines after the solve`
 
 ---
