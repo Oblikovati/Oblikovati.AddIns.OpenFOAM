@@ -11,14 +11,14 @@ solvers
     {
         solver GAMG;
         smoother GaussSeidel;
-        tolerance 1.0000000000000001e-07;
+        tolerance 1e-08;
         relTol 0.05;
     }
     U
     {
         solver smoothSolver;
         smoother symGaussSeidel;
-        tolerance 1.0000000000000001e-07;
+        tolerance 1e-08;
         relTol 0.1;
     }
 }
@@ -28,8 +28,8 @@ SIMPLE
     nNonOrthogonalCorrectors 1;
     residualControl
     {
-        p 1e-05;
-        U 1e-05;
+        p 1e-06;
+        U 1e-06;
     }
 }
 relaxationFactors

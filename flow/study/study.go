@@ -105,7 +105,7 @@ func New(id, name string) Study {
 	return Study{
 		Format: EnvelopeFormat, ID: id, Name: name, Domain: DomainInternal,
 		Mesh: MeshRequest{CellsAcrossOpening: 12, SurfaceLevel: 1, Layers: 3, LayerGrowth: 1.2, MaxCells: 2_000_000},
-		Stop: StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-5, StableTolerance: 1e-3},
+		Stop: StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-6, StableTolerance: 1e-3},
 	}
 }
 

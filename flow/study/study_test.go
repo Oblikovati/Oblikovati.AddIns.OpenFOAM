@@ -12,7 +12,7 @@ import (
 func TestNewHasTheDefaults(t *testing.T) {
 	s := study.New("S1", "Pipe")
 	mesh := study.MeshRequest{CellsAcrossOpening: 12, SurfaceLevel: 1, Layers: 3, LayerGrowth: 1.2, MaxCells: 2000000}
-	stop := study.StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-5, StableTolerance: 1e-3}
+	stop := study.StopRules{MaxIterations: 2000, StableWindow: 50, ResidualTarget: 1e-6, StableTolerance: 1e-3}
 	if s.Format != study.EnvelopeFormat || s.ID != "S1" || s.Name != "Pipe" || s.Domain != study.DomainInternal {
 		t.Errorf("got %+v", s)
 	}
