@@ -41,18 +41,9 @@ func TestSeedsOfAPipeAreInTheBoreAndOutsideThePart(t *testing.T) {
 	}
 }
 
-func fluidBodyStudy() study.Study {
-	s := study.New("S1", "Fluid")
-	s.Domain = study.DomainFluidBody
-	s.BindFace("side")
-	s.AddOpening("end-0", 0)
-	s.AddOpening("end-1", 0)
-	return s
-}
-
 func TestSeedOfAFluidBody(t *testing.T) {
 	snap := flowtest.FluidCylinder(0.010, 0.100, 64)
-	seeds := mustSeeds(t, fluidBodyStudy(), snap)
+	seeds := mustSeeds(t, openFluidBody("side"), snap)
 	if w := domain.WindingNumber(seeds.Inside, snap.Faces); math.Abs(w-1) > 1e-6 {
 		t.Fatalf("winding number %g at %v in the fluid, want 1", w, seeds.Inside)
 	}
@@ -82,29 +73,45 @@ func checkNear(t *testing.T, got, want domain.Point) {
 	}
 }
 
-// withPlate adds a solid disk of 0.1 mm that fills the bore from x = 0.1 mm to
-// 0.2 mm. The bore continues behind it.
-func withPlate(snap domain.Snapshot) domain.Snapshot {
+// withPlate adds a solid disk of 0.1 mm that fills the bore at depthM behind the
+// first lid. The bore continues behind it.
+func withPlate(snap domain.Snapshot, depthM float64) domain.Snapshot {
 	for _, f := range flowtest.FluidCylinder(0.010, 0.0001, 64).Faces {
 		f.Key = "plate-" + f.Key
 		for i := range f.Vertices {
-			f.Vertices[i][0] += 0.0001
+			f.Vertices[i][0] += depthM
 		}
 		snap.Faces = append(snap.Faces, f)
 	}
 	return snap
 }
 
+// The second opening is free, but the mesher cannot fill the gap at the first.
 func TestSeedsRefuseABlockedOpening(t *testing.T) {
-	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
-	s := flowtest.PipeStudy(snap)
-	s.RemoveOpening("L0002")
-	_, err := domain.FindSeeds(s, snap, seedCellM)
-	checkError(t, err, "L0001", "end-0", "loop 1", "F0006", "between")
+	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64), 0.0001)
+	seeds, err := domain.FindSeeds(flowtest.PipeStudy(snap), snap, seedCellM)
+	checkError(t, err, "L0001", "end-0", "loop 1", "blocked", "plate-end-0", "0.0001 m", "0.0008 m")
+	if seeds != (domain.Seeds{}) {
+		t.Fatalf("got %v together with an error", seeds)
+	}
 }
 
-func TestSeedsUseTheNextOpeningWhenOneIsBlocked(t *testing.T) {
-	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
+func TestSeedsRefuseAnOpeningBlockedAtItsLid(t *testing.T) {
+	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64), 0)
+	_, err := domain.FindSeeds(flowtest.PipeStudy(snap), snap, seedCellM)
+	checkError(t, err, "L0001", "blocked", "plate-end-0")
+}
+
+func TestSeedsNameABlockedSecondOpening(t *testing.T) {
+	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64), 0.0995)
+	_, err := domain.FindSeeds(flowtest.PipeStudy(snap), snap, seedCellM)
+	checkError(t, err, "L0002", "end-1", "blocked", "plate-end-1", "0.0004 m")
+}
+
+// The gap of 1.5 mm is larger than a cell, so the mesher can fill it. But no
+// point in it is one cell away from the lid and from the plate.
+func TestSeedsUseTheNextOpeningWhenOneIsShallow(t *testing.T) {
+	snap := withPlate(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64), 0.0015)
 	if p := mustSeeds(t, flowtest.PipeStudy(snap), snap).Inside; p[0] < 0.095 || p[0] >= 0.100 {
 		t.Fatalf("inside point %v: expected a point near the second opening", p)
 	}
@@ -120,10 +127,10 @@ func TestSeedsTryTheOpeningsInTheOrderOfThePatchID(t *testing.T) {
 	}
 }
 
-// All three distances go through the other lid of a pipe of 2 mm. The winding
+// All distances go through the other lid of a pipe of 1 mm. The winding
 // number is also 0 there, but the point is not in the fluid.
 func TestSeedsDoNotPassTheOtherLid(t *testing.T) {
-	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.002, 64)
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.001, 64)
 	_, err := domain.FindSeeds(flowtest.PipeStudy(snap), snap, 0.0002)
 	checkError(t, err, "L0001 (", "L0002 (", "L0002 is between", "L0001 is between")
 }
@@ -131,24 +138,78 @@ func TestSeedsDoNotPassTheOtherLid(t *testing.T) {
 // The other end of the short pipe has no lid, so only the box shows that the
 // point is not in the fluid.
 func TestSeedsStayInTheBoxOfThePart(t *testing.T) {
-	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.002, 64)
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.001, 64)
 	s := flowtest.PipeStudy(snap)
 	s.RemoveOpening("L0002")
 	_, err := domain.FindSeeds(s, snap, 0.0002)
 	checkError(t, err, "L0001", "box")
 }
 
-// The center of the annular end face is in the bore. A point behind it is not
-// behind the opening, although it has a free path to the center.
-func TestSeedsRefuseALidThatIsNotAtItsCenter(t *testing.T) {
-	for _, kind := range []study.DomainKind{study.DomainInternal, study.DomainFluidBody} {
-		snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
-		s := flowtest.PipeStudy(snap)
-		s.Domain, s.Openings = kind, nil
-		s.AddOpening("end-0", 0)
-		_, err := domain.FindSeeds(s, snap, 0.0002)
-		checkError(t, err, "end-0", "loop 0", "center")
+// The annular end face is the wall of the pipe and not the bore. Its center is
+// in the bore, but this proves nothing about the space behind the face.
+func TestSeedsRefuseTheWallAsAnOpening(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	s := flowtest.PipeStudy(snap)
+	s.Openings = nil
+	s.AddOpening("end-0", 0)
+	_, err := domain.FindSeeds(s, snap, 0.0002)
+	checkError(t, err, "end-0", "loop 0", "winding number", "expected 0")
+}
+
+// openFluidBody makes the two end faces of a fluid body its openings.
+func openFluidBody(walls ...string) study.Study {
+	s := study.New("S1", "Fluid")
+	s.Domain = study.DomainFluidBody
+	for _, key := range walls {
+		s.BindFace(key)
 	}
+	s.AddOpening("end-0", 0)
+	s.AddOpening("end-1", 0)
+	return s
+}
+
+func TestSeedOfAFluidBodyBetweenTwoTubes(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	seeds, err := domain.FindSeeds(openFluidBody("bore", "outer"), snap, 0.0003)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := seeds.Inside
+	if r := math.Hypot(p[1], p[2]); r <= 0.005 || r >= 0.007 || p[0] <= 0 || p[0] >= 0.100 {
+		t.Fatalf("inside point %v: expected a point between the tubes", p)
+	}
+	if w := domain.WindingNumber(p, snap.Faces); math.Abs(w-1) > 1e-6 {
+		t.Fatalf("winding number %g between the tubes, want 1", w)
+	}
+}
+
+// The openings are 40 mm wide and the channel is 8 mm deep. The depth of 1/4
+// hydraulic diameter is 10 mm, behind the channel.
+func TestSeedsOfAWideShallowChannel(t *testing.T) {
+	pipe, body := flowtest.PipeSnapshot(0.040, 0.050, 0.008, 64), flowtest.FluidCylinder(0.040, 0.008, 64)
+	cases := []struct {
+		s       study.Study
+		snap    domain.Snapshot
+		winding float64
+	}{
+		{flowtest.PipeStudy(pipe), pipe, 0},
+		{openFluidBody("side"), body, 1},
+	}
+	for _, c := range cases {
+		p := mustSeeds(t, c.s, c.snap).Inside
+		if r := math.Hypot(p[1], p[2]); r >= 0.020 || p[0] <= 0 || p[0] >= 0.008 {
+			t.Errorf("%s: inside point %v: expected a point in the channel", c.s.Domain, p)
+		}
+		if w := domain.WindingNumber(p, c.snap.Faces); math.Abs(w-c.winding) > 1e-6 {
+			t.Errorf("%s: winding number %g, want %g", c.s.Domain, w, c.winding)
+		}
+	}
+}
+
+// closedFace is a tetrahedron of one face far from the pipe.
+func closedFace() domain.Face {
+	return domain.Face{Key: "ball", Vertices: []domain.Point{{1, 1, 1}, {2, 1, 1}, {1, 2, 1}, {1, 1, 2}},
+		Triangles: [][3]int{{0, 2, 1}, {0, 1, 3}, {0, 3, 2}, {1, 2, 3}}}
 }
 
 func TestSeedsRefuseWrongInput(t *testing.T) {
@@ -166,15 +227,22 @@ func TestSeedsRefuseWrongInput(t *testing.T) {
 		{"unknown domain", seedCellM, func(s *study.Study) { s.Domain = "external" }, []string{"external", "internal", "fluidBody"}},
 		{"solid as fluid", seedCellM, func(s *study.Study) { s.Domain = study.DomainFluidBody }, []string{"L0001", "winding number", "expected 1"}},
 		{"no opening", seedCellM, func(s *study.Study) { s.Openings = nil }, []string{"no opening"}},
+		{"opening without a rim", seedCellM, func(s *study.Study) { s.Openings[0] = study.Opening{Patch: "L0001", FaceKey: "ball"} },
+			[]string{"L0001", "ball", "hydraulic diameter 0 m"}},
 		{"face without patch", seedCellM, func(s *study.Study) { s.Faces = nil }, []string{"bore", "patch ID"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
 			s := flowtest.PipeStudy(snap)
+			snap.Faces = append(snap.Faces, closedFace())
+			s.BindFace("ball")
 			c.change(&s)
-			_, err := domain.FindSeeds(s, snap, c.cellM)
+			seeds, err := domain.FindSeeds(s, snap, c.cellM)
 			checkError(t, err, c.parts...)
+			if seeds != (domain.Seeds{}) {
+				t.Fatalf("got %v together with an error", seeds)
+			}
 		})
 	}
 }

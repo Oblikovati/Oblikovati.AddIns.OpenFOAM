@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/big"
 	"slices"
 	"strings"
 
@@ -22,21 +21,24 @@ type Seeds struct{ Inside, Outside Point }
 // fluid. The body of an internal domain is the solid around the fluid.
 var insideWinding = map[study.DomainKind]float64{study.DomainInternal: 0, study.DomainFluidBody: 1}
 
-// seedDepths are the distances from the lid to try, in hydraulic diameters.
-var seedDepths = []float64{0.25, 0.5, 1}
+// seedDepths are the distances from the lid to try, in hydraulic diameters. The
+// smallest is the last, because it is only for a domain that is shallow there.
+var seedDepths = []float64{0.25, 0.5, 1, 0.125}
 
 // seedOffset moves a point away from the round coordinates that cell faces have,
 // as a part of the surface cell.
 var seedOffset = Point{0.0137, 0.0211, 0.0173}
 
-// centerTolerance is the largest distance of the center of a lid from the lid,
-// as a part of the surface cell. A flat lid has only rounding errors there.
-const centerTolerance = 0.1
+// pathMargin is a length as a part of the surface cell. It is far above the
+// rounding errors of a point on a lid, and far below each gap that has a cell.
+const pathMargin = 1e-6
 
 // FindSeeds gives one point that is proven to be in the fluid and one that is
 // proven to be outside. The inside point is behind the first opening, by patch
-// ID, that has a free path to such a point. cellM is the edge of a surface cell
-// in metres.
+// ID, that has a free path to such a point. An opening with a CAD face nearer
+// than one surface cell behind it is an error, also when another opening is free,
+// because the mesher cannot fill that gap. cellM is the edge of a surface cell in
+// metres.
 //
 //	seeds, err := domain.FindSeeds(s, snap, 0.0008)
 func FindSeeds(s study.Study, snap Snapshot, cellM float64) (Seeds, error) {
@@ -52,7 +54,10 @@ func FindSeeds(s study.Study, snap Snapshot, cellM float64) (Seeds, error) {
 		return Seeds{}, err
 	}
 	outside, err := findOutside(snap, surface, math.Ldexp(cellM, s.Mesh.SurfaceLevel))
-	return Seeds{Inside: inside, Outside: outside}, err
+	if err != nil {
+		return Seeds{}, err
+	}
+	return Seeds{Inside: inside, Outside: outside}, nil
 }
 
 // insideSearch has the facts that prove an inside point.
@@ -71,34 +76,104 @@ func findInside(s study.Study, snap Snapshot, surface Surface, cellM float64) (P
 	if len(s.Openings) == 0 {
 		return Point{}, errors.New("the study has no opening, expected at least 1 to find the fluid behind it")
 	}
+	paths, err := inwardPaths(s.Openings, surface, pathMargin*cellM)
+	if err != nil {
+		return Point{}, err
+	}
 	search := insideSearch{snap.Faces, surface, cellM, winding}
-	openings := slices.Clone(s.Openings)
+	if err := search.checkNotBlocked(paths); err != nil {
+		return Point{}, err
+	}
+	return search.firstInside(paths)
+}
+
+// inwardPath goes from a point on a lid into the domain, along the normal.
+type inwardPath struct {
+	opening               study.Opening
+	start, inward         Point
+	marginM, lidDiameterM float64
+}
+
+// inwardPaths gives one path for each opening, in the order of the patch IDs.
+func inwardPaths(openings []study.Opening, surface Surface, marginM float64) ([]inwardPath, error) {
+	openings = slices.Clone(openings)
 	slices.SortFunc(openings, func(a, b study.Opening) int { return cmp.Compare(a.Patch, b.Patch) })
-	refusals := make([]string, len(openings))
+	paths := make([]inwardPath, len(openings))
 	for i, o := range openings {
-		p, err := search.behindLid(o.Patch)
+		lid := surface.Regions[slices.IndexFunc(surface.Regions, func(r Region) bool { return r.Patch == o.Patch })]
+		p := inwardPath{opening: o, marginM: marginM, lidDiameterM: HydraulicDiameter(lid.face())}
+		if !(p.lidDiameterM > 0) {
+			return nil, fmt.Errorf("opening %s has the hydraulic diameter %g m, expected a lid with a rim and an area", p.name(), p.lidDiameterM)
+		}
+		p.start, p.inward = lid.startPoint(marginM)
+		paths[i] = p
+	}
+	return paths, nil
+}
+
+func (p inwardPath) name() string {
+	return fmt.Sprintf("%s (face %q, loop %d)", p.opening.Patch, p.opening.FaceKey, p.opening.Loop)
+}
+
+func (p inwardPath) at(depthM float64) Point { return p.start.plus(p.inward.times(depthM)) }
+
+// origin is where a test of the path starts. For other surfaces it is before the
+// lid, so that the test also finds a surface that is on the lid. For the lid
+// itself it is behind the lid.
+func (p inwardPath) origin(isOwnLid bool) Point {
+	if isOwnLid {
+		return p.at(p.marginM)
+	}
+	return p.at(-p.marginM)
+}
+
+// checkNotBlocked names all openings that have a CAD face nearer than one cell
+// behind them.
+func (s insideSearch) checkNotBlocked(paths []inwardPath) error {
+	var blocked []string
+	for _, p := range paths {
+		if key, gap := s.nearestBehind(p); gap < s.cellM {
+			blocked = append(blocked, fmt.Sprintf("opening %s is blocked: the face %q is %.3g m behind it", p.name(), key, gap))
+		}
+	}
+	if len(blocked) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s, expected at least one cell of %.3g m", strings.Join(blocked, "; "), s.cellM)
+}
+
+// nearestBehind gives the first CAD face on the first cell of the path.
+func (s insideSearch) nearestBehind(p inwardPath) (key string, gapM float64) {
+	gapM = math.Inf(1)
+	for _, f := range s.faces {
+		isOwnLid := p.opening.Loop == 0 && f.Key == p.opening.FaceKey
+		depth, found := firstTouch(f.corners(), p.origin(isOwnLid), p.at(s.cellM))
+		if gap := max(depth-p.marginM, 0); found && gap < gapM {
+			key, gapM = f.Key, gap
+		}
+	}
+	return key, gapM
+}
+
+func (s insideSearch) firstInside(paths []inwardPath) (Point, error) {
+	refusals := make([]string, len(paths))
+	for i, path := range paths {
+		p, err := s.pointOn(path)
 		if err == nil {
 			return p, nil
 		}
-		refusals[i] = fmt.Sprintf("%s (face %q, loop %d): %v", o.Patch, o.FaceKey, o.Loop, err)
+		refusals[i] = fmt.Sprintf("%s: %v", path.name(), err)
 	}
 	return Point{}, fmt.Errorf("no inside point found, expected one behind at least 1 opening: %s", strings.Join(refusals, "; "))
 }
 
-// behindLid gives the first valid point on the normal through the lid center.
-func (s insideSearch) behindLid(patch study.PatchID) (Point, error) {
-	lid := s.surface.Regions[slices.IndexFunc(s.surface.Regions, func(r Region) bool { return r.Patch == patch })]
-	center, outward := lid.centerAndNormal()
-	// A point behind a center in a gap of the lid can be in a different space.
-	if gap := lid.distance(center); !(gap <= centerTolerance*s.cellM) {
-		return Point{}, fmt.Errorf("the center %v is %.3g m from the lid, expected a flat lid without a gap at its center", center, gap)
-	}
-	diameter := lid.hydraulicDiameter()
+// pointOn gives the first valid point near the path.
+func (s insideSearch) pointOn(path inwardPath) (Point, error) {
 	refusals := make([]string, len(seedDepths))
 	for i, part := range seedDepths {
-		depth := part * diameter
-		p := center.minus(outward.times(depth)).plus(seedOffset.times(s.cellM))
-		err := s.check(p, center, patch)
+		depth := part * path.lidDiameterM
+		p := path.at(depth).plus(seedOffset.times(s.cellM))
+		err := s.check(p, path)
 		if err == nil {
 			return p, nil
 		}
@@ -107,11 +182,11 @@ func (s insideSearch) behindLid(patch study.PatchID) (Point, error) {
 	return Point{}, errors.New(strings.Join(refusals, ", "))
 }
 
-// check proves that p is in the fluid behind the lid with this center. The other
-// lids also stop the path, because the space behind them is not in the domain.
-func (s insideSearch) check(p, center Point, patch study.PatchID) error {
+// check proves that p is in the fluid behind the lid of the path. The other lids
+// also stop the path, because the space behind them is not in the domain.
+func (s insideSearch) check(p Point, path inwardPath) error {
 	for _, r := range s.surface.Regions {
-		if r.Patch != patch && r.touches(center, p) {
+		if _, found := firstTouch(r.Triangles, path.origin(r.Patch == path.opening.Patch), p); found {
 			return fmt.Errorf("the patch %s is between the lid and the point, expected a free path", r.Patch)
 		}
 		if gap := r.distance(p); !(gap >= s.cellM) {
@@ -191,15 +266,59 @@ func (r Region) centerAndNormal() (center, normal Point) {
 	return center.times(1 / area), normal.unit()
 }
 
-// hydraulicDiameter joins the triangles to one face again, because
-// HydraulicDiameter finds common edges by equal coordinates.
-func (r Region) hydraulicDiameter() float64 {
+// startPoint gives the point of the lid at its center, and the direction into the
+// domain. The center of an annular or C-shaped lid is not on the lid, or it is on
+// the rim, where the wall begins. The start is then in the largest triangle, and
+// in the first of equal ones.
+func (r Region) startPoint(marginM float64) (start, inward Point) {
+	center, outward := r.centerAndNormal()
+	inward = outward.times(-1)
+	top := center.plus(outward.times(r.reach(center)))
+	if depth, found := firstTouch(r.Triangles, top, center.plus(inward.times(r.reach(center)))); found {
+		start = top.plus(inward.times(depth))
+		if r.rimDistance(start) > marginM {
+			return start, inward
+		}
+	}
+	largest := slices.MaxFunc(r.Triangles, func(a, b [3]Point) int {
+		return cmp.Compare(triangleNormal(a).length(), triangleNormal(b).length())
+	})
+	return largest[0].plus(largest[1]).plus(largest[2]).times(1.0 / 3), inward
+}
+
+// reach is the distance to the farthest corner.
+func (r Region) reach(from Point) float64 {
+	farthest := 0.0
+	for _, t := range r.Triangles {
+		farthest = max(farthest, t[0].minus(from).length(), t[1].minus(from).length(), t[2].minus(from).length())
+	}
+	return farthest
+}
+
+// rimDistance is the distance to the nearest edge that only one triangle uses.
+func (r Region) rimDistance(p Point) float64 {
+	lid := r.face()
+	rim, err := boundaryEdges(lid)
+	if err != nil {
+		return 0
+	}
+	nearest := math.Inf(1)
+	for _, e := range rim {
+		from := lid.Vertices[e.from]
+		nearest = min(nearest, edgeDistance(p.minus(from), lid.Vertices[e.to].minus(from)))
+	}
+	return nearest
+}
+
+// face joins the triangles to one face again. The functions for a face find
+// common edges by equal coordinates.
+func (r Region) face() Face {
 	var f Face
 	for i, t := range r.Triangles {
 		f.Vertices = append(f.Vertices, t[:]...)
 		f.Triangles = append(f.Triangles, [3]int{3 * i, 3*i + 1, 3*i + 2})
 	}
-	return HydraulicDiameter(f)
+	return f
 }
 
 func (r Region) distance(p Point) float64 {
@@ -208,88 +327,4 @@ func (r Region) distance(p Point) float64 {
 		nearest = min(nearest, triangleDistance(p, t))
 	}
 	return nearest
-}
-
-// triangleDistance is the distance to the plane if p is above or below the
-// triangle, and otherwise the distance to the nearest edge.
-func triangleDistance(p Point, t [3]Point) float64 {
-	normal := triangleNormal(t).unit()
-	above := normal != Point{}
-	nearest := math.Inf(1)
-	for i, from := range t {
-		edge, arm := t[(i+1)%3].minus(from), p.minus(from)
-		above = above && normal.dot(edge.cross(arm)) >= 0
-		nearest = min(nearest, edgeDistance(arm, edge))
-	}
-	if above {
-		return math.Abs(normal.dot(p.minus(t[0])))
-	}
-	return nearest
-}
-
-// edgeDistance is the distance from arm to the line from the origin to edge.
-func edgeDistance(arm, edge Point) float64 {
-	square := edge.dot(edge)
-	if square == 0 {
-		return arm.length()
-	}
-	along := min(max(arm.dot(edge)/square, 0), 1)
-	return arm.minus(edge.times(along)).length()
-}
-
-func (r Region) touches(from, to Point) bool {
-	return slices.ContainsFunc(r.Triangles, func(t [3]Point) bool { return triangleTouches(t, from, to) })
-}
-
-// triangleTouches tells if the line between two points has a point in common
-// with the triangle. The signs are exact and an edge belongs to its triangle, so
-// a line cannot go between two adjacent triangles. A line in the plane of the
-// triangle does not touch it: it only goes along the surface, and a line that
-// goes into a body there also touches an adjacent triangle.
-func triangleTouches(t [3]Point, from, to Point) bool {
-	ab, bc, ca := volumeSign(from, to, t[0], t[1]), volumeSign(from, to, t[1], t[2]), volumeSign(from, to, t[2], t[0])
-	if min(ab, bc, ca) < 0 && max(ab, bc, ca) > 0 {
-		return false
-	}
-	start, end := volumeSign(t[0], t[1], t[2], from), volumeSign(t[0], t[1], t[2], to)
-	return start != end
-}
-
-// volumeErrorBound is the largest rounding error of the sum in volumeSign, as a
-// part of the sum of its absolute products. Each product has at most 8 roundings
-// on its way into the sum, and the sum of the absolute products has as many.
-// With the unit roundoff u = 2^-53 this gives 16u.
-const volumeErrorBound = 16.0 / (1 << 53)
-
-// volumeSign is the exact sign of the volume of the tetrahedron a, b, c, d: 1
-// when a, b, c is counterclockwise seen from d, and 0 for four points in one
-// plane. As orientation, it uses the rounded value only when
-// the rounding error cannot change the sign.
-func volumeSign(a, b, c, d Point) int {
-	u, v, w := b.minus(a), c.minus(a), d.minus(a)
-	volume, size := 0.0, 0.0
-	for i := range u {
-		j, k := (i+1)%3, (i+2)%3
-		left, right := float64(v[j]*w[k]), float64(v[k]*w[j])
-		volume += float64(u[i] * (left - right))
-		size += float64(math.Abs(u[i]) * (math.Abs(left) + math.Abs(right)))
-	}
-	if math.Abs(volume) > volumeErrorBound*size {
-		return cmp.Compare(volume, 0)
-	}
-	return exactVolumeSign(a, b, c, d)
-}
-
-func exactVolumeSign(a, b, c, d Point) int {
-	var u, v, w [3]*big.Rat
-	for i := range a {
-		u[i], v[i], w[i] = exactDifference(b[i], a[i]), exactDifference(c[i], a[i]), exactDifference(d[i], a[i])
-	}
-	volume := new(big.Rat)
-	for i := range u {
-		j, k := (i+1)%3, (i+2)%3
-		left, right := new(big.Rat).Mul(v[j], w[k]), new(big.Rat).Mul(v[k], w[j])
-		volume.Add(volume, left.Mul(u[i], left.Sub(left, right)))
-	}
-	return volume.Sign()
 }
