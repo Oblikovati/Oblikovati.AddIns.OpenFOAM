@@ -17,7 +17,7 @@ func TestNativeParallelCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"/opt/openfoam2612/etc/openfoam", "mpirun", "-np", "4", "simpleFoam", "-parallel"}
-	if !slices.Equal(got.Argv, want) || got.Dir != "/cases/s1" || len(got.StopArgv) != 0 {
+	if !slices.Equal(got.Argv, want) || got.Dir != "/cases/s1" || len(got.StopArgv)+len(got.KillArgv)+len(got.RemoveArgv) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 }

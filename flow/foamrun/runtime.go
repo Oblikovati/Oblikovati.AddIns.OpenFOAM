@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package foamrun finds OpenFOAM installations and changes a program request
-// into a process description. It reaches the computer only through SystemProbe.
+// Package foamrun finds OpenFOAM installations, changes a program request into a
+// process description, and runs and stops the process. The search reaches the
+// computer only through SystemProbe, and a run only through Runner.
 package foamrun
 
 import (
@@ -22,12 +23,14 @@ type Request struct {
 	Ranks                     int
 }
 
-// ProcessSpec is the argument list and working folder of one process. StopArgv
-// is the command that stops it, and it is empty for a native run.
+// ProcessSpec is the argument list and working folder of one process. The other
+// commands are for a container, which is not a child of the process, and they are
+// empty for a native run: StopArgv asks the container to end, KillArgv ends it
+// immediately, and RemoveArgv makes sure that no container of the name is there.
 type ProcessSpec struct {
-	Argv     []string
-	Dir      string
-	StopArgv []string
+	Argv                           []string
+	Dir                            string
+	StopArgv, KillArgv, RemoveArgv []string
 }
 
 // Runtime is one usable OpenFOAM installation and the method to start programs

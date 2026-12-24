@@ -23,7 +23,7 @@ const caseMount = "/work"
 type containerRuntime struct{ config ContainerConfig }
 
 // NewContainer runs programs in a new container of a local image, as the user
-// and without network. Docker and Podman have the same argument form.
+// and without network. It downloads no image. Docker and Podman have the same argument form.
 //
 // Limits: the case folder is mounted without an SELinux relabel option (:z, :Z),
 // because a relabel changes the files of the computer. With SELinux in enforcing
@@ -51,16 +51,24 @@ func (c containerRuntime) Process(r Request) (ProcessSpec, error) {
 		return ProcessSpec{}, errors.New(`run name "": expected a name for the container, to stop it`)
 	}
 	return ProcessSpec{
-		Argv:     append(c.runArguments(r), line...),
-		Dir:      r.CaseDir,
-		StopArgv: []string{c.config.Engine, "stop", "-t", "10", r.RunName},
+		Argv:       append(c.runArguments(r), line...),
+		Dir:        r.CaseDir,
+		StopArgv:   []string{c.config.Engine, "stop", "-t", "10", r.RunName},
+		KillArgv:   []string{c.config.Engine, "kill", r.RunName},
+		RemoveArgv: removeArguments(c.config.Engine, r.RunName),
 	}, nil
+}
+
+// removeArguments ends and removes a container in each state. Unlike a kill, it
+// also removes a container that its client made but did not start.
+func removeArguments(engine, name string) []string {
+	return []string{engine, "rm", "-f", name}
 }
 
 // runArguments is the command up to and including the image.
 func (c containerRuntime) runArguments(r Request) []string {
 	user := strconv.Itoa(c.config.UID) + ":" + strconv.Itoa(c.config.GID)
-	argv := []string{c.config.Engine, "run", "--rm", "--name", r.RunName, "--user", user}
+	argv := []string{c.config.Engine, "run", "--rm", "--pull=never", "--name", r.RunName, "--user", user}
 	// Rootless Podman maps the user to another ID inside the container, which
 	// cannot write the mounted case folder. keep-id keeps the ID.
 	if path.Base(c.config.Engine) == "podman" && c.config.UID != 0 {
