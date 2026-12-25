@@ -29,19 +29,28 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/flowtest` | pipe geometry and fake runner for tests |
 | `flow/hostlink` | typed calls to the host: documents, bodies, facets, stored studies |
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
+| `flow/session` | mailbox, state of the workbench, events of the host, start and shutdown |
+| the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `session` uses `hostlink` and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 
 | Target | Action |
 |---|---|
-| `make gate` | `spdx`, `lint`, `test`, `cover`, and `docs-lint`. Run it before each commit |
+| `make gate` | `spdx`, `lint`, `test`, `cover`, `symbols`, `build-wasm`, `cross`, `test-wasm`, and `docs-lint`. Run it before each commit |
 | `make test` | unit tests: no network, no OpenFOAM, no container |
-| `make lint` | `golangci-lint` (vet, format, duplication) |
+| `make test-race` | unit tests with the race detector |
+| `make build` | library for the desktop: `build/oblikovati-flow.so` (`.dll`, `.dylib`) |
+| `make symbols` | builds the library and fails when it does not export a function of the ABI |
+| `make build-wasm` | module for the browser: `build/oblikovati-flow.wasm` |
+| `make cross` | compiles `./flow/...` for the browser and for Windows |
+| `make test-wasm` | the browser build refuses a solve (needs Node.js) |
+| `make install ADDINS_DIR=<folder>` | copies the library, the manifest, and the icon. There is no default folder |
+| `make lint` | `golangci-lint` (vet, format, duplication), also for the files of the browser build |
 | `make cover` | fails when the coverage of `./flow/...` is below 80 % |
 | `make spdx` | SPDX header of each Go file |
 | `make docs-lint` | markdownlint |
@@ -49,7 +58,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 
 `make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612. The solver tests pass on both; the v2612 runtime was our own build of the official source tag, so run them again on v2612 when an official package exists ([verification](docs/verification/laminar-pipe.md)). The sampling tests fail with v2512, because it writes a wrong byte count.
 
-The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand.
+The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand. Only `build`, `test-race`, and `lint` use `CGO_ENABLED=1`. They need a C compiler, and the target `header` copies the C header from the API module into `include/` (not in git).
 
 ## Implementation Loop
 

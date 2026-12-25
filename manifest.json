@@ -1,0 +1,20 @@
+{
+  "id": "com.oblikovati.flow",
+  "displayName": "Flow",
+  "version": "0.1.0",
+  "description": "Flow studies on CAD models. The solver is an OpenFOAM installation of the user.",
+  "license": "GPL-3.0-or-later",
+  "sourceRepo": "https://github.com/Oblikovati/Oblikovati.AddIns.OpenFOAM",
+  "apiCompat": "0.171",
+  "uiTier": "workbench",
+  "iconSvg": "icon.svg",
+  "capabilities": [
+    "browser",
+    "clientGraphics",
+    "commands",
+    "dockableWindows",
+    "documents",
+    "status",
+    "ui"
+  ]
+}
