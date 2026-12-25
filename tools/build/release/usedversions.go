@@ -27,38 +27,85 @@ type flowRelease struct {
 	version flowVersion
 }
 
+// permits tells if a new release can have a version after this one, the newest.
+func (r flowRelease) permits(version flowVersion) bool {
+	return r.tag == "" || r.version.olderThan(version)
+}
+
 // newestRelease gives the release with the highest version, or none with an empty tag. It is not
 // always that of the newest API: a person can release for an older API later.
 func (p Pipeline) newestRelease(ctx context.Context, repository string) (flowRelease, error) {
 	owner, name, _ := strings.Cut(repository, "/")
 	text, err := p.output(ctx, "gh", "api", "graphql", "--paginate", "-f", "owner="+owner, "-f", "name="+name, "-f", "query="+releasesQuery, "--jq", releasesAnswer)
+	if tags := withoutManifest(text); err != nil && len(tags) > 0 {
+		return flowRelease{}, unreadable(repository, tags, err)
+	}
 	if err != nil {
 		return flowRelease{}, err
 	}
-	newest, err := highestOf(json.NewDecoder(strings.NewReader(text)))
-	if err != nil {
-		return flowRelease{}, fmt.Errorf("releases of %s: %w", repository, err)
-	}
-	return newest, nil
+	return highestOf(json.NewDecoder(strings.NewReader(text)), repository)
 }
 
-func highestOf(lines *json.Decoder) (newest flowRelease, err error) {
+// withoutManifest reads the answer that gh gives together with its error: GitHub refuses the
+// question when one commit does not have the file. With an error of a different type, no
+// release is at fault.
+func withoutManifest(text string) (tags []string) {
+	var answer refusedAnswer
+	// The pages before the fault have a different form, and they leave the answer empty.
+	for lines := json.NewDecoder(strings.NewReader(text)); lines.Decode(&answer) == nil; {
+	}
+	for _, fault := range answer.Errors {
+		if fault.Type != "NOT_FOUND" {
+			return nil
+		}
+	}
+	for _, node := range answer.Data.Repository.Releases.Nodes {
+		if node.TagCommit != nil && node.TagCommit.File == nil {
+			tags = append(tags, node.TagName)
+		}
+	}
+	return tags
+}
+
+// refusedAnswer is what GitHub gives when it has an error for a part of the question.
+type refusedAnswer struct {
+	Data struct {
+		Repository struct{ Releases struct{ Nodes []releaseNode } }
+	}
+	Errors []struct{ Type string }
+}
+
+// releaseNode is a release as GitHub gives it. A draft can have no commit.
+type releaseNode struct {
+	TagName   string
+	TagCommit *struct{ File *struct{} }
+}
+
+// unreadable names releases that this pipeline cannot have made, because it proves the manifest
+// before each release.
+func unreadable(repository string, tags []string, cause error) error {
+	return fmt.Errorf("the releases %q have no readable %s at their tag, expected one with the version of Flow. "+
+		"Look at each of them. If Flow does not need it, delete it with \"gh release delete <tag> --repo %s\", then start again: %w",
+		tags, addin.ManifestFile, repository, cause)
+}
+
+func highestOf(lines *json.Decoder, repository string) (newest flowRelease, err error) {
 	for {
-		found, err := nextRelease(lines)
+		found, err := nextRelease(lines, repository)
 		if errors.Is(err, io.EOF) {
 			return newest, nil
 		}
 		if err != nil {
 			return flowRelease{}, err
 		}
-		if newest.tag == "" || newest.version.olderThan(found.version) {
+		if newest.permits(found.version) {
 			newest = found
 		}
 	}
 }
 
 // nextRelease skips a draft, because it has no tag and thus no manifest.
-func nextRelease(lines *json.Decoder) (flowRelease, error) {
+func nextRelease(lines *json.Decoder, repository string) (flowRelease, error) {
 	var line struct {
 		Tag, Manifest string
 		Draft         bool
@@ -69,12 +116,19 @@ func nextRelease(lines *json.Decoder) (flowRelease, error) {
 			return flowRelease{}, err
 		}
 	}
-	var m manifest
-	if err := json.Unmarshal([]byte(line.Manifest), &m); err != nil {
-		return flowRelease{}, fmt.Errorf("%s of %s: %w", addin.ManifestFile, line.Tag, err)
+	version, err := versionIn(line.Manifest)
+	if err != nil {
+		return flowRelease{}, unreadable(repository, []string{line.Tag}, err)
 	}
-	version, err := parseFlowVersion(m.Version)
-	return flowRelease{line.Tag, version}, err
+	return flowRelease{line.Tag, version}, nil
+}
+
+func versionIn(text string) (flowVersion, error) {
+	var m manifest
+	if err := json.Unmarshal([]byte(text), &m); err != nil {
+		return flowVersion{}, err
+	}
+	return parseFlowVersion(m.Version)
 }
 
 // versionFault refuses a version that is not higher than that of each release. A bundle with
@@ -85,7 +139,7 @@ func (p Pipeline) versionFault(ctx context.Context, source Source) error {
 		return nil //nolint:nilerr // the fault of the manifest has this error already
 	}
 	newest, err := p.newestRelease(ctx, source.Repository)
-	if err == nil && newest.tag != "" && !newest.version.olderThan(version) {
+	if err == nil && !newest.permits(version) {
 		err = fmt.Errorf("%s: version is %s, but the release %s has %s, expected a higher version", addin.ManifestFile, version, newest.tag, newest.version)
 	}
 	return err

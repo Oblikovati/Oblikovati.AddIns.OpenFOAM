@@ -106,6 +106,24 @@ func TestASecondBumpToTheSameAPIChangesNothing(t *testing.T) {
 	}
 }
 
+// A person can change go.mod by hand to a new patch version of the API. apiCompat then has the
+// correct value already, but the version of Flow can be a used one.
+func TestBumpToTheSameAPIRaisesAUsedVersion(t *testing.T) {
+	for used, want := range map[string]string{"0.0.9": "0.1.0", "0.1.0": "0.1.1", "0.1.4": "0.1.5"} {
+		s := newStage(t)
+		s.takesNewAPI(t, "v0.172.0")
+		s.released("api-v0.171.0 " + used)
+		for range 2 { // the second bump finds a free version and changes nothing
+			if err := s.pipeline.Bump(context.Background(), api(t, "v0.172.0")); err != nil {
+				t.Fatal(err)
+			}
+			if got := s.read(t, "manifest.json"); got != strings.Replace(manifest, "0.1.0", want, 1) {
+				t.Errorf("%s is used: got the manifest %s, want only the version %s", used, got, want)
+			}
+		}
+	}
+}
+
 // Only a token that can write sees a draft, and the job of the branch has one. It runs before
 // the long tests.
 func TestBranchFindsADraftBeforeTheTests(t *testing.T) {

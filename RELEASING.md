@@ -51,7 +51,7 @@ To release for a certain API version, start **Release** by hand and give `api_re
 **Each release has its own `version` in `manifest.json`.** The catalogue has one entry for each version, and a desktop takes the highest version for its API. With the same version, the bundle for a new API would replace the one for the older API.
 
 - The bump takes the next patch number that no release has: 0.1.0, then 0.1.1.
-- When you change the API in `go.mod` by hand, use `go run ./tools/build release bump vX.Y.Z`. It changes `go.mod`, `go.sum`, the API, and the version together.
+- When you change the API in `go.mod` by hand, use `go run ./tools/build release bump vX.Y.Z`. It changes `go.mod`, `go.sum`, the API, and the version together. When the source has this API already, it raises only a version that is not higher than that of each release. A free version stays as it is.
 - The preflight refuses a version that is not higher than that of each release. It reads the manifest at the tag of each release, because a person can change the title or the files of a release later.
 - For a new minor or major number, change `version` by hand on `main`. The next bump adds 1 to the patch number of it.
 

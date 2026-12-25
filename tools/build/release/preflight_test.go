@@ -4,11 +4,13 @@ package release_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"oblikovati.org/flow/tools/build/programtest"
 	"oblikovati.org/flow/tools/build/release"
 )
 
@@ -120,5 +122,43 @@ func TestPreflightAcceptsAHigherVersion(t *testing.T) {
 	s.answer("gh api graphql", `{"tag":"api-v0.171.0","draft":true,"manifest":null}`)
 	if _, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision}); err != nil {
 		t.Errorf("got the error %v because of a draft, which has no tag and no version", err)
+	}
+}
+
+// noManifest is the answer of GitHub, after a page without a fault, about two releases on
+// commits without a manifest. gh then fails and gives the answer as it is.
+const noManifest = `{"tag":"api-v0.170.0","draft":false,"manifest":"{\"version\":\"0.0.9\"}"}
+{"data":{"repository":{"releases":{"nodes":[{"tagName":"good","isDraft":false,"tagCommit":{"file":{"object":{"text":"{}"}}}},
+{"tagName":"one","isDraft":false,"tagCommit":{"file":null}},{"tagName":"no-tag","isDraft":true,"tagCommit":null},{"tagName":"two","isDraft":false,"tagCommit":{"file":null}}]}}},
+"errors":[{"type":"NOT_FOUND","message":"Could not resolve file"}]}`
+
+func TestAReleaseWithoutAManifestIsNamed(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer programtest.Answer
+		want   []string
+	}{
+		"no file":       {programtest.Answer{Output: noManifest, Err: errors.New("exit status 1")}, []string{`"one"`, `"two"`}},
+		"no tag":        {programtest.Answer{Output: `{"tag":"one","draft":false,"manifest":null}`}, []string{`"one"`}},
+		"no JSON":       {programtest.Answer{Output: `{"tag":"one","draft":false,"manifest":"<html>"}`}, []string{`"one"`, "invalid character"}},
+		"wrong version": {programtest.Answer{Output: `{"tag":"one","draft":false,"manifest":"{\"version\":\"1\"}"}`}, []string{`"one"`, `version "1"`}},
+	} {
+		s := newStage(t)
+		s.fake.Answers["gh api graphql"] = c.answer
+		_, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision})
+		expectError(t, err, append(c.want, "manifest.json", "gh release delete <tag> --repo "+own)...)
+		if strings.Contains(err.Error(), "good") || strings.Contains(err.Error(), "no-tag") {
+			t.Errorf("%s: got the error %v, want only the releases with a fault", name, err)
+		}
+	}
+}
+
+// A person must not delete a release because GitHub had a fault of its own.
+func TestAFaultOfGitHubDoesNotBlameARelease(t *testing.T) {
+	s := newStage(t)
+	s.fake.Answers["gh api graphql"] = programtest.Answer{Output: strings.Replace(noManifest, "NOT_FOUND", "SERVICE_UNAVAILABLE", 1), Err: errors.New("GitHub is busy")}
+	_, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision})
+	expectError(t, err, "GitHub is busy")
+	if strings.Contains(err.Error(), "gh release delete") {
+		t.Errorf("got the error %v, want no advice to delete a release", err)
 	}
 }

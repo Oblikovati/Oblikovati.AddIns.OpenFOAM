@@ -18,7 +18,7 @@ import (
 var bumpedFiles = []string{"go.mod", "go.sum", addin.ManifestFile}
 
 // Bump sets the API version in go.mod, go.sum, and the manifest, and gives Flow the next free
-// version. It never goes back, and a source with this API already stays as it is.
+// version. It never goes back. A source that has this API and a free version stays as it is.
 //
 //	err := p.Bump(ctx, api)
 func (p Pipeline) Bump(ctx context.Context, api APIVersion) error {
@@ -30,15 +30,20 @@ func (p Pipeline) Bump(ctx context.Context, api APIVersion) error {
 		return fmt.Errorf("the API %s is older than %s in go.mod, expected this version or a newer one", api, before.api)
 	}
 	m, err := p.manifest()
-	if err != nil || before.api == api && m.APICompat == api.Compat() {
+	if err != nil {
 		return err
 	}
-	return p.raise(ctx, m, api)
+	complete := before.api == api && m.APICompat == api.Compat()
+	version, err := p.freeVersion(ctx, m, complete)
+	if err != nil || complete && version.String() == m.Version {
+		return err
+	}
+	return p.raise(ctx, version, api)
 }
 
 // raise writes the manifest as the last step, because the go tool can refuse the API.
-func (p Pipeline) raise(ctx context.Context, m manifest, api APIVersion) error {
-	text, err := p.bumpedManifest(ctx, m, api)
+func (p Pipeline) raise(ctx context.Context, version flowVersion, api APIVersion) error {
+	text, err := p.bumpedManifest(version, api)
 	if err == nil {
 		err = p.takeAPI(ctx, api)
 	}
@@ -63,11 +68,7 @@ func (p Pipeline) takeAPI(ctx context.Context, api APIVersion) error {
 }
 
 // bumpedManifest changes only two values, so that the form of the file stays.
-func (p Pipeline) bumpedManifest(ctx context.Context, m manifest, api APIVersion) (string, error) {
-	version, err := p.freeVersion(ctx, m)
-	if err != nil {
-		return "", err
-	}
+func (p Pipeline) bumpedManifest(version flowVersion, api APIVersion) (string, error) {
 	raw, err := os.ReadFile(p.path(addin.ManifestFile))
 	if err != nil {
 		return "", err
@@ -80,8 +81,9 @@ func (p Pipeline) bumpedManifest(ctx context.Context, m manifest, api APIVersion
 }
 
 // freeVersion is the next one after the manifest and after each release. main can be behind the
-// releases when its last step was refused.
-func (p Pipeline) freeVersion(ctx context.Context, m manifest) (flowVersion, error) {
+// releases when its last step was refused. With keep, the version of the manifest is sufficient
+// when it is higher than that of each release.
+func (p Pipeline) freeVersion(ctx context.Context, m manifest, keep bool) (flowVersion, error) {
 	version, err := parseFlowVersion(m.Version)
 	if err != nil {
 		return flowVersion{}, err
@@ -91,10 +93,13 @@ func (p Pipeline) freeVersion(ctx context.Context, m manifest) (flowVersion, err
 		return flowVersion{}, err
 	}
 	newest, err := p.newestRelease(ctx, repository)
+	if err != nil || keep && newest.permits(version) {
+		return version, err
+	}
 	if version.olderThan(newest.version) {
 		version = newest.version
 	}
-	return version.next(), err
+	return version.next(), nil
 }
 
 func withField(text, name, value string) (string, error) {
