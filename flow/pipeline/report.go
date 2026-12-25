@@ -26,17 +26,38 @@ type ReportedValue struct {
 	Outcome    Outcome `json:"outcome"`
 }
 
-// StageReport is the outcome of one stage. Reason is empty only for Complete. It
-// starts with a code for a fault that has one: "leak" or "regime.turbulent".
-// Source is the condition, the patch, or the field of the study that repairs the
-// fault, and it is nil when no part of the study is the cause. Fatal is the message
-// of OpenFOAM.
+// StageReport is the outcome of one stage. Reason has only sentences of Flow with
+// names of Flow, so it can go into a document. Detail is the text of a program, of its
+// log, or of the system. It can have paths and user names, so keep it on the computer.
+// Reason is empty only for Complete. It starts with a code for a fault that has one:
+// "leak" or "regime.turbulent". Source is the condition, the patch, or the field of the
+// study that repairs the fault, and it is nil when no part of the study is the cause.
+// Fatal is the message of OpenFOAM.
 type StageReport struct {
 	Stage   string         `json:"stage"`
 	Outcome Outcome        `json:"outcome"`
 	Reason  string         `json:"reason"`
+	Detail  string         `json:"detail"`
 	Source  *study.Source  `json:"source"`
 	Fatal   *foamlog.Fatal `json:"fatal"`
+}
+
+// Text is the reason with the detail, for the user of this computer.
+//
+//	fmt.Println(stage.Stage, stage.Text())
+func (s StageReport) Text() string {
+	if s.Reason == "" || s.Detail == "" {
+		return s.Reason + s.Detail
+	}
+	return s.Reason + ": " + s.Detail
+}
+
+// addDetail puts a further line into the detail.
+func (s *StageReport) addDetail(line string) {
+	if s.Detail != "" && line != "" {
+		s.Detail += "\n"
+	}
+	s.Detail += line
 }
 
 // ReportFormat is the number of the present form of a report. It changes when an
@@ -88,9 +109,17 @@ func keepReport(folder string, report Report) Report {
 		err = os.WriteFile(filepath.Join(folder, reportFile), raw, 0o600)
 	}
 	if err != nil {
-		report.Warnings = append(report.Warnings, fmt.Sprintf("the report cannot be written, so this result cannot be sampled: %v", err))
+		report.Warnings = append(report.Warnings, "the report cannot be written, so this result cannot be sampled")
+		addFaultToLastStage(report.Stages, err)
 	}
 	return report
+}
+
+// addFaultToLastStage keeps the cause of a warning, which has no detail of its own.
+func addFaultToLastStage(stages []StageReport, fault error) {
+	if len(stages) > 0 {
+		stages[len(stages)-1].addDetail(fault.Error())
+	}
 }
 
 func readReport(folder string) (Report, error) {

@@ -80,8 +80,8 @@ func lastStage(t *testing.T, report pipeline.Report) pipeline.StageReport {
 func expectStage(t *testing.T, report pipeline.Report, stage string, outcome pipeline.Outcome, reason string) pipeline.StageReport {
 	t.Helper()
 	last := lastStage(t, report)
-	if last.Stage != stage || last.Outcome != outcome || !strings.Contains(last.Reason, reason) {
-		t.Fatalf("got the stage %s: %s (%s), want %s: %s with %q in the reason", last.Stage, last.Outcome, last.Reason, stage, outcome, reason)
+	if last.Stage != stage || last.Outcome != outcome || !strings.Contains(last.Text(), reason) {
+		t.Fatalf("got the stage %s: %s (%s), want %s: %s with %q in the reason", last.Stage, last.Outcome, last.Text(), stage, outcome, reason)
 	}
 	return last
 }

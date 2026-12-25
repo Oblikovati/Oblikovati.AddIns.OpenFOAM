@@ -463,7 +463,7 @@ func TestReportThatCannotBeWrittenIsAWarning(t *testing.T) {
 		}
 	})
 	report := pipe.run(t, context.Background(), 1)
-	if report.Outcome != pipeline.Complete || len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "flowReport.json") {
-		t.Errorf("got %s and the warnings %q, want Complete with one that names the file", report.Outcome, report.Warnings)
+	if report.Outcome != pipeline.Complete || len(report.Warnings) != 1 || !strings.Contains(report.Stages[len(report.Stages)-1].Detail, "flowReport.json") {
+		t.Errorf("got %s and the warnings %q, want Complete with a warning, and the file in the last detail", report.Outcome, report.Warnings)
 	}
 }

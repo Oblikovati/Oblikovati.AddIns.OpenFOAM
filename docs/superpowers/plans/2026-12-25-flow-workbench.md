@@ -220,7 +220,9 @@ func (d *Desk) Legends() []wire.ViewportLegendSpec
 
 ### Task 6: Study Book
 
-**Files:** Create: `flow/studybook/{book,codec,ids}.go`, tests.
+**Files:** Create: `flow/studybook/{book,codec,ids,summary}.go`, tests. Modify: `flow/pipeline` (`StageReport.Detail`), `cmd/flowcase`.
+
+`Reason` and `Warnings` of a report have only sentences of Flow, and `Detail` of a stage has the text of a program, of its log, or of the system. The book never takes `Detail`.
 
 **Interfaces:**
 

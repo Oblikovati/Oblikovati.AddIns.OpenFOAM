@@ -31,7 +31,7 @@ type Samples struct {
 type SampleError struct{ Report StageReport }
 
 func (e SampleError) Error() string {
-	return fmt.Sprintf("%s: %s: %s", e.Report.Stage, e.Report.Outcome, e.Report.Reason)
+	return fmt.Sprintf("%s: %s: %s", e.Report.Stage, e.Report.Outcome, e.Report.Text())
 }
 
 // Sample makes sections and streamlines from the last result of a study, without a
@@ -140,7 +140,7 @@ func solvedResult(folder string) (solved Report, time string, err error) {
 		return Report{}, "", fmt.Errorf("the last run is %s, expected %s, %s, or %s", solved.Outcome, Complete, NotConverged, Stopped)
 	}
 	if fields := checkFields(folder); fields.Outcome != Complete {
-		return Report{}, "", fmt.Errorf("the last run is %s and has no fields to sample: %s", solved.Outcome, fields.Reason)
+		return Report{}, "", fmt.Errorf("the last run is %s and has no fields to sample: %s", solved.Outcome, fields.Text())
 	}
 	time, err = lastTime(folder)
 	return solved, time, err
@@ -202,7 +202,7 @@ func (s *sampling) read() (Samples, error) {
 		samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
 	}
 	if err := errors.Join(faults...); err != nil {
-		return Samples{}, sampleFault(failure(err.Error()))
+		return Samples{}, sampleFault(faulted("the program wrote no usable result for the request", err))
 	}
 	return samples, nil
 }

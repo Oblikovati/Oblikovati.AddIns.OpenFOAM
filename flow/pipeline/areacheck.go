@@ -43,11 +43,11 @@ func (f areaFault) difference() float64 { return (f.meshM2 - f.cadM2) / f.cadM2 
 func (r *caseRun) checkAreas() StageReport {
 	areas, err := r.meshAreas()
 	if err != nil {
-		return failure(withFault("the areas of the patches cannot be read", err))
+		return faulted("the areas of the patches cannot be read", err)
 	}
 	regions, err := r.surfaceRegions()
 	if err != nil {
-		return failure(withFault("the areas of the CAD faces cannot be read", err))
+		return faulted("the areas of the CAD faces cannot be read", err)
 	}
 	compared := compareAreas(areas, regions)
 	r.warnOfAreas(compared.faults)

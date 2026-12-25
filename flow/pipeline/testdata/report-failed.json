@@ -12,6 +12,7 @@
       "stage": "Solve",
       "outcome": "Failed",
       "reason": "bad entry",
+      "detail": "",
       "source": {
         "kind": "condition",
         "id": "inlet"

@@ -24,7 +24,7 @@ const progressPause = time.Second
 
 func (r *caseRun) solve(ctx context.Context) StageReport {
 	if err := os.Remove(r.stopFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return failure(withFault("an old stop file cannot be removed", err))
+		return faulted("an old stop file cannot be removed", err)
 	}
 	end := r.runSolver(ctx)
 	ev, evidenceErr := r.solveEvidence(end.logPath)
@@ -108,7 +108,7 @@ func (r *caseRun) judgeSolver(end programEnd, ev SolveEvidence, evidenceErr erro
 		return addDivergence(report, end, ev)
 	}
 	if evidenceErr != nil {
-		return failure(withFault("the monitors of the solver cannot be read", evidenceErr))
+		return faulted("the monitors of the solver cannot be read", evidenceErr)
 	}
 	report.Outcome, report.Reason = JudgeSolve(ev, r.study.Stop)
 	return r.checkFlow(report, ev)

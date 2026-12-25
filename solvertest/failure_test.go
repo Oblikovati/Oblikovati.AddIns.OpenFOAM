@@ -54,7 +54,7 @@ func TestRealDivergenceIsReported(t *testing.T) {
 		run := divergingRun(t, c.id, c.maxIterations)
 		run.mustBe(t, pipeline.Diverged)
 		last := run.lastProgram(t)
-		t.Logf("%s ended with the code %d: %s", last.name, last.exit.Code, firstLine(run.lastReason()))
+		t.Logf("%s ended with the code %d: %s", last.name, last.exit.Code, firstLine(run.report.Stages[len(run.report.Stages)-1].Text()))
 		if last.name != "simpleFoam" || (last.exit.Code != 0) != c.crash {
 			t.Errorf("%s: the last program is %s with the code %d, want simpleFoam and a crash: %t", c.id, last.name, last.exit.Code, c.crash)
 		}

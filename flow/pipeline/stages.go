@@ -70,7 +70,7 @@ func (r *caseRun) fitMesh(ctx context.Context) StageReport {
 	}
 	wet, err := r.wetPatches()
 	if err != nil {
-		return failure(withFault("the patches of the mesh cannot be read", err))
+		return faulted("the patches of the mesh cannot be read", err)
 	}
 	r.listDryPatches(wet)
 	if report = r.checkPatches(wet); report.Outcome == Complete {
@@ -83,8 +83,7 @@ func (r *caseRun) fitMesh(ctx context.Context) StageReport {
 }
 
 // nameLeak gives the reason of a failure that is a leak: the file with the path from
-// the fluid to the outside. The points of the path are read only as a proof that a
-// user can see it.
+// the fluid to the outside.
 func (r *caseRun) nameLeak(report StageReport, logPath string) StageReport {
 	leakFile, leaks := "", false
 	err := readFile(logPath, func(log io.Reader) error {
@@ -95,14 +94,27 @@ func (r *caseRun) nameLeak(report StageReport, logPath string) StageReport {
 		return report
 	}
 	leakFile = foamrun.CaseRelative(leakFile, r.folder)
+	if !inCase(leakFile) {
+		report.Reason = "leak: the path from the fluid to the outside is not in the case"
+		report.addDetail("leak path file " + leakFile)
+		return report
+	}
+	return r.provenLeak(report, leakFile)
+}
+
+// provenLeak reads the points of the path only as a proof that a user can see it.
+func (r *caseRun) provenLeak(report StageReport, leakFile string) StageReport {
 	report.Reason = "leak: " + leakFile
 	var leak vtp.PolyData
-	err = readFile(filepath.Join(r.folder, filepath.FromSlash(leakFile)), func(file io.Reader) (err error) {
+	err := readFile(filepath.Join(r.folder, filepath.FromSlash(leakFile)), func(file io.Reader) (err error) {
 		leak, err = vtp.Read(file)
 		return err
 	})
 	if err != nil || len(leak.Points) == 0 {
-		report.Reason = withFault(fmt.Sprintf("leak: %s has %d points, expected points of a path", leakFile, len(leak.Points)), err)
+		report.Reason = fmt.Sprintf("leak: %s has %d points, expected points of a path", leakFile, len(leak.Points))
+	}
+	if err != nil {
+		report.addDetail(err.Error())
 	}
 	return report
 }
@@ -171,7 +183,7 @@ func (r *caseRun) checkLayers(logPath string, wet map[study.PatchID]bool) StageR
 		return err
 	})
 	if err != nil {
-		return failure(withFault("the layer table of snappyHexMesh cannot be read", err))
+		return faulted("the layer table of snappyHexMesh cannot be read", err)
 	}
 	for _, face := range r.study.Faces {
 		if r.study.Mesh.Layers > 0 && wet[face.Patch] {
@@ -208,12 +220,19 @@ func (r *caseRun) examineMesh(ctx context.Context) StageReport {
 		return err
 	})
 	if err != nil {
-		return failure(withFault("the result of checkMesh cannot be read", err))
+		return faulted("the result of checkMesh cannot be read", err)
 	}
 	mesh.Layers = r.report.Mesh.Layers
 	r.report.Mesh = mesh
 	if !mesh.OK {
-		return failure("checkMesh does not accept the mesh: " + strings.Join(mesh.FailedChecks, "; "))
+		return refusedMesh(mesh.FailedChecks)
 	}
+	return report
+}
+
+// refusedMesh has the lines of checkMesh as its detail.
+func refusedMesh(checks []string) StageReport {
+	report := failure("checkMesh does not accept the mesh")
+	report.Detail = strings.Join(checks, "\n")
 	return report
 }

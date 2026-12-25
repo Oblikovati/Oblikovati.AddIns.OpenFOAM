@@ -5,7 +5,6 @@ package pipeline
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,6 +30,7 @@ func (r *caseRun) collectFields(ctx context.Context, report StageReport) StageRe
 	}
 	if report.Outcome == Stopped {
 		report.Reason += "; " + verdict.Reason
+		report.addDetail(verdict.Detail)
 		return report
 	}
 	return verdict
@@ -66,7 +66,7 @@ func extend(ctx context.Context, grace time.Duration) (context.Context, context.
 func checkFields(folder string) StageReport {
 	last, err := lastTime(folder)
 	if err != nil {
-		return failure(withFault("the results cannot be read", err))
+		return faulted("the results cannot be read", err)
 	}
 	if last == "" {
 		return failure("the solver wrote no result, expected a folder with the number of an iteration")
@@ -74,10 +74,19 @@ func checkFields(folder string) StageReport {
 	for _, field := range []string{"U", "p"} {
 		info, err := os.Stat(filepath.Join(folder, last, field))
 		if err != nil || info.Size() == 0 {
-			return failure(withFault(fmt.Sprintf("the result %s/%s is empty or absent, expected a field", last, field), err))
+			return noField(last+"/"+field, err)
 		}
 	}
 	return StageReport{Outcome: Complete}
+}
+
+// noField is for a result file that is not there, or that is empty.
+func noField(name string, err error) StageReport {
+	report := failure("the result " + name + " is empty or absent, expected a field")
+	if err != nil {
+		report.Detail = err.Error()
+	}
+	return report
 }
 
 // lastTime is the folder of the last iteration above 0, or "" without a result.

@@ -65,3 +65,16 @@ func TestReportHasATypedSource(t *testing.T) {
 		}
 	}
 }
+
+func TestStageTextHasTheReasonAndTheDetail(t *testing.T) {
+	for want, stage := range map[string]pipeline.StageReport{
+		"":             {},
+		"why":          {Reason: "why"},
+		"the log line": {Detail: "the log line"},
+		"why: line":    {Reason: "why", Detail: "line"},
+	} {
+		if got := stage.Text(); got != want {
+			t.Errorf("got %q for %+v, want %q", got, stage, want)
+		}
+	}
+}

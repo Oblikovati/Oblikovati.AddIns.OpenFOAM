@@ -109,8 +109,8 @@ func TestCrashWithHugeValuesIsDiverged(t *testing.T) {
 	pipe.change("simpleFoam", func(s *flowtest.Script) { s.Exit.Code, s.Log = 136, "Time = 12\n\nFloating point exception\n" })
 	report := pipe.run(t, context.Background(), 4)
 	last := expectStage(t, report, pipeline.StageSolve, pipeline.Diverged, "L0001")
-	if !strings.Contains(last.Reason, "Floating point exception") {
-		t.Fatalf("got the reason %q, want the end of the log too", last.Reason)
+	if !strings.Contains(last.Detail, "Floating point exception") {
+		t.Fatalf("got the detail %q, want the end of the log", last.Detail)
 	}
 	if _, err := json.Marshal(report); err != nil {
 		t.Fatalf("the report cannot be written as JSON: %v", err)

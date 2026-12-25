@@ -158,8 +158,8 @@ func runVerdict(report pipeline.Report, err error) verdict {
 		return refused(exitFailed, err)
 	}
 	for _, stage := range report.Stages {
-		if stage.Reason != "" {
-			err = fmt.Errorf("%s: %s: %s", stage.Stage, stage.Outcome, stage.Reason)
+		if text := stage.Text(); text != "" {
+			err = fmt.Errorf("%s: %s: %s", stage.Stage, stage.Outcome, text)
 		}
 	}
 	return verdict{code: outcomeCode(report.Outcome), body: reportResult{report}, err: err}

@@ -78,8 +78,8 @@ func TestJudgeProgram(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := judgeText(t, c.log, c.exit)
-			if got.Outcome != c.want || !strings.Contains(got.Reason, c.reason) || (got.Reason == "") != (c.want == Complete) {
-				t.Fatalf("got %s (%s), want %s with %q in the reason", got.Outcome, got.Reason, c.want, c.reason)
+			if got.Outcome != c.want || !strings.Contains(got.Text(), c.reason) || (got.Reason == "") != (c.want == Complete) {
+				t.Fatalf("got %s (%s), want %s with %q in the reason or detail", got.Outcome, got.Text(), c.want, c.reason)
 			}
 		})
 	}
@@ -90,7 +90,7 @@ func TestJudgeProgram(t *testing.T) {
 
 func TestJudgeProgramWithoutALog(t *testing.T) {
 	end := programEnd{program: "checkMesh", logPath: filepath.Join(t.TempDir(), "none")}
-	if got := judgeProgram(end, "/cases/S1", nil); got.Outcome != Failed || !strings.Contains(got.Reason, "none") {
+	if got := judgeProgram(end, "/cases/S1", nil); got.Outcome != Failed || !strings.Contains(got.Detail, "none") {
 		t.Fatalf("got %+v, want Failed with the path of the log", got)
 	}
 }

@@ -25,8 +25,9 @@ type RunSummary struct {
 	Warnings     []string                 `json:"warnings,omitempty"`
 }
 
-// Summarize takes from a report what can go into a document. Reason and source are
-// those of the first stage with the outcome of the run.
+// Summarize takes from a report what can go into a document: no detail of a stage,
+// which can have paths and text of logs. Reason and source are those of the first
+// stage with the outcome of the run.
 //
 //	entry.Run = new(studybook.Summarize(report))
 func Summarize(r pipeline.Report) RunSummary {
@@ -34,15 +35,13 @@ func Summarize(r pipeline.Report) RunSummary {
 		StudyDigest: r.StudyDigest, Fingerprint: r.Fingerprint, Version: r.Version, Outcome: r.Outcome,
 		RuntimeLabel: shareableLabel(r.RuntimeLabel, r.Version),
 		Values:       append([]pipeline.ReportedValue(nil), r.Values...),
-	}
-	for _, warning := range r.Warnings {
-		summary.Warnings = append(summary.Warnings, shareableText(warning))
+		Warnings:     append([]string(nil), r.Warnings...),
 	}
 	i := slices.IndexFunc(r.Stages, func(s pipeline.StageReport) bool { return s.Outcome == r.Outcome })
 	if i < 0 {
 		return summary
 	}
-	summary.Reason = shareableReason(r.Stages[i])
+	summary.Reason = r.Stages[i].Reason
 	if source := r.Stages[i].Source; source != nil {
 		summary.Source = new(*source)
 	}
@@ -53,5 +52,5 @@ func Summarize(r pipeline.Report) RunSummary {
 // and takes the version from the report.
 func shareableLabel(label string, version foamrun.Version) string {
 	kind, _, _ := strings.Cut(label, " ")
-	return strings.TrimSpace(shareableText(kind) + " " + strconv.Itoa(version.API))
+	return strings.TrimSpace(kind + " " + strconv.Itoa(version.API))
 }

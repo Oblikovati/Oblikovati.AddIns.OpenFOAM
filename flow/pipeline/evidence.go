@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -36,10 +37,10 @@ type programEnd struct {
 // has no fatal block. Both are possible with the exit code 0.
 func judgeProgram(end programEnd, folder string, sources casegen.SourceMap) StageReport {
 	if end.exit.StoppedBy != "" {
-		return StageReport{Outcome: Stopped, Reason: withFault(fmt.Sprintf("%s was stopped (%s)", end.program, end.exit.StoppedBy), end.err)}
+		return ofRun(StageReport{Outcome: Stopped, Reason: fmt.Sprintf("%s was stopped (%s)", end.program, end.exit.StoppedBy)}, end.err)
 	}
 	if end.err != nil {
-		return failure(withFault(end.program+" did not run correctly", end.err))
+		return ofRun(failure(end.program+" did not run correctly"), end.err)
 	}
 	var fatal *foamlog.Fatal
 	err := readFile(end.logPath, func(log io.Reader) (err error) {
@@ -47,7 +48,7 @@ func judgeProgram(end programEnd, folder string, sources casegen.SourceMap) Stag
 		return err
 	})
 	if err != nil {
-		return failure(withFault("the log of "+end.program+" cannot be read", err))
+		return faulted("the log of "+end.program+" cannot be read", err)
 	}
 	if fatal != nil {
 		return fatalReport(end.program, fatal, folder, sources)
@@ -57,11 +58,25 @@ func judgeProgram(end programEnd, folder string, sources casegen.SourceMap) Stag
 
 func failure(reason string) StageReport { return StageReport{Outcome: Failed, Reason: reason} }
 
-func withFault(reason string, err error) string {
-	if err == nil {
-		return reason
+// faulted is a failure with the text of an error as its detail.
+func faulted(reason string, err error) StageReport {
+	report := failure(reason)
+	report.Detail = err.Error()
+	return report
+}
+
+// staysReason tells what a lock file that stays means.
+const staysReason = ", and a program of this run can still run: the lock file of the study stays, and the next start of this study ends the program first"
+
+// ofRun adds the fault of the runner, which can be nil.
+func ofRun(report StageReport, fault error) StageReport {
+	if errors.Is(fault, foamrun.ErrStillRuns) {
+		report.Reason += staysReason
 	}
-	return reason + ": " + err.Error()
+	if fault != nil {
+		report.addDetail(fault.Error())
+	}
+	return report
 }
 
 func readFile(path string, read func(io.Reader) error) error {
@@ -72,33 +87,50 @@ func readFile(path string, read func(io.Reader) error) error {
 	return errors.Join(read(file), file.Close())
 }
 
+// fatalReport names the file of the fault in the reason only when it is in the case.
 func fatalReport(program string, fatal *foamlog.Fatal, folder string, sources casegen.SourceMap) StageReport {
 	message, _, _ := strings.Cut(fatal.Message, "\n")
-	reason := program + " ends with " + fatal.Kind
-	if fatal.File != "" {
-		reason += " in " + foamrun.CaseRelative(fatal.File, folder)
+	report := failure(program + " ends with " + fatal.Kind)
+	report.Detail, report.Fatal = message, fatal
+	report.Source = nearestSource(fatal.File, folder, sources)
+	if fatal.File == "" {
+		return report
 	}
-	return StageReport{Outcome: Failed, Reason: reason + ": " + message, Source: nearestSource(fatal.File, folder, sources), Fatal: fatal}
+	if place := foamrun.CaseRelative(fatal.File, folder); inCase(place) {
+		report.Reason += " in " + place
+	} else {
+		report.Detail = "in " + place + ": " + message
+	}
+	return report
 }
+
+// inCase tells if a place from a log is a name in the case, and no path of the computer.
+func inCase(place string) bool { return filepath.IsLocal(filepath.FromSlash(place)) }
 
 // judgeLastLines finds a failure without a fatal block. For a container engine
 // that cannot start, for example, the reason is only in the log.
 func judgeLastLines(end programEnd) StageReport {
 	lines, err := lastLines(end.logPath)
 	if err != nil {
-		return failure(withFault("the log of "+end.program+" cannot be read", err))
-	}
-	text := strings.Join(lines, "\n")
-	if text == "" {
-		text = "the log is empty"
+		return faulted("the log of "+end.program+" cannot be read", err)
 	}
 	if end.exit.Code != 0 {
-		return failure(fmt.Sprintf("%s ended with the exit code %d: %s", end.program, end.exit.Code, text))
+		return ofLog(fmt.Sprintf("%s ended with the exit code %d", end.program, end.exit.Code), lines)
 	}
 	if !slices.Contains(lines, "End") && !slices.Contains(lines, "Finalising parallel run") {
-		return failure(fmt.Sprintf("the log of %s stops before its end: %s", end.program, text))
+		return ofLog(fmt.Sprintf("the log of %s stops before its end", end.program), lines)
 	}
 	return StageReport{Outcome: Complete}
+}
+
+// ofLog is a failure with the end of a log as its detail.
+func ofLog(reason string, lines []string) StageReport {
+	if len(lines) == 0 {
+		return failure(reason + ": the log is empty")
+	}
+	report := failure(reason)
+	report.Detail = strings.Join(lines, "\n")
+	return report
 }
 
 // lastLines gives the last lines of a file that are not empty.
