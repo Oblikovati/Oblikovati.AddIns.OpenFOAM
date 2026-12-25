@@ -123,3 +123,24 @@ func TestCloseTellsOfAResultThatWaits(t *testing.T) {
 		b.expectQuietLog()
 	})
 }
+
+// The facets of a run replace the reading, but the result on this computer is for the same part.
+func TestStopOfAWaitingRunKeepsTheOffer(t *testing.T) {
+	second := named(pipeEntry(), "S2", "Second")
+	solving(t, func(b solverBench) {
+		b.press("Flow.Solve")
+		b.store(encoded(t, pipeEntry(), second)) // the document has no result any more
+		b.pause(time.Second)
+		b.control("found")
+		b.untilStop()
+		b.choose(otherRow)
+		b.press("Flow.Solve")
+		b.choose(pipeRow)
+		b.press("Flow.Solve")
+		b.expectBadge(pipeRow, "Waiting")
+		b.press("Flow.Stop")
+		b.expectBadge(pipeRow, "Ready")
+		b.control("found")
+		b.expectQuietLog()
+	}, pipeEntry(), second)
+}

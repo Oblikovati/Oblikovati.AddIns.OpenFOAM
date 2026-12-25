@@ -217,7 +217,11 @@ func (s *studio) gapOf(r *flowRun) (row, reason string) {
 	if !open {
 		return "", ""
 	}
-	b.readings[r.key.study] = r.facets.reading
+	now := r.facets.reading
+	if before := b.readings[r.key.study]; before.fingerprint == now.fingerprint {
+		now.found = before.found // the user can stop this run before its start
+	}
+	b.readings[r.key.study] = now
 	view := b.studyView(r.entry)
 	view.Drafts = nil // the user can type already the next value
 	row, reason, _ = panels.FirstMissing(view)
