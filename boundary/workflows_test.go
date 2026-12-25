@@ -19,9 +19,9 @@ var (
 	stepLine     = regexp.MustCompile(`^(\s*)(?:- )?(run|uses|persist-credentials):\s*(.*)$`)
 )
 
-// writeRight finds a right to write in each form of YAML: "contents: write", "write-all", and
-// "{contents: write}".
-var writeRight = regexp.MustCompile(`([\w-]+):\s*["']?(write|write-all)\b`)
+// writeRight finds a right to write in each form of YAML: "contents: write", "write-all",
+// "{contents: write}", and a key in quotation marks.
+var writeRight = regexp.MustCompile(`([\w-]+)["']?\s*:\s*["']?(write|write-all)\b`)
 
 // workflowTexts gives each workflow by its name. GitHub reads both endings.
 func workflowTexts(t *testing.T, folder string) map[string]string {
@@ -74,12 +74,14 @@ func TestEachRightToWriteIsFound(t *testing.T) {
 	writeSource(t, folder, "a.yaml", "permissions: write-all\n# contents: write\njobs:\n  one:\n    permissions: {contents: read, actions: write}\n")
 	writeSource(t, folder, "b.yml", "permissions:\n  contents: 'write' # why\njobs:\n  two:\n    permissions:\n      id-token: write\n")
 	writeSource(t, folder, "c.txt", "contents: write\n")
+	writeSource(t, folder, "d.yml", "\"permissions\": write-all\njobs:\n  three:\n    permissions:\n      \"contents\": write\n      'packages' : 'write'\n")
 	var writers []string
 	for name, text := range workflowTexts(t, folder) {
 		writers = append(writers, writersOf(name, text)...)
 	}
 	slices.Sort(writers)
-	want := []string{"a.yaml all jobs permissions", "a.yaml one actions", "b.yml all jobs contents", "b.yml two id-token"}
+	want := []string{"a.yaml all jobs permissions", "a.yaml one actions", "b.yml all jobs contents", "b.yml two id-token",
+		"d.yml all jobs permissions", "d.yml three contents", "d.yml three packages"}
 	if !slices.Equal(writers, want) {
 		t.Errorf("got the rights to write %q, want %q", writers, want)
 	}
