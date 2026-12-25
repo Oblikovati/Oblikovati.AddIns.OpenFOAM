@@ -4,7 +4,9 @@ package pipeline
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -120,6 +122,22 @@ func addFaultToLastStage(stages []StageReport, fault error) {
 	if len(stages) > 0 {
 		stages[len(stages)-1].addDetail(fault.Error())
 	}
+}
+
+// LastReport reads the report of the last run of a study that came to its end. It is false when
+// the store has none, and it makes no folder. The root is that of OpenStore.
+//
+//	report, found, err := pipeline.LastReport(root, s.ID)
+func LastReport(root, studyID string) (report Report, found bool, err error) {
+	folder, err := Store{root: root}.CaseFolder(studyID)
+	if err != nil {
+		return Report{}, false, err
+	}
+	report, err = readReport(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Report{}, false, nil
+	}
+	return report, err == nil, err
 }
 
 func readReport(folder string) (Report, error) {

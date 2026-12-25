@@ -286,6 +286,27 @@ func TestCancelBeforeTheStartKeepsTheOldCase(t *testing.T) {
 	}
 }
 
+func TestLastReportIsThatOfTheRun(t *testing.T) {
+	pipe := newScriptedPipe(t, 1)
+	if _, found, err := pipeline.LastReport(pipe.root, "S1"); found || err != nil {
+		t.Errorf("got a report: %v, and the error %v before the first run, want none", found, err)
+	}
+	want := pipe.run(t, context.Background(), 1)
+	got, found, err := pipeline.LastReport(pipe.root, "S1")
+	if err != nil || !found || got.StudyDigest != want.StudyDigest || got.Fingerprint != want.Fingerprint || got.Outcome != pipeline.Complete {
+		t.Errorf("got %+v, %v, %v; want the report of the run", got, found, err)
+	}
+	if err := os.WriteFile(filepath.Join(pipe.root, "S1", "flowReport.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := pipeline.LastReport(pipe.root, "S1"); found || err == nil {
+		t.Errorf("got a report: %v, and the error %v, want an error for a damaged report", found, err)
+	}
+	if _, _, err := pipeline.LastReport(pipe.root, ".."); err == nil {
+		t.Error("got no error for an ID that is no folder name")
+	}
+}
+
 func TestARunnerFaultFailsTheStage(t *testing.T) {
 	pipe := newScriptedPipe(t, 1)
 	pipe.change("blockMesh", func(s *flowtest.Script) { s.Err, s.Exit.Code = os.ErrPermission, -1 })

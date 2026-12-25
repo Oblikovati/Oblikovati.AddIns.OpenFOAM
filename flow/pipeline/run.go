@@ -175,9 +175,12 @@ func (r *caseRun) programWithLog(ctx context.Context, step casegen.Step, logPath
 	return r.start(ctx, request, logPath, foamrun.StopLadder{KillAfter: killAfter})
 }
 
-func (r *caseRun) logPath(step casegen.Step) string {
-	return filepath.Join(r.folder, "log."+step.Program)
-}
+// LogFile is the log of a program, relative to the case folder.
+//
+//	name := pipeline.LogFile(casegen.SimpleFoam) // "log.simpleFoam"
+func LogFile(step casegen.Step) string { return "log." + step.Program }
+
+func (r *caseRun) logPath(step casegen.Step) string { return filepath.Join(r.folder, LogFile(step)) }
 
 func (r *caseRun) start(ctx context.Context, request foamrun.Request, logPath string, ladder foamrun.StopLadder) programEnd {
 	request.RunName, request.CaseDir = "flow-"+r.study.ID+"-"+request.Program, r.folder
