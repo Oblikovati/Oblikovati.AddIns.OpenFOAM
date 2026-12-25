@@ -30,6 +30,24 @@ func TestModuleImportsOnlyStandardLibraryAndItself(t *testing.T) {
 	}
 }
 
+// The build tool must work in a source with a fault in the product, and no package of the
+// product may need the tool.
+func TestTheBuildToolIsApartFromTheProduct(t *testing.T) {
+	foreign, err := boundary.ForeignImports("../tools", []string{"oblikovati.org/flow/tools/build"})
+	if err != nil || len(foreign) > 0 {
+		t.Errorf("got the imports %q, %v of tools/, want only the standard library and tools/build", foreign, err)
+	}
+	engine, err := boundary.ForeignImports("..", []string{"oblikovati.org/flow/flow", hostAPI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range engine {
+		if strings.Contains(entry, ": oblikovati.org/flow/tools/") && !strings.HasPrefix(entry, "tools/") {
+			t.Errorf("%s: want no import of the build tool", entry)
+		}
+	}
+}
+
 // isHostImport tells if a "file: import" entry is an import of the host API in one of the
 // hostPackages.
 func isHostImport(entry string) bool {
