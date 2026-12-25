@@ -32,7 +32,7 @@ var tasks = map[string]task{
 	"package": {"<platform>", "build a platform into dist/: the bundle, the library, and the manifest", buildTool.packageOne},
 
 	"release request":   {"[--api-ref vX.Y.Z] [--github-output <file>]", "tell if a release for the latest API is necessary; only reads", buildTool.releaseRequest},
-	"release bump":      {"<vX.Y.Z>", "set the API version in go.mod, go.sum, and manifest.json", buildTool.releaseBump},
+	"release bump":      {"<vX.Y.Z>", "set the API version in go.mod, go.sum, and manifest.json, and the next version of Flow", buildTool.releaseBump},
 	"release branch":    {"[--github-output <file>] <vX.Y.Z>", "give the commit for a release; pushes a branch with the bump when go.mod is older", buildTool.releaseBranch},
 	"release preflight": {"[--api vX.Y.Z] --revision <commit>", "check a commit before a release; only reads", buildTool.releasePreflight},
 	"release publish":   {"--revision <commit> <dist>", "make the release on GitHub from the packages of all platforms", buildTool.releasePublish},

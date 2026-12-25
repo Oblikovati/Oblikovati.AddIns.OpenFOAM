@@ -54,7 +54,7 @@ func (p Pipeline) Preflight(ctx context.Context, check Check) (Source, error) {
 
 // remoteFault compares the source with what the repository has on GitHub.
 func (p Pipeline) remoteFault(ctx context.Context, source Source, check Check) error {
-	faults := []error{p.placeFault(ctx, source)}
+	faults := []error{p.placeFault(ctx, source), p.versionFault(ctx, source)}
 	if !check.AllowDifferences {
 		faults = append(faults, p.workflowFault(ctx, source))
 	}

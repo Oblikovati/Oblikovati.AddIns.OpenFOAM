@@ -48,3 +48,24 @@ func (v APIVersion) Branch() string { return "automation/api-" + v.String() }
 func (v APIVersion) OlderThan(other APIVersion) bool {
 	return cmp.Or(cmp.Compare(v.Major, other.Major), cmp.Compare(v.Minor, other.Minor), cmp.Compare(v.Patch, other.Patch)) < 0
 }
+
+// flowVersion is the version of Flow in the manifest. The catalogue has one entry for each
+// version, so each release needs its own.
+type flowVersion APIVersion
+
+func parseFlowVersion(text string) (flowVersion, error) {
+	numbers, err := ParseAPIVersion("v" + text)
+	if err != nil {
+		return flowVersion{}, fmt.Errorf("version %q of Flow: expected the form MAJOR.MINOR.PATCH", text)
+	}
+	return flowVersion(numbers), nil
+}
+
+// String is the version as the manifest has it: "0.1.0".
+func (v flowVersion) String() string { return APIVersion(v).String()[1:] }
+
+func (v flowVersion) olderThan(other flowVersion) bool {
+	return APIVersion(v).OlderThan(APIVersion(other))
+}
+
+func (v flowVersion) next() flowVersion { return flowVersion{v.Major, v.Minor, v.Patch + 1} }

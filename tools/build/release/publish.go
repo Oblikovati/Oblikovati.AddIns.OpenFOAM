@@ -69,13 +69,14 @@ func (s Source) notes() string {
 	return fmt.Sprintf(`Oblikovati Flow for the Oblikovati desktop with the API %s or a later one.
 
 - Source: https://github.com/%s/tree/%s
+- Version of Flow: %s
 - License: %s. Each bundle has its text, and the texts of the API module and of Go.
 - The zip file of a platform has all files of the add-in. %s has the checksums.
 - The library for macOS has no signature of a known developer.
 - Flow starts an installation of OpenFOAM. The files here do not have it.
 
 OPENFOAM® is a registered trademark of OpenCFD Limited, producer and distributor of the OpenFOAM software via www.openfoam.com. This offering is not approved or endorsed by OpenCFD Limited.
-`, s.API, s.Repository, s.Revision, s.manifest.License, sumsFile)
+`, s.API, s.Repository, s.Revision, s.manifest.Version, s.manifest.License, sumsFile)
 }
 
 // releaseFiles are the files of the platforms and the manifest, in the order of their names.

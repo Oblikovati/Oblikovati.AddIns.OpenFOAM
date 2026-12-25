@@ -40,6 +40,10 @@ func TestPreflightNamesEachFault(t *testing.T) {
 		"no license":       {func(s *stage) { s.write(t, "LICENSE", "") }, []string{"LICENSE"}},
 		"tag in use":       {func(s *stage) { s.tag = strings.Repeat("d4", 32) }, []string{"api-v0.172.0", "d4d4"}},
 		"fork":             {func(s *stage) { s.pipeline.Repository = "someone/fork" }, []string{"someone/fork", own}},
+		"wrong version":    {func(s *stage) { s.write(t, "manifest.json", strings.Replace(manifest, "0.1.0", "0.1", 1)) }, []string{`version "0.1"`, "MAJOR.MINOR.PATCH"}},
+		"used version":     {func(s *stage) { s.released("api-v0.170.0 0.0.9", "api-v0.171.0 0.1.0") }, []string{"0.1.0", "api-v0.171.0", "higher"}},
+		"older version":    {func(s *stage) { s.released("api-v0.171.0 0.1.10", "api-v0.170.0 0.1.9") }, []string{"0.1.0", "0.1.10", "api-v0.171.0"}},
+		"broken release":   {func(s *stage) { s.answer("gh api graphql", `{"tag":"api-v0.171.0","draft":false,"manifest":null}`) }, []string{"api-v0.171.0", "manifest.json"}},
 		"other workflow":   {func(s *stage) { s.workflows("bb") }, []string{`".github/workflows/ci.yml"`, "workflow files on main first"}},
 		"new workflow": {func(s *stage) {
 			s.answer("git ls-tree", "100644 blob aa\t.github/workflows/ci.yml\n100644 blob cc\t.github/workflows/new.yml\n")
@@ -105,4 +109,16 @@ func TestPreflightComparesTheRequestedAPI(t *testing.T) {
 	}
 	_, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision, API: "v0.173.0"})
 	expectError(t, err, "v0.172.0", "v0.173.0")
+}
+
+func TestPreflightAcceptsAHigherVersion(t *testing.T) {
+	s := newStage(t)
+	s.released("api-v0.170.0 0.0.10", "api-v0.171.0 0.0.9")
+	if _, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision}); err != nil {
+		t.Errorf("got the error %v, want that 0.1.0 is higher than 0.0.10", err)
+	}
+	s.answer("gh api graphql", `{"tag":"api-v0.171.0","draft":true,"manifest":null}`)
+	if _, err := s.pipeline.Preflight(context.Background(), release.Check{Revision: revision}); err != nil {
+		t.Errorf("got the error %v because of a draft, which has no tag and no version", err)
+	}
 }

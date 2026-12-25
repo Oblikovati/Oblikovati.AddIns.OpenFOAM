@@ -87,8 +87,8 @@ func (s Source) rehearsal(built []platform.Platform, refused, sums string) strin
 		}
 	}
 	_, _ = fmt.Fprintf(&text, "Nothing was sent. A release would do these steps.\n\n"+
-		"1. Release %s of %s\n   commit: %s\n   title: %s\n   not built here: %s\n%s",
-		s.API.Tag(), s.Repository, s.Revision, s.title(), strings.Join(absent, ", "), refused)
+		"1. Release %s of %s\n   commit: %s\n   title: %s\n   version: %s\n   not built here: %s\n%s",
+		s.API.Tag(), s.Repository, s.Revision, s.title(), s.manifest.Version, strings.Join(absent, ", "), refused)
 	_, _ = fmt.Fprintf(&text, "\n%s:\n%s\nText of the release:\n%s\n2. Catalogue, only with a token\n", sumsFile, sums, s.notes())
 	for _, target := range platform.All() {
 		_, _ = fmt.Fprintf(&text, "   %s of %s for %s to %s/publish\n", addin.BundleFile(target), s.manifest.ID, target.Name, DefaultCatalogue)

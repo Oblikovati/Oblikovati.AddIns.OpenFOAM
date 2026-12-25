@@ -25,7 +25,7 @@ func TestRehearsalShowsTheReleaseAndSendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, part := range []string{"api-v0.172.0", revision, "oblikovati-flow-js-wasm.zip", "js-wasm to https://addins.oblikovati.org/publish",
-		"not built here: linux-amd64, linux-arm64, darwin-arm64, darwin-amd64, windows-amd64", "changed files", "OPENFOAM", "main.go",
+		"not built here: linux-amd64, linux-arm64, darwin-arm64, darwin-amd64, windows-amd64", "changed files", "OPENFOAM", "main.go", "version: 0.1.0",
 		"workflow files that differ from main", ".github/workflows/ci.yml"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("got the text %s, want %q in it", text, part)

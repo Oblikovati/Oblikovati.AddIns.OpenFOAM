@@ -41,8 +41,8 @@ func TestBumpChangesOnlyTheVersion(t *testing.T) {
 	if err := s.pipeline.Bump(context.Background(), api(t, "v0.173.1")); err != nil {
 		t.Fatal(err)
 	}
-	if want := strings.Replace(manifest, "0.172", "0.173", 1); s.read(t, "manifest.json") != want {
-		t.Errorf("got the manifest %s, want only a new apiCompat", s.read(t, "manifest.json"))
+	if want := strings.NewReplacer("0.172", "0.173", "0.1.0", "0.1.1").Replace(manifest); s.read(t, "manifest.json") != want {
+		t.Errorf("got the manifest %s, want only a new apiCompat and a new version", s.read(t, "manifest.json"))
 	}
 	if got := s.fake.Lines("go get"); !slices.Equal(got, []string{"go get oblikovati.org/api@v0.173.1"}) {
 		t.Errorf("got %q", got)
@@ -67,11 +67,42 @@ func TestBumpFailsWhenTheGoToolTakesADifferentVersion(t *testing.T) {
 }
 
 func TestBumpNeedsOneCompatibilityInTheManifest(t *testing.T) {
-	for _, text := range []string{"{}", `{"apiCompat": "0.172", "x": {"apiCompat": "0.172"}}`} {
+	for _, text := range []string{`{"version": "0.1.0"}`, `{"version": "0.1.0", "apiCompat": "0.172", "x": {"apiCompat": "0.172"}}`} {
 		s := newStage(t)
 		s.takesNewAPI(t, "v0.173.0")
-		s.write(t, "manifest.json", text)
+		s.write(t, "manifest.json", strings.Replace(text, "{", `{"sourceRepo": "https://github.com/`+own+`", `, 1))
 		expectError(t, s.pipeline.Bump(context.Background(), api(t, "v0.173.0")), "manifest.json", "apiCompat")
+	}
+}
+
+// main can be behind the releases when the last step of a release was refused. The next number
+// must then not be one that a release has.
+func TestBumpTakesAFreeVersion(t *testing.T) {
+	s := newStage(t)
+	s.takesNewAPI(t, "v0.174.0")
+	s.released("api-v0.171.0 0.1.9", "api-v0.173.0 0.1.10", "api-v0.172.0 0.1.2")
+	if err := s.pipeline.Bump(context.Background(), api(t, "v0.174.0")); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.read(t, "manifest.json"); !strings.Contains(got, `"version": "0.1.11"`) {
+		t.Errorf("got the manifest %s, want the version 0.1.11", got)
+	}
+}
+
+func TestASecondBumpToTheSameAPIChangesNothing(t *testing.T) {
+	s := newStage(t)
+	if err := s.pipeline.Bump(context.Background(), api(t, "v0.172.0")); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.read(t, "manifest.json"); got != manifest {
+		t.Errorf("got the manifest %s, want no change", got)
+	}
+	// A person can change go.mod alone. The bump then completes the manifest.
+	s.takesNewAPI(t, "v0.172.0")
+	s.write(t, "manifest.json", strings.Replace(manifest, "0.172", "0.171", 1))
+	err := s.pipeline.Bump(context.Background(), api(t, "v0.172.0"))
+	if got := s.read(t, "manifest.json"); err != nil || !strings.Contains(got, `"0.172"`) || !strings.Contains(got, `"0.1.1"`) {
+		t.Errorf("got the manifest %s, %v, want the API 0.172 and the version 0.1.1", got, err)
 	}
 }
 

@@ -14,12 +14,11 @@ import (
 	"oblikovati.org/flow/tools/build/addin"
 )
 
-var compatForm = regexp.MustCompile(`("apiCompat"\s*:\s*)"[^"]*"`)
-
 // bumpedFiles are the only files that a bump can change.
 var bumpedFiles = []string{"go.mod", "go.sum", addin.ManifestFile}
 
-// Bump sets the API version in go.mod, go.sum, and the manifest. It never goes back.
+// Bump sets the API version in go.mod, go.sum, and the manifest, and gives Flow the next free
+// version. It never goes back, and a source with this API already stays as it is.
 //
 //	err := p.Bump(ctx, api)
 func (p Pipeline) Bump(ctx context.Context, api APIVersion) error {
@@ -30,11 +29,20 @@ func (p Pipeline) Bump(ctx context.Context, api APIVersion) error {
 	if api.OlderThan(before.api) {
 		return fmt.Errorf("the API %s is older than %s in go.mod, expected this version or a newer one", api, before.api)
 	}
-	text, err := p.manifestWith(api)
-	if err != nil {
+	m, err := p.manifest()
+	if err != nil || before.api == api && m.APICompat == api.Compat() {
 		return err
 	}
-	if err := p.takeAPI(ctx, api); err != nil {
+	return p.raise(ctx, m, api)
+}
+
+// raise writes the manifest as the last step, because the go tool can refuse the API.
+func (p Pipeline) raise(ctx context.Context, m manifest, api APIVersion) error {
+	text, err := p.bumpedManifest(ctx, m, api)
+	if err == nil {
+		err = p.takeAPI(ctx, api)
+	}
+	if err != nil {
 		return err
 	}
 	return os.WriteFile(p.path(addin.ManifestFile), []byte(text), 0o644)
@@ -54,16 +62,47 @@ func (p Pipeline) takeAPI(ctx context.Context, api APIVersion) error {
 	return err
 }
 
-// manifestWith changes only the value, so that the form of the file stays.
-func (p Pipeline) manifestWith(api APIVersion) (string, error) {
+// bumpedManifest changes only two values, so that the form of the file stays.
+func (p Pipeline) bumpedManifest(ctx context.Context, m manifest, api APIVersion) (string, error) {
+	version, err := p.freeVersion(ctx, m)
+	if err != nil {
+		return "", err
+	}
 	raw, err := os.ReadFile(p.path(addin.ManifestFile))
 	if err != nil {
 		return "", err
 	}
-	if found := len(compatForm.FindAll(raw, -1)); found != 1 {
-		return "", fmt.Errorf("%s has %d fields apiCompat, expected 1", addin.ManifestFile, found)
+	text, err := withField(string(raw), "apiCompat", api.Compat())
+	if err != nil {
+		return "", err
 	}
-	return string(compatForm.ReplaceAll(raw, []byte(`${1}"`+api.Compat()+`"`))), nil
+	return withField(text, "version", version.String())
+}
+
+// freeVersion is the next one after the manifest and after each release. main can be behind the
+// releases when its last step was refused.
+func (p Pipeline) freeVersion(ctx context.Context, m manifest) (flowVersion, error) {
+	version, err := parseFlowVersion(m.Version)
+	if err != nil {
+		return flowVersion{}, err
+	}
+	repository, err := p.repository()
+	if err != nil {
+		return flowVersion{}, err
+	}
+	newest, err := p.newestRelease(ctx, repository)
+	if version.olderThan(newest.version) {
+		version = newest.version
+	}
+	return version.next(), err
+}
+
+func withField(text, name, value string) (string, error) {
+	form := regexp.MustCompile(`("` + regexp.QuoteMeta(name) + `"\s*:\s*)"[^"]*"`)
+	if found := len(form.FindAllString(text, -1)); found != 1 {
+		return "", fmt.Errorf("%s has %d fields %s, expected 1", addin.ManifestFile, found, name)
+	}
+	return form.ReplaceAllString(text, `${1}"`+value+`"`), nil
 }
 
 // Branch gives the commit for a release with an API version. When go.mod is older, this is a

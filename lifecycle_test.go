@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -164,8 +165,12 @@ func readManifest(t *testing.T) wire.AddInManifest {
 
 func TestManifestNamesTheAddIn(t *testing.T) {
 	m := readManifest(t)
-	if session.AddInID != "com.oblikovati.flow" || m.ID != session.AddInID || m.DisplayName != "Flow" || m.Version != "0.1.0" || m.License != "GPL-3.0-or-later" {
+	if session.AddInID != "com.oblikovati.flow" || m.ID != session.AddInID || m.DisplayName != "Flow" || m.License != "GPL-3.0-or-later" {
 		t.Errorf("got the manifest %+v", m)
+	}
+	// Each release has a new number, which the pipeline sets (ADR-0017).
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(m.Version) {
+		t.Errorf("got the version %q, want the form MAJOR.MINOR.PATCH", m.Version)
 	}
 	if want := strings.Join(strings.Split(api.Version, ".")[:2], "."); m.APICompat != want || m.UITier != types.UITierWorkbench {
 		t.Errorf("got the API %q and the tier %q, want %q and workbench", m.APICompat, m.UITier, want)

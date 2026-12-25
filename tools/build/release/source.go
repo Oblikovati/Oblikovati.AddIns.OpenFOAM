@@ -57,11 +57,14 @@ func (p Pipeline) manifest() (manifest, error) {
 // fault names each field that the catalogue would refuse.
 func (m manifest) fault() error {
 	var faults []error
-	for _, field := range [][2]string{{"id", m.ID}, {"displayName", m.DisplayName}, {"version", m.Version},
+	for _, field := range [][2]string{{"id", m.ID}, {"displayName", m.DisplayName},
 		{"description", m.Description}, {"license", m.License}, {"sourceRepo", m.SourceRepo}} {
 		if strings.TrimSpace(field[1]) == "" {
 			faults = append(faults, fmt.Errorf("%s: the field %q is %q, expected a text", addin.ManifestFile, field[0], field[1]))
 		}
+	}
+	if _, err := parseFlowVersion(m.Version); err != nil {
+		faults = append(faults, fmt.Errorf("%s: %w", addin.ManifestFile, err))
 	}
 	if m.IconSVG != addin.IconFile {
 		faults = append(faults, fmt.Errorf("%s: iconSvg is %q, expected %q", addin.ManifestFile, m.IconSVG, addin.IconFile))
@@ -109,17 +112,22 @@ func (p Pipeline) requirement(ctx context.Context) (requirement, error) {
 	if err := json.Unmarshal([]byte(raw), &module); err != nil {
 		return requirement{}, fmt.Errorf("go.mod as JSON: %w", err)
 	}
+	return module.requirement()
+}
+
+func (m goModule) requirement() (requirement, error) {
 	var found requirement
-	for _, line := range module.Replace {
+	for _, line := range m.Replace {
 		found.replaced = append(found.replaced, line.Old.Path)
 	}
-	for _, line := range module.Require {
+	for _, line := range m.Require {
 		if line.Path == addin.APIModule {
-			found.api, err = ParseAPIVersion(line.Version)
+			api, err := ParseAPIVersion(line.Version)
+			found.api = api
 			return found, err
 		}
 	}
-	return found, fmt.Errorf("go.mod requires %+v, expected %s", module.Require, addin.APIModule)
+	return found, fmt.Errorf("go.mod requires %+v, expected %s", m.Require, addin.APIModule)
 }
 
 func (p Pipeline) output(ctx context.Context, argv ...string) (string, error) {

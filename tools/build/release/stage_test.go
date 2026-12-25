@@ -66,6 +66,7 @@ func newStage(t *testing.T) *stage {
 	s.apiRelease("latest", "v0.172.0", "")
 	s.apiRelease("tags/v0.172.0", "v0.172.0", "")
 	s.answer("gh release list", "[]")
+	s.answer("gh api graphql", "")
 	s.workflows("aa")
 	s.answer("git ls-tree", "100644 blob aa\t.github/workflows/ci.yml\n")
 	s.answer("go mod download", "")
@@ -166,6 +167,16 @@ func (s *stage) folderWith(t *testing.T, license string) string {
 func (s *stage) workflows(id string) {
 	s.answer(ownPath+"/git/trees/main", `{"truncated":false,"tree":[{"path":"README.md","type":"blob","sha":"ee"},{"path":".github/workflows","type":"tree","sha":"ff"},
 {"path":".github/workflows/ci.yml","type":"blob","sha":"`+id+`"}]}`)
+}
+
+// released sets the releases of Flow with their versions: "api-v0.171.0 0.1.0".
+func (s *stage) released(releases ...string) {
+	var lines []string
+	for _, release := range releases {
+		tag, version, _ := strings.Cut(release, " ")
+		lines = append(lines, fmt.Sprintf(`{"tag":%q,"draft":false,"manifest":%q}`, tag, `{"version":"`+version+`"}`))
+	}
+	s.answer("gh api graphql", strings.Join(lines, "\n"))
 }
 
 // expectError fails without an error that has each of the parts.

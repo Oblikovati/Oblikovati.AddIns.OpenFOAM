@@ -31,6 +31,7 @@ func newReleaseOffice(t *testing.T) *office {
 		"git rev-parse HEAD":                 revision + "\n",
 		"git status":                         "",
 		"gh release list":                    "[]",
+		"gh api graphql":                     "",
 		"git ls-tree":                        "",
 		"gh api repos/Oblikovati/Oblikovati.AddIns.OpenFOAM/git/trees/":         `{"tree":[]}`,
 		"gh api repos/Oblikovati/Oblikovati.API/releases/":                      `{"tag_name":"v0.172.0","published_at":"2026-12-25T17:50:39Z"}`,
