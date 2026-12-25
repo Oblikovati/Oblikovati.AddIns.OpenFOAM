@@ -1,0 +1,76 @@
+{
+ "id": "flow.opening",
+ "title": "Add inlet",
+ "controls": [
+  {
+   "kind": 9,
+   "id": "grid.draft",
+   "children": [
+    {
+     "id": "label.loop",
+     "text": "Opening"
+    },
+    {
+     "id": "loop",
+     "text": "9.99 mm"
+    },
+    {
+     "id": "label.kind",
+     "text": "Condition"
+    },
+    {
+     "kind": 6,
+     "id": "kind",
+     "value": "Inlet, volume flow",
+     "options": [
+      "Inlet, volume flow",
+      "Inlet, speed",
+      "Inlet, total pressure"
+     ]
+    },
+    {
+     "id": "label.value",
+     "text": "Volume flow"
+    },
+    {
+     "kind": 4,
+     "id": "value"
+    },
+    {
+     "id": "label.unit",
+     "text": "Unit"
+    },
+    {
+     "kind": 6,
+     "id": "unit",
+     "value": "l/min",
+     "options": [
+      "l/min",
+      "l/s",
+      "m3/h",
+      "m3/s"
+     ]
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 2
+    },
+    {
+     "kind": 2,
+     "value": 3
+    }
+   ],
+   "columnGap": 6,
+   "rowGap": 4
+  },
+  {
+   "kind": 17,
+   "id": "problem",
+   "text": "Give a value.",
+   "title": "Next step"
+  }
+ ],
+ "okDisabled": true
+}

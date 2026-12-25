@@ -21,23 +21,18 @@ func (f form) openings() wire.PanelControlSpec {
 	for _, o := range f.study.Openings {
 		groups = append(groups, f.opening(o, names[o.Patch]))
 	}
-	return section("openings", "Openings", nil, append(groups, addButtons(), client.PanelLabel("walls", textWalls))...)
+	return section("openings", "Openings", nil, append(groups, f.addButtons(), client.PanelLabel("walls", textWalls))...)
 }
 
-// addButtons has the places of two commands that do not exist yet.
-func addButtons() wire.PanelControlSpec {
-	buttons := wire.PanelControlSpec{
+func (f form) addButtons() wire.PanelControlSpec {
+	return wire.PanelControlSpec{
 		Kind: types.PanelGrid, ID: "grid.add", ColumnGap: 6,
 		Columns: []types.GridTrack{{Kind: types.GridTrackFraction, Value: 1}, {Kind: types.GridTrackFraction, Value: 1}},
 		Children: []wire.PanelControlSpec{
-			client.PanelButton("addInlet", "Add inlet", CommandAddInlet),
-			client.PanelButton("addOutlet", "Add outlet", CommandAddOutlet),
+			f.locked(client.PanelButton("addInlet", "Add inlet", CommandAddInlet)),
+			f.locked(client.PanelButton("addOutlet", "Add outlet", CommandAddOutlet)),
 		},
 	}
-	for i := range buttons.Children {
-		buttons.Children[i].Enabled = new(false)
-	}
-	return buttons
 }
 
 func (f form) opening(o OpeningView, name string) wire.PanelControlSpec {

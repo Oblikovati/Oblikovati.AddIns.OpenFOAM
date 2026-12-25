@@ -137,6 +137,11 @@ func OpeningRow(studyID string, patch study.PatchID) string {
 	return partRow(studyID, openingPrefix+string(patch))
 }
 
+// WallsRow is the ID of the row of the walls.
+//
+//	row := panels.WallsRow("SABC") // "study/SABC/walls"
+func WallsRow(studyID string) string { return partRow(studyID, wallsPart) }
+
 func partRow(studyID, part string) string { return studyRow + studyID + "/" + part }
 
 // ParseRow reads the ID of a row. The study is "" for a row that belongs to no study, and the

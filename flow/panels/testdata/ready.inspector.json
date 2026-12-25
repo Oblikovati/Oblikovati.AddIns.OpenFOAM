@@ -324,15 +324,13 @@
        "kind": 1,
        "id": "addInlet",
        "text": "Add inlet",
-       "commandId": "Flow.AddInlet",
-       "enabled": false
+       "commandId": "Flow.AddInlet"
       },
       {
        "kind": 1,
        "id": "addOutlet",
        "text": "Add outlet",
-       "commandId": "Flow.AddOutlet",
-       "enabled": false
+       "commandId": "Flow.AddOutlet"
       }
      ],
      "columns": [

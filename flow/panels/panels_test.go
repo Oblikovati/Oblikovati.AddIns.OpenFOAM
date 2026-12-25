@@ -79,7 +79,7 @@ func TestSurfacesAreTheGoldenOnes(t *testing.T) {
 	}
 }
 
-func indented[S wire.BrowserPaneSpec | wire.DockableWindowSpec](t *testing.T, surface S) []byte {
+func indented[S wire.BrowserPaneSpec | wire.DockableWindowSpec | wire.TaskPanelSpec](t *testing.T, surface S) []byte {
 	t.Helper()
 	var raw bytes.Buffer
 	encoder := json.NewEncoder(&raw)

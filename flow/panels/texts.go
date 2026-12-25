@@ -20,6 +20,8 @@ const (
 	textNoOpenings = "The study has no openings yet. The fluid needs one inlet and one outlet."
 	textNoStudy    = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
 	textDraft      = "Correct the marked entry."
+	textClickFace  = "Click the face around the opening in the view."
+	textGiveValue  = "Give a value."
 	notKnown       = "not known"
 	otherFinding   = "One entry of this study is not correct."
 )
