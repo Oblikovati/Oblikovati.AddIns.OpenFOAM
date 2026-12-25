@@ -123,11 +123,13 @@ func checkCounter(s Study, id PatchID, prefix byte, number int) error {
 	return nil
 }
 
-// Digest returns the SHA-256 of the encoded study in hex. A study that cannot
-// be encoded has no digest and gives "".
+// Digest returns the SHA-256 of the encoded study without its name in hex. A
+// name does not change the flow, so a result stays valid after a new name. A
+// study that cannot be encoded has no digest and gives "".
 //
 //	stale := s.Digest() != reportDigest
 func (s Study) Digest() string {
+	s.Name = ""
 	raw, err := Encode(s)
 	if err != nil {
 		return ""

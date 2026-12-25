@@ -77,6 +77,18 @@ func TestEncodeRefusesANumberThatIsNotFinite(t *testing.T) {
 	}
 }
 
+// A name does not change the flow, so a result stays valid after a new name.
+func TestDigestHasNoName(t *testing.T) {
+	s, renamed := pipeStudy(), pipeStudy()
+	renamed.Name = "A different name"
+	if s.Digest() != renamed.Digest() {
+		t.Errorf("got the digests %s and %s, want equal ones", s.Digest(), renamed.Digest())
+	}
+	if renamed.Name != "A different name" {
+		t.Errorf("got the name %q after the digest, want no change", renamed.Name)
+	}
+}
+
 func TestDigestFollowsTheStudy(t *testing.T) {
 	s, same, other := pipeStudy(), pipeStudy(), pipeStudy()
 	other.Conditions[0].Value.Value *= 2

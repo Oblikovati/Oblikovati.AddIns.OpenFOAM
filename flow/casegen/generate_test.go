@@ -5,6 +5,7 @@ package casegen_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -54,6 +55,16 @@ func TestGenerateOfThePipe(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(paths, want) {
 		t.Fatalf("got the files %q, want %q", paths, want)
+	}
+}
+
+// The digest of a study does not have its name, so the name must not be in the case.
+func TestNameOfTheStudyIsNotInTheCase(t *testing.T) {
+	_, want := generated(t, flowtest.PipeInput())
+	renamed := flowtest.PipeInput()
+	renamed.Study.Name = "A different name"
+	if _, got := generated(t, renamed); !maps.Equal(got, want) {
+		t.Error("a new name changed the files of the case")
 	}
 }
 

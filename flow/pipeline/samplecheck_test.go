@@ -73,6 +73,15 @@ func TestTakeSamplesRefusesADifferentStudy(t *testing.T) {
 	}
 }
 
+func TestTakeSamplesAcceptsANewName(t *testing.T) {
+	pipe := solvedPipe(t, 1)
+	renamed := pipe.study
+	renamed.Name = "A different name"
+	if _, err := pipe.engine.TakeSamples(context.Background(), renamed, pipeSamples()); err != nil {
+		t.Errorf("got the error %v, want the samples of the last run", err)
+	}
+}
+
 // A report of an older version has no cell, and a limit of 0 would permit each plane.
 func TestSampleNeedsTheCellOfTheReport(t *testing.T) {
 	pipe := newScriptedPipe(t, 1)

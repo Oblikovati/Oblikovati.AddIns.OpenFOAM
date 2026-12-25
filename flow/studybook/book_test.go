@@ -107,8 +107,9 @@ func TestFreshness(t *testing.T) {
 	e := fullBook().Entries[0]
 	noRun := e
 	noRun.Run = nil
-	changed := e
-	changed.Study.Name = "Other"
+	changed, renamed := e, e
+	changed.Study.Mesh.CellsAcrossOpening++
+	renamed.Study.Name = "Other"
 	cases := []struct {
 		entry       studybook.Entry
 		fingerprint string
@@ -117,6 +118,7 @@ func TestFreshness(t *testing.T) {
 		{e, "f1", studybook.Fresh},
 		{e, "f2", studybook.Stale},
 		{changed, "f1", studybook.Stale},
+		{renamed, "f1", studybook.Fresh},
 		{noRun, "f1", studybook.NoRun},
 	}
 	for i, c := range cases {
