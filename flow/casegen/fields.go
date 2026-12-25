@@ -144,9 +144,18 @@ func outletVelocity() foamdict.Dict {
 	return withZeroValue(entryType("inletOutlet").With("inletValue", foamdict.Uniform{Value: foamdict.Vector{}}))
 }
 
-// alongDirection first divides by the largest component, so that the squares of a
-// very long or a very short direction stay finite and above 0.
 func alongDirection(speedMS float64, direction [3]float64) foamdict.Vector {
+	unit := unitDirection(direction)
+	var velocity foamdict.Vector
+	for axis := range velocity {
+		velocity[axis] = 0 + float64(speedMS*unit[axis]) // 0 and not -0
+	}
+	return velocity
+}
+
+// unitDirection first divides by the largest component, so that the squares of a
+// very long or a very short direction stay finite and above 0.
+func unitDirection(direction [3]float64) [3]float64 {
 	largest := max(math.Abs(direction[0]), math.Abs(direction[1]), math.Abs(direction[2]))
 	square := 0.0
 	for axis := range direction {
@@ -154,9 +163,8 @@ func alongDirection(speedMS float64, direction [3]float64) foamdict.Vector {
 		square += float64(direction[axis] * direction[axis])
 	}
 	length := math.Sqrt(square)
-	var velocity foamdict.Vector
-	for axis := range velocity {
-		velocity[axis] = 0 + float64(speedMS*float64(direction[axis]/length)) // 0 and not -0
+	for axis := range direction {
+		direction[axis] /= length
 	}
-	return velocity
+	return direction
 }

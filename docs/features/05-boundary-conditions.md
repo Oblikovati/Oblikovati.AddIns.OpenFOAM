@@ -30,6 +30,7 @@
 ### Functional Requirements and Acceptance Criteria
 
 - Kinds: no slip (default), slip, moving, and rotating. Roughness is available with turbulence from M2.
+- A moving wall moves on itself: its direction is in each part of its face, for example along the axis of a cylinder. A different direction pushes fluid through the wall, and it is refused before the run with the code `condition.notTangent`, the face, and the largest angle. The facets of a curved face are approximate, and the check permits only the tilt that the size of the facets explains. A wall that turns around an axis needs the rotating kind.
 - The tree shows the number of default walls, and a click highlights them.
 
 ---

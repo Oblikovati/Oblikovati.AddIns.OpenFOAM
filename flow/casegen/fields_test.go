@@ -78,8 +78,8 @@ var conditionKindCases = []struct {
 		"type slip;", "type slip;",
 	},
 	{
-		study.Condition{Kind: study.ConditionMovingWall, Patch: "F0001", Value: study.Quantity{Value: 5, Unit: "m/s"}, Direction: [3]float64{3, 0, 4}},
-		"type fixedValue; value uniform (3 0 4);", "type zeroGradient;",
+		study.Condition{Kind: study.ConditionMovingWall, Patch: "F0003", Value: study.Quantity{Value: 5, Unit: "m/s"}, Direction: [3]float64{0, 3, 4}}, // the end at x = 0
+		"type fixedValue; value uniform (0 3 4);", "type zeroGradient;",
 	},
 }
 
@@ -122,9 +122,9 @@ func TestMovingWallUsesOnlyTheDirection(t *testing.T) {
 	for _, length := range []float64{1e-300, 1, 1e300} {
 		in := flowtest.PipeInput()
 		in.Study.Conditions = append(in.Study.Conditions, study.Condition{ID: "belt", Kind: study.ConditionMovingWall,
-			Patch: "F0001", Value: study.Quantity{Value: 5, Unit: "m/s"}, Direction: [3]float64{0, -length, 0}})
+			Patch: "F0001", Value: study.Quantity{Value: 5, Unit: "m/s"}, Direction: [3]float64{-length, 0, 0}})
 		_, files := generated(t, in)
-		if got, want := patchEntries(t, files[velocityPath], "F0001"), "type fixedValue; value uniform (0 -5 0);"; got != want {
+		if got, want := patchEntries(t, files[velocityPath], "F0001"), "type fixedValue; value uniform (-5 0 0);"; got != want {
 			t.Errorf("length %g: U has %q, want %q", length, got, want)
 		}
 	}
