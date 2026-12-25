@@ -76,16 +76,17 @@ func (r *caseRun) watchIterations(ended <-chan struct{}) {
 // solveEvidence reads the files of the solver. On an error the evidence has what
 // was read before it.
 func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
-	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, AreasM2: map[string]float64{}, PressureScale: r.scale}
+	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, GrossFlows: map[string][]foamlog.Row{},
+		AreasM2: map[string]float64{}, PressureScale: r.scale}
 	var faults []error
 	for _, o := range r.study.Openings {
-		var err error
+		var pressureErr, flowErr, grossErr error
 		id := string(o.Patch)
 		ev.AreasM2[id] = r.made.Openings.AreaM2[o.Patch]
-		ev.Pressures[id], err = r.monitorRows(casegen.PressureFile(o.Patch))
-		faults = append(faults, err)
-		ev.Flows[id], err = r.monitorRows(casegen.FlowFile(o.Patch))
-		faults = append(faults, err)
+		ev.Pressures[id], pressureErr = r.monitorRows(casegen.PressureFile(o.Patch))
+		ev.Flows[id], flowErr = r.monitorRows(casegen.FlowFile(o.Patch))
+		ev.GrossFlows[id], grossErr = r.monitorRows(casegen.GrossFlowFile(o.Patch))
+		faults = append(faults, pressureErr, flowErr, grossErr)
 	}
 	faults = append(faults, readFile(logPath, func(log io.Reader) (err error) {
 		ev.Converged, ev.Iterations, err = foamlog.ReadConvergence(log)
@@ -109,7 +110,7 @@ func (r *caseRun) judgeSolver(end programEnd, ev SolveEvidence, evidenceErr erro
 		return failure(withFault("the monitors of the solver cannot be read", evidenceErr))
 	}
 	report.Outcome, report.Reason = JudgeSolve(ev, r.study.Stop)
-	return r.checkRegime(report, ev)
+	return r.checkFlow(report, ev)
 }
 
 // addDivergence changes a crash with values out of bounds to Diverged. A cancel stays
@@ -130,25 +131,14 @@ func addDivergence(report StageReport, end programEnd, ev SolveEvidence) StageRe
 	return report
 }
 
-// checkRegime uses the measured flow, because before the run nobody knows the flow of
-// a total pressure inlet. Only a flow that is Complete is evidence for the regime.
-// The flow of a run that did not converge can be wrong, so it gives a warning, and the
-// outcome keeps its true reason.
-func (r *caseRun) checkRegime(report StageReport, ev SolveEvidence) StageReport {
-	if report.Outcome != Complete && report.Outcome != NotConverged {
-		return report
-	}
+// regimeFault is the first opening whose flow is not laminar.
+func (r *caseRun) regimeFault(ev SolveEvidence) flowFault {
 	findings := r.regimeFindings(ev)
 	if len(findings) == 0 {
-		return report
+		return flowFault{}
 	}
 	first := findings[0]
-	reason := fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)
-	if report.Outcome == NotConverged {
-		r.report.Warnings = append(r.report.Warnings, reason+", with a flow that did not converge")
-		return report
-	}
-	return StageReport{Outcome: Failed, SourceID: first.Target, Reason: reason}
+	return flowFault{first.Target, fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)}
 }
 
 // regimeFindings compares the flow of each opening with the limit for laminar flow.

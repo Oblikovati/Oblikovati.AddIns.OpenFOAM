@@ -17,6 +17,7 @@ const StopFile = "FLOW_STOP"
 const (
 	pressureMonitor = "openingPressure_"
 	flowMonitor     = "openingFlow_"
+	grossMonitor    = "openingGrossFlow_"
 )
 
 // ResidualFile is the monitor file with one row for each iteration, relative to
@@ -37,6 +38,13 @@ func PressureFile(opening study.PatchID) string { return openingFile(pressureMon
 //	path := filepath.Join(caseFolder, casegen.FlowFile("L0001"))
 func FlowFile(opening study.PatchID) string { return openingFile(flowMonitor, opening) }
 
+// GrossFlowFile is the monitor file with the sum of the flows in m³/s through an
+// opening without their signs, relative to the case folder. It is larger than the amount
+// of the flow of FlowFile when fluid goes through the opening in both directions.
+//
+//	path := filepath.Join(caseFolder, casegen.GrossFlowFile("L0001"))
+func GrossFlowFile(opening study.PatchID) string { return openingFile(grossMonitor, opening) }
+
 func openingFile(monitor string, opening study.PatchID) string {
 	return "postProcessing/" + monitor + string(opening) + "/0/surfaceFieldValue.dat"
 }
@@ -53,7 +61,8 @@ func monitors(s study.Study) foamdict.Dict {
 	for _, o := range s.Openings {
 		functions = functions.
 			With(pressureMonitor+string(o.Patch), openingMonitor(o.Patch, "areaAverage", pressureField)).
-			With(flowMonitor+string(o.Patch), openingMonitor(o.Patch, "sum", "phi")) // above 0 for fluid that leaves
+			With(flowMonitor+string(o.Patch), openingMonitor(o.Patch, "sum", "phi")). // above 0 for fluid that leaves
+			With(grossMonitor+string(o.Patch), openingMonitor(o.Patch, "sumMag", "phi"))
 	}
 	return functions.
 		With("wallForce", wallForce(s.Fluid)).

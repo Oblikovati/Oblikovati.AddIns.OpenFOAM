@@ -43,14 +43,15 @@ const (
 // SolveEvidence is what the solver wrote about its result. The rows are those of
 // the opening monitors: kinematic pressures in m²/s² relative to the reference
 // pressure of the case, and flows in m³/s that are above 0 for fluid that leaves.
-// AreasM2 are the areas of the openings. The speed of a flow without an area has no
+// GrossFlows are the sums of the flows without their signs, for a flow that goes through
+// an opening in both directions. AreasM2 are the areas of the openings. The speed of a flow without an area has no
 // limit.
 type SolveEvidence struct {
-	Pressures, Flows map[string][]foamlog.Row
-	AreasM2          map[string]float64
-	Converged        bool
-	Iterations       int
-	PressureScale    float64 // kinematic, m²/s²
+	Pressures, Flows, GrossFlows map[string][]foamlog.Row
+	AreasM2                      map[string]float64
+	Converged                    bool
+	Iterations                   int
+	PressureScale                float64 // kinematic, m²/s²
 }
 
 // PressureScale is the usual size of the kinematic pressure differences in m²/s²:
@@ -82,10 +83,11 @@ func JudgeSolve(ev SolveEvidence, stop study.StopRules) (Outcome, string) {
 }
 
 func missingRows(ev SolveEvidence) string {
-	if len(ev.Pressures) == 0 || len(ev.Flows) == 0 {
-		return fmt.Sprintf("the solver wrote %d pressure monitors and %d flow monitors, expected one of each for each opening", len(ev.Pressures), len(ev.Flows))
+	if min(len(ev.Pressures), len(ev.Flows), len(ev.GrossFlows)) == 0 {
+		return fmt.Sprintf("the solver wrote %d pressure monitors, %d flow monitors, and %d gross flow monitors, expected one of each for each opening",
+			len(ev.Pressures), len(ev.Flows), len(ev.GrossFlows))
 	}
-	return cmp.Or(monitorGap("pressure", ev.Pressures), monitorGap("flow", ev.Flows))
+	return cmp.Or(monitorGap("pressure", ev.Pressures), monitorGap("flow", ev.Flows), monitorGap("gross flow", ev.GrossFlows))
 }
 
 // monitorGap finds an opening without rows, or with a row that has no value.

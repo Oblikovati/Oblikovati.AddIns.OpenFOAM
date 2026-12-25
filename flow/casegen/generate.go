@@ -171,7 +171,7 @@ func addPatchSources(sources SourceMap, s study.Study, patch study.PatchID) {
 		sources[snappy+"addLayersControls/layers/"+id] = id
 		return
 	}
-	for _, monitor := range []string{pressureMonitor, flowMonitor} {
+	for _, monitor := range []string{pressureMonitor, flowMonitor, grossMonitor} {
 		sources["system/controlDict/functions/"+monitor+id] = source
 	}
 }

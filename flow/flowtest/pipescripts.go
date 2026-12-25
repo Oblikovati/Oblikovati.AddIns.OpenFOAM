@@ -4,6 +4,7 @@ package flowtest
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -98,14 +99,15 @@ func solverFiles(ranks int) map[string]string {
 	return files
 }
 
-// OpeningFiles gives the two monitor files of an opening with values that do not
-// change, by path in the case folder.
+// OpeningFiles gives the three monitor files of an opening with values that do not
+// change, by path in the case folder. All of the flow has one direction.
 //
 //	files := flowtest.OpeningFiles("L0001", 6.9e-5, -1.57e-7)
 func OpeningFiles(patch study.PatchID, pressure, flow float64) map[string]string {
 	return map[string]string{
-		casegen.PressureFile(patch): MonitorFile(PipeIterations, pressure),
-		casegen.FlowFile(patch):     MonitorFile(PipeIterations, flow),
+		casegen.PressureFile(patch):  MonitorFile(PipeIterations, pressure),
+		casegen.FlowFile(patch):      MonitorFile(PipeIterations, flow),
+		casegen.GrossFlowFile(patch): MonitorFile(PipeIterations, math.Abs(flow)),
 	}
 }
 

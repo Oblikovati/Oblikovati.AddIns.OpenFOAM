@@ -31,6 +31,7 @@ func steadyEvidence() pipeline.SolveEvidence {
 	return pipeline.SolveEvidence{
 		Pressures:     map[string][]foamlog.Row{"L0001": constantRows(6.9e-5, 60), "L0002": constantRows(0, 60)},
 		Flows:         map[string][]foamlog.Row{"L0001": constantRows(-1.57e-7, 60), "L0002": constantRows(1.57e-7, 60)},
+		GrossFlows:    map[string][]foamlog.Row{"L0001": constantRows(1.57e-7, 60), "L0002": constantRows(1.57e-7, 60)},
 		AreasM2:       map[string]float64{"L0001": 7.85e-5, "L0002": 7.85e-5},
 		Converged:     true,
 		Iterations:    60,

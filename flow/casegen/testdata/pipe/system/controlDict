@@ -54,6 +54,18 @@ functions
         fields (phi);
         writeFields false;
     }
+    openingGrossFlow_L0001
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0001;
+        operation sumMag;
+        fields (phi);
+        writeFields false;
+    }
     openingPressure_L0002
     {
         type surfaceFieldValue;
@@ -75,6 +87,18 @@ functions
         regionType patch;
         name L0002;
         operation sum;
+        fields (phi);
+        writeFields false;
+    }
+    openingGrossFlow_L0002
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0002;
+        operation sumMag;
         fields (phi);
         writeFields false;
     }

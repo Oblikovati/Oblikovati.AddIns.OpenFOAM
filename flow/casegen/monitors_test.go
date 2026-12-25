@@ -16,7 +16,7 @@ import (
 func TestMonitorFilesHaveTheNamesOfTheFunctions(t *testing.T) {
 	_, texts := generated(t, flowtest.PipeInput())
 	functions := block(t, texts[controlPath], "functions")
-	for _, file := range []string{casegen.ResidualFile, casegen.PressureFile("L0001"), casegen.FlowFile("L0002")} {
+	for _, file := range []string{casegen.ResidualFile, casegen.PressureFile("L0001"), casegen.FlowFile("L0002"), casegen.GrossFlowFile("L0002")} {
 		parts := strings.Split(file, "/")
 		if parts[0] != "postProcessing" || parts[2] != "0" {
 			t.Fatalf("got the file %s, want postProcessing/<function>/0/<name>.dat", file)
