@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only; OpenFOAM v2606 and v2612 (openfoam.com) as external programs; Docker or Podman as an optional runtime.
 
-**State on 2026-12-25:** all steps are done except Task 14 Step 5 and the solver part of Task 16 Step 2. Both need runs on v2606 and v2612, and these runs do not exist yet. `make gate` passes. Each solver test in this plan ran on v2512 only, also where a step expects a result for both versions.
+**State on 2026-12-25:** all steps are done. `make gate` passes, and `make test-solvers` passes on v2606 (official image) and on v2612 (our own build of the official source tag `OpenFOAM-v2612` in a container, because no official package existed). Run the solver tests on v2612 again when an official package exists.
 
 **Spec:** [docs/features/INDEX.md](../../features/INDEX.md), ADR-0001 to ADR-0009 and ADR-0011 in [docs/adr/](../../adr/), [GLOSSARY.md](../../../GLOSSARY.md)
 
@@ -930,7 +930,7 @@ Add `TestPipeConvergesWithTheMesh`: with 12, 24, and 48 cells the error gets sma
 
 - [x] **Step 3: Write the failure tests:** `TestRealDivergenceIsReported` (inlet 20000 m/s, SIMPLEC off, relaxation 1 for `U`, `Gauss linear`, 200 iterations) gives Diverged. `TestOpenEndLeaks` (the region `L0002` is removed from the STL file) gives Failed with a leak path file that has points. `TestStopKeepsTheFields` stops after 20 iterations and finds a time folder with `U` and `p`. The first two tests change the generated `casegen.Case` and call `Engine.Execute`, because the readiness checks refuse such a study. The leak output was read in the source but not yet run. If its form is different, correct `LeakPathFile` and its unit test.
 - [x] **Step 4: Write the identity test:** `TestTwoHundredFacesKeepTheirArea`. The bore of a pipe is divided into 200 faces. Each patch exists, and the sum of its face areas is within 5 % of the CAD area. Record mesh time and case size for 200 and 1,000 faces in `docs/verification/laminar-pipe.md` (input for ADR-0006).
-- [ ] **Step 5: Run on v2606 and on v2612.** Expected: PASS on both. A download of an image or a package needs the consent of the user first. If a result is outside the limit, find the reason. Do not change the limit to make the test pass.
+- [x] **Step 5: Run on v2606 and on v2612.** Expected: PASS on both. A download of an image or a package needs the consent of the user first. If a result is outside the limit, find the reason. Do not change the limit to make the test pass.
 - [x] **Step 6: Write** `docs/verification/laminar-pipe.md`: expected values, obtained values, cells, and version for each run.
 - [x] **Step 7: Commit** `test(solvers): verify the laminar pipe, failures, and patch identity`
 
@@ -973,6 +973,6 @@ func (e Engine) Sample(ctx context.Context, studyID string, req casegen.SampleRe
 - Modify: `README.md`, `AGENTS.md`, `docs/features/INDEX.md`
 
 - [x] **Step 1: Write in the README** how to run `flowcase`, the verified versions, and the limits of this release (laminar, internal, steady).
-- [ ] **Step 2: Run** `make gate` and `make test-solvers` for the two versions. Expected: PASS, coverage above 80 %, duplication below 3 %
+- [x] **Step 2: Run** `make gate` and `make test-solvers` for the two versions. Expected: PASS, coverage above 80 %, duplication below 3 %
 - [x] **Step 3: Compare the measurements** of Task 14 and Task 15 with ADR-0006 and ADR-0010. Write a new ADR if a decision must change.
 - [x] **Step 4: Commit** `docs: describe the engine and its verified range`

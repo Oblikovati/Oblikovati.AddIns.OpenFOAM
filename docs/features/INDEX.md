@@ -72,7 +72,7 @@ Each feature title has its milestone (M1 to M6). The roadmap describes the miles
 
 ## State of the Stories after Plan 1
 
-Plan 1 made the engine and the command `flowcase`. It has no host connection and no panel. A story that needs the host or the panel is thus not done. The solver tests ran only on v2512, which is outside the version window. **No state below is proven for v2606 or v2612.** A state is for the story; its feature can have more acceptance criteria.
+Plan 1 made the engine and the command `flowcase`. It has no host connection and no panel. A story that needs the host or the panel is thus not done. The solver tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). A state is for the story; its feature can have more acceptance criteria.
 
 ### Done in the Engine
 
@@ -109,7 +109,7 @@ Plan 1 made the engine and the command `flowcase`. It has no host connection and
 | US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model |
 | US-12.01 | OpenFOAM runs in its own processes, and a crash is a report | the proof in the host |
 | US-12.02 | one Go module; a test permits only the standard library | the add-in and `oblikovati.org/api` |
-| US-12.03 | [the verification page](../verification/laminar-pipe.md) | results on the versions of the window |
+| US-12.03 | [the verification page](../verification/laminar-pipe.md) with the laminar pipe on v2606 and v2612 | the cases of the later physics models |
 
 ### Not Done
 

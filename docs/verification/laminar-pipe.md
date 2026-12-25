@@ -2,26 +2,25 @@
 
 This page compares the engine with analytic values. The numbers come from the tests in `solvertest/`.
 
-## State of the Version Window
+## Runtimes of the Version Window
 
-| OpenFOAM version | In the version window | State |
+| OpenFOAM version | Origin of the runtime | Solver tests on 2026-12-25 |
 |---|---|---|
-| v2606 | yes | **Open.** No run. |
-| v2612 | yes | **Open.** No run. |
-| v2512 | no | Development check. All tests pass. |
+| v2606 | The official image `opencfd/openfoam-run:2606`, digest `sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb` | 26 of 26 pass, 966 s on a computer with other load |
+| v2612 | **Our own build.** No official image and no package existed. The official source tag `OpenFOAM-v2612` (commit `1938cc3c`, 2026-12-16) was compiled with its `Allwmake` in a container of `opencfd/openfoam-default` (Ubuntu 24.04). The local image is `opencfd/openfoam-default:2612-local-build` | 26 of 26 pass, 397 s |
 
-**All numbers on this page are from v2512.** They show that the engine and the tests work with real programs. They are no evidence for v2606 and v2612. The exit gate of plan 1 stays open until the same tests pass on the two versions of the window.
+**Run the tests on v2612 again when an official package exists.** The result of our own build is no evidence for the build of a different person.
 
 To run the tests:
 
 ```text
 make test-solvers FLOW_RUNTIME="<label>"
-make test-solvers FLOW_RUNTIME="<label>" FLOW_WINDOW=2512
+make test-solvers FLOW_RUNTIME="docker 2606 opencfd/openfoam-run:2606"
 ```
 
-The second line permits a version outside the window for a development check. Without a label, the target fails and prints the labels of the installations on the computer.
+Without a label, the target fails and prints the labels of the installations on the computer.
 
-The runtime was the container image `opencfd/openfoam-default:latest` with the digest `sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319`. All tests also passed with the native runtime, inside a container of the same image. The pressures, velocities, areas, and numbers of cells were the same for the two runtimes. An installation directly on a computer is not tested.
+**The numbers on this page are equal for v2606 and v2612, unless the text gives two values or names a version.** Times, the last digits of the mass balance, and the values of a diverged run differ. Some measurements were made by hand with v2512, which is outside the window; no test repeats them, and the text names the version at each of them. Before the window runs, the tests of that time also passed with v2512, in the container image `opencfd/openfoam-default:latest` (digest `sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319`) and with the native runtime inside a container of that image. An installation directly on a computer is not tested.
 
 ## Analytic Case
 
@@ -73,7 +72,7 @@ These pipes have 256 facets around the bore and 8 ranks. The pipes above have 64
 The error of the pressure drop gets smaller with each step. Two facts are important for a reader:
 
 - **The error changes its sign** between 12 and 24 cells when the core is coarser. Two errors with opposite signs are then in the result: one from the cell size, and one from the change of the cell size between the wall and the core. The -0.01 % of the finer mesh above is thus partly good luck. With one cell size, the sign does not change.
-- **The error does not decrease with the square of the cell size.** Do not use these numbers for an extrapolation. A residual target of 1e-8 gave the same values as the default, so the iterations are not the reason. This was one measurement by hand, and no test repeats it.
+- **The error does not decrease with the square of the cell size.** Do not use these numbers for an extrapolation. A residual target of 1e-8 gave the same values as the default, so the iterations are not the reason. This was one measurement by hand with v2512, and no test repeats it.
 
 ### Accuracy of the Default Mesh and Feature F06.1
 
@@ -115,7 +114,7 @@ The mesh is the default mesh with 23,124 cells. All runs are Complete.
 
 ## Other Conditions
 
-These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse (8 cells across: 8,960 cells, and 8,763 for the fluid body), because these tests check the entries of a condition and not the accuracy of the mesh. The case with the moving wall has the default mesh. **The numbers are a development check with v2512**, as all numbers on this page.
+These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse (8 cells across: 8,960 cells, and 8,763 for the fluid body), because these tests check the entries of a condition and not the accuracy of the mesh. The case with the moving wall has the default mesh.
 
 | Case | Quantity | Expected | Obtained | Difference |
 |---|---|---:|---:|---:|
@@ -129,7 +128,7 @@ These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse 
 | `fluidBody`: a solid cylinder is the fluid | pressure drop from x = 50 mm to x = 80 mm | 0.0191654 Pa | 0.0197984 Pa | +3.30 % |
 | | center velocity | 4 mm/s | 3.962 mm/s | -0.94 % |
 
-With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high, which is outside the limit of 5 %. The limit did not change. The bore of the coarse mesh is 2 % too small, and the inlet has a fixed flow rate. The velocity is thus 2 % higher, and this is 4 % of the difference between the fluid and the wall.
+With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high (measured with v2512), which is outside the limit of 5 %. The limit did not change. The bore of the coarse mesh is 2 % too small, and the inlet has a fixed flow rate. The velocity is thus 2 % higher, and this is 4 % of the difference between the fluid and the wall.
 
 ### Local Reverse Flow
 
@@ -156,9 +155,9 @@ The estimate is above the real number of cells, so it refuses a mesh that is too
 | Case | Expected | Obtained |
 |---|---|---|
 | Pipe of 20 mm, 20 Pa at the inlet, relaxation 0.9 for U | Diverged | Diverged. The solver stops with a floating point exception (exit code 136) |
-| The same case with a limit of 200 iterations | Diverged | Diverged. **The exit code is 0**, and the pressure is above 1e60 m²/s² |
+| The same case with a limit of 200 iterations | Diverged | Diverged. **The exit code is 0**, and the pressure is above 1e59 m²/s² |
 | Outlet lid with one triangle | Failed, with a path | Failed, `leak: postProcessing/constant/leakPath.vtp`, 6,759 points |
-| Stop after 20 iterations | Stopped, with fields | Stopped. The last result has `U` and `p` |
+| Stop after 20 iterations | Stopped, with fields | Stopped. The last result has `U` and `p`. The stop was at iteration 104 (v2606, computer with other load) and 29 (v2612) |
 | Total pressure inlet at 0 Pa, outlet at 1 Pa | Failed, `flow.reversed` | Failed, `flow.reversed` with the two openings and 1.256e-6 m³/s. The solver itself converges |
 | Bore that moves across its axis | refused, `condition.notTangent` | refused before the first program |
 
@@ -175,41 +174,41 @@ The bore of the usual pipe is divided into many CAD faces, which continue each o
 
 The limit of 5 % is for the case with 200 faces. A face of the second case has only approximately 4 × 5 cells. Two of its 1,000 faces also have a warning about their layers.
 
-The engine makes the same comparison after each mesh run, for all openings and all walls. A difference of more than 5 % is a warning in the report, with the patch, its CAD face, and the two areas. The report lists the 10 worst patches and gives the number of all of them. The case with 1,000 faces has these warnings, and the case with 200 faces has none. The comparison needed 0.04 s for 1,000 faces, and the mesh run needed 17.8 s.
+The engine makes the same comparison after each mesh run, for all openings and all walls. A difference of more than 5 % is a warning in the report, with the patch, its CAD face, and the two areas. The report lists the 10 worst patches and gives the number of all of them. The case with 1,000 faces has these warnings, and the case with 200 faces has none. One measurement by hand with v2512 gave 0.04 s for the comparison of 1,000 faces, in a mesh run of 17.8 s.
 
 A CAD face that goes through an opening is only in part at the fluid, and it takes a part of the opening. The engine does not compare such a face and such an opening, and one warning line names them with the reason. A test has a rod of 3 mm that comes out of the outlet: the side of the rod has 50 % of its CAD area in the mesh, the outlet has 90 %, and the report has only this line about areas.
 
-These tests found a defect. The mesher did not move its points to the edge between two smooth faces, and areas were up to 17 % (200 faces) and 27 % (1,000 faces) wrong. The entry `multiRegionFeatureSnap` in `snapControls` is now `true`.
+These tests found a defect with v2512. The mesher did not move its points to the edge between two smooth faces, and areas were up to 17 % (200 faces) and 27 % (1,000 faces) wrong. The entry `multiRegionFeatureSnap` in `snapControls` is now `true`.
 
 ### Cost of Many Faces (Input for ADR-0006)
 
-The mesher runs on 1 rank and the solver on 4 ranks. **The times depend on the computer.** Compare only the rows with each other.
+The mesher runs on 1 rank and the solver on 4 ranks. **The times depend on the computer and its load.** The v2606 run was on a computer with other load: its row with 200 faces and 24 cells needed more mesh time than its row with 1,000 faces. Compare only the rows of one version with each other.
 
-| Faces in the bore | Cells across | Cells | Mesh | Solve | Mesh files | Complete case |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 12 | 23,124 | 3.6 s | 3.0 s | 4.0 MB | 17.7 MB |
-| 200 | 12 | 23,724 | 4.0 s | 3.0 s | 4.2 MB | 19.6 MB |
-| 1 | 24 | 112,254 | 14.1 s | 6.2 s | 20.9 MB | 71.8 MB |
-| 200 | 24 | 114,386 | 15.3 s | 6.6 s | 21.4 MB | 74.5 MB |
-| 1,000 | 24 | 117,506 | 17.8 s | 8.2 s | 22.2 MB | 98.1 MB |
+| Faces in the bore | Cells across | Cells | Mesh v2606 | Mesh v2612 | Solve v2606 | Solve v2612 | Mesh files | Complete case |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 12 | 23,124 | 6.5 s | 3.5 s | 4.2 s | 2.6 s | 4.0 MB | 17.8 MB |
+| 200 | 12 | 23,724 | 8.1 s | 3.7 s | 3.5 s | 2.8 s | 4.2 MB | 19.6 MB |
+| 1 | 24 | 112,254 | 36.1 s | 12.4 s | 13.7 s | 5.9 s | 20.9 MB | 71.8 MB |
+| 200 | 24 | 114,386 | 60.4 s | 14.0 s | 16.7 s | 6.5 s | 21.4 MB | 74.5 MB (v2606), 74.6 MB (v2612) |
+| 1,000 | 24 | 117,506 | 37.2 s | 16.8 s | 15.7 s | 7.9 s | 22.2 MB | 98.2 MB |
 
-The case with 1,000 faces needed 107 iterations. It thus has two written results (100 and 107), and the other cases with 24 cells have one. This is a part of the larger case. For this part, one patch for each CAD face is not expensive: with 1,000 faces, the mesh needs approximately 26 % more time.
+The case with 200 faces and 12 cells needed 111 iterations with v2606 and 112 with v2612. The case with 1,000 faces needed 107 iterations. It thus has two written results (100 and 107), and the other cases with 24 cells have one. This is a part of the larger case. For this part, one patch for each CAD face is not expensive: with 1,000 faces, the mesh needs approximately 35 % more time than with one face (v2612).
 
 ## Mesh Checks
 
 The pipeline accepts a mesh that `checkMesh` accepts. All meshes on this page pass.
 
-With `-allGeometry -allTopology`, one check fails for the default mesh: **"Concave cells (using face planes)"** with 236 of 23,124 cells. All other checks pass. With one cell size, and thus without a change of the refinement level, no check fails. One look at the cell set gave the reason: 228 of the 236 cells have 9 or more faces, and no other cell of the mesh has so many. These are large cells beside smaller cells. Such a side has 4 small faces, and they are not exactly in one plane.
+With `-allGeometry -allTopology`, one check fails for the default mesh: **"Concave cells (using face planes)"** with 236 of 23,124 cells. All other checks pass. With one cell size, and thus without a change of the refinement level, no check fails. One look at the cell set with v2512 gave the reason: 228 of the 236 cells have 9 or more faces, and no other cell of the mesh has so many. These are large cells beside smaller cells. Such a side has 4 small faces, and they are not exactly in one plane.
 
-**This is not important for a laminar flow.** The solver does not need convex cells. It uses the face pyramids, the weights, the non-orthogonality (largest value 49°), and the skewness (largest value 2.5), and these checks pass. The values above show the effect of the change of the level: less than 1 %.
+**This is not important for a laminar flow.** The solver does not need convex cells. It uses the face pyramids, the weights, the non-orthogonality (largest value 49°), and the skewness (largest value 2.5), and these checks pass (values of the look with v2512). The values above show the effect of the change of the level: less than 1 %.
 
 ## Binary Files
 
-v2512 writes a wrong number of bytes in the header of the binary `connectivity` array, in sections and in streamlines: it is 4 times too large. `flow/vtp` has a rule for this (`overstatedByWriter`). The test `TestByteCountOfBinaryConnectivity` prints if the rule is necessary.
+The header of each binary array of a section and of a streamline file names the number of bytes that follow it. `TestByteCountOfBinaryConnectivity` fails when a header is wrong, and `flow/vtp` refuses such a file with an error that names the array and the two numbers.
 
-| Version | Rule necessary |
+| Version | Header of `connectivity` |
 |---|---|
-| v2512 | yes |
-| v2606, v2612 | **open** |
+| v2606, v2612 | correct |
+| v2512 (outside the window) | 4 times too large |
 
-If the test prints `false` for v2606 and v2612, delete the rule.
+An earlier rule of `flow/vtp` accepted the v2512 header. It is removed. Thus the tests and the command that read sampled files now fail with v2512, also in a development check with `FLOW_WINDOW=2512`.

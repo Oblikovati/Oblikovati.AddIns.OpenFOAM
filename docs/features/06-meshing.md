@@ -13,7 +13,7 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- The default cell size comes from the smallest opening and not from the size of the complete part. At the medium level, the cells **at the surface** are 1/12 of the hydraulic diameter of the smallest opening. The cells in the core of the bore are one level coarser. With this default mesh, the laminar pipe is +1.04 % from the analytic pressure drop and -0.37 % from the analytic center velocity (v2512, a development check; see [the verification page](../verification/laminar-pipe.md#accuracy-of-the-default-mesh-and-feature-f061)).
+- The default cell size comes from the smallest opening and not from the size of the complete part. At the medium level, the cells **at the surface** are 1/12 of the hydraulic diameter of the smallest opening. The cells in the core of the bore are one level coarser. With this default mesh, the laminar pipe is +1.04 % from the analytic pressure drop and -0.37 % from the analytic center velocity (v2606 and v2612; see [the verification page](../verification/laminar-pipe.md#accuracy-of-the-default-mesh-and-feature-f061)).
 - Local size on a face group gives a refinement level. The panel shows the resulting size in millimetres.
 - All quality limits come from the local cell size. A fixed volume limit such as `1e-13` is not permitted, because it is wrong for small parts.
 - Host edges go to the mesher as feature edges, so that corners stay sharp.

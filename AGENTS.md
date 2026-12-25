@@ -47,7 +47,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `make docs-lint` | markdownlint |
 | `make test-solvers` | tests that start OpenFOAM |
 
-`make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612, and no run on these versions exists yet.
+`make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612. The solver tests pass on both; the v2612 runtime was our own build of the official source tag, so run them again on v2612 when an official package exists ([verification](docs/verification/laminar-pipe.md)). The sampling tests fail with v2512, because it writes a wrong byte count.
 
 The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand.
 

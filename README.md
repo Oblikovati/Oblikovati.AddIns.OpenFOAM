@@ -2,7 +2,7 @@
 
 Flow and heat-transfer studies on [Oblikovati](https://github.com/Oblikovati) CAD models. The add-in uses an unmodified OpenFOAM® installation from openfoam.com as its solver.
 
-**Status:** the repository has the engine and the command `flowcase`. There is no connection to the CAD host yet, thus there is no panel and no display in the viewport. No run on a version of the version window exists yet (see [Versions](#versions)).
+**Status:** the repository has the engine and the command `flowcase`. There is no connection to the CAD host yet, thus there is no panel and no display in the viewport. The solver tests pass on the two versions of the version window (see [Versions](#versions)).
 
 - [Features and user stories](docs/features/INDEX.md), with the state of each story
 - [Architecture decisions](docs/adr/)
@@ -28,12 +28,12 @@ A fatal error in the solver ends a study and not the calling program. An expert 
 - **Laminar, internal, steady** flow of one incompressible fluid. A Reynolds number above 2000 is not laminar. An inlet with a flow rate or a velocity is refused before the run. For a total pressure inlet, the flow is known only after the solve, and the outcome is then Failed. **The check looks at the openings only**: a narrow place inside the part can be turbulent without a message.
 - **No host connection.** No tool makes a snapshot from a CAD model yet. The example below uses a pipe from the test code.
 - **Linux only is tested.** `runtimes`, `run`, and `sample` are not tested on macOS. **Windows containers are not supported**, and a solve on Windows is not supported.
-- Each condition kind and the two domain kinds have a solver test, but only on v2512 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
+- Each condition kind and the two domain kinds have a solver test, which passes on v2606 and v2612 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
 - There is no fluid library: the study gives the density and the viscosity.
 
 ## Versions
 
-The version window is **v2606 and v2612** from openfoam.com. **No run on v2606 or on v2612 exists yet**, thus no result of this engine is proven for these versions. The development checks used v2512, which is outside the window.
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 26 solver tests passed on both ([verification](docs/verification/laminar-pipe.md)). v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
 
 `flowcase run` and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
 
@@ -111,13 +111,7 @@ build/flowcase run docs/examples/pipe/study.json docs/examples/pipe/snapshot.jso
 build/flowcase sample docs/examples/pipe/study.json -plane mid:0.05,0,0:1,0,0 -streamlines jet:L0001:40 -store build/store
 ```
 
-**These results are a development check with v2512.** The released `flowcase` refuses v2512:
-
-```text
-flowcase: runtime "docker 2512 opencfd/openfoam-default:latest": OpenFOAM version 2512: expected one of 2606, 2612
-```
-
-The `run` and `sample` commands above were run with a temporary build that had v2512 as its window. This build is not in the repository. The results were:
+`flowcase` takes the first installation in the version window; `-runtime LABEL` selects one. The two `run` and `sample` commands above gave the same values with v2606 (official image) and with v2612 (our own build):
 
 | Value | Result |
 |---|---|
