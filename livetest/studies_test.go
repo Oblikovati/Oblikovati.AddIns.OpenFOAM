@@ -86,20 +86,25 @@ func (d *Desktop) studyBetween(body wire.BodyInfo, inletM, outletM float64) stud
 	d.check("read the part", err)
 	s := study.New("SLIVE", "Water at 0.1 l/min")
 	s.Fluid = study.Fluid{Name: "Water", DensityKgM3: 998.2, KinematicViscosityM2S: 1.0034e-6}
-	for _, x := range []float64{inletM, outletM} {
-		end := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return isEndAt(f, x) })
-		if end < 0 {
-			d.t.Fatalf("got no face of %d at x = %g m, expected an end of the part", len(snap.Faces), x)
-		}
-		witness, err := domain.Witness(snap.Faces[end], 1)
-		d.check("find the hole of the end face", err)
-		s.SetWitness(s.AddOpening(snap.Faces[end].Key, 1), witness)
-	}
+	d.addEnd(&s, snap, inletM)
+	d.addEnd(&s, snap, outletM)
 	s.Conditions = []study.Condition{
 		{ID: "in", Kind: study.ConditionFlowRateInlet, Patch: "L0001", Value: study.Quantity{Value: 0.1, Unit: "l/min"}},
 		{ID: "out", Kind: study.ConditionPressureOutlet, Patch: "L0002", Value: study.Quantity{Unit: "Pa"}},
 	}
 	return studybook.Entry{Study: s, BodyKey: body.Key, Fluid: studybook.FluidChoice{Library: "Water", Celsius: 20}}
+}
+
+// addEnd makes an opening of the hole in the end face at this place.
+func (d *Desktop) addEnd(s *study.Study, snap domain.Snapshot, x float64) {
+	d.t.Helper()
+	end := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return isEndAt(f, x) })
+	if end < 0 {
+		d.t.Fatalf("got no face of %d at x = %g m, expected an end of the part", len(snap.Faces), x)
+	}
+	witness, err := domain.Witness(snap.Faces[end], 1)
+	d.check("find the hole of the end face", err)
+	s.SetWitness(s.AddOpening(snap.Faces[end].Key, 1), witness)
 }
 
 // isEndAt is true for a face across the X axis at this place.

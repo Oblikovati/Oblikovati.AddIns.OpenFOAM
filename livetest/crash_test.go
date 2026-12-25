@@ -21,19 +21,13 @@ const orphanTime = 15 * time.Second
 // A crash of the desktop leaves the solver, and the next run of the study must end it.
 func TestSolveAfterACrash(t *testing.T) {
 	d := Open(t)
-	t.Cleanup(d.removeContainers)
-	d.slowPipe()
-	saved, err := d.Client().Documents().SaveAs(d.activeDocument(), d.path("pipe.opd"))
-	d.check("save the document", err)
-	d.press(panels.CommandSolve)
-	d.waitForRows(5)
-	d.waitForContainer()
+	saved := d.savedDuringASolve()
 	d.Kill()
 	time.Sleep(orphanTime)
 	left := d.containers()
 	t.Logf("%v after the kill, the containers %q run", orphanTime, left)
 	d.Start()
-	_, err = d.Client().Documents().Open(wire.OpenDocumentArgs{FullDocumentName: saved.FullDocumentName, Visible: true})
+	_, err := d.Client().Documents().Open(wire.OpenDocumentArgs{FullDocumentName: saved, Visible: true})
 	d.check("open the document", err)
 	d.store(d.waterStudy(d.onlyBody())) // the same study with a usual end
 	d.openFlow()
@@ -50,16 +44,24 @@ func TestSolveAfterACrash(t *testing.T) {
 	d.Picture("solved")
 }
 
-// The host deactivates its add-ins when a person closes the window, so the solver ends with it.
-func TestClosedWindowLeavesNoSolver(t *testing.T) {
-	d := Open(t)
-	t.Cleanup(d.removeContainers)
+// savedDuringASolve gives the file of a part whose solver runs now and does not end soon. No
+// container stays after the test, also when the test fails between a crash and the next run.
+func (d *Desktop) savedDuringASolve() string {
+	d.t.Helper()
+	d.t.Cleanup(d.removeContainers)
 	d.slowPipe()
-	_, err := d.Client().Documents().SaveAs(d.activeDocument(), d.path("pipe.opd"))
+	saved, err := d.Client().Documents().SaveAs(d.activeDocument(), d.path("pipe.opd"))
 	d.check("save the document", err)
 	d.press(panels.CommandSolve)
 	d.waitForRows(5)
 	d.waitForContainer()
+	return saved.FullDocumentName
+}
+
+// The host deactivates its add-ins when a person closes the window, so the solver ends with it.
+func TestClosedWindowLeavesNoSolver(t *testing.T) {
+	d := Open(t)
+	d.savedDuringASolve() // a changed document would ask before the end
 	closed := time.Now()
 	d.Mouse(1417, 16, LeftButton) // the button that closes the window
 	select {
@@ -80,7 +82,6 @@ func (d *Desktop) anyRuns(before []string) bool {
 	return slices.ContainsFunc(before, func(id string) bool { return slices.Contains(now, id) })
 }
 
-// removeContainers is for a test that failed between the crash and the next run.
 func (d *Desktop) removeContainers() {
 	for _, id := range d.containers() {
 		if output, err := exec.Command("docker", "rm", "-f", id).CombinedOutput(); err != nil {

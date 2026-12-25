@@ -55,6 +55,12 @@ func TestFromAPartToAPressureDrop(t *testing.T) {
 	d.expectCompleteRun()
 	d.expectDrop(solverDropPa)
 	d.expectNoContainer()
+	d.selectWalls()
+}
+
+// selectWalls is for the picture: the walls of the study get the highlight of the window.
+func (d *Desktop) selectWalls() {
+	d.t.Helper()
 	d.Mouse(121, 322, LeftButton) // the row "Walls"
 	time.Sleep(viewPause)
 	d.Picture("walls")
@@ -157,22 +163,13 @@ func (d *Desktop) expectStates(want string) {
 func TestDeactivateDuringARun(t *testing.T) {
 	d := Open(t)
 	d.solveWithTheButton()
-	d.setValue("cells", "40") // the mesh and the solution then need more than a minute
+	d.setValue("cells", "32") // the solver then needs much more time than the deactivation
 	d.press(panels.CommandSolve)
-	d.waitForContainer()
-	if _, shown := d.legend(); !shown {
-		t.Error("got no legend during the second run, want that of the first one")
-	}
+	d.waitForSolverAndLegend()
 	d.Picture("running")
 	_, err := d.Client().AddIns().Deactivate(addInID)
 	d.check("deactivate Flow", err)
-	d.expectNoContainer()
-	if left := d.surfaces(); len(left) != 0 {
-		t.Errorf("%q stay after the deactivation, want nothing", left)
-	}
-	if legend, shown := d.legend(); shown {
-		t.Errorf("the legend %+v stays after the deactivation, want none", legend)
-	}
+	d.expectNothingOfFlow()
 	d.Picture("deactivated")
 	_, err = d.Client().AddIns().Activate(addInID)
 	d.check("activate Flow again", err)
@@ -181,6 +178,29 @@ func TestDeactivateDuringARun(t *testing.T) {
 	d.press(panels.CommandSolve)
 	d.waitForContainer()
 	d.Picture("second")
+}
+
+func (d *Desktop) waitForSolverAndLegend() {
+	d.t.Helper()
+	d.WaitFor("the start of the solver", solveLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Solving" })
+	d.waitForRows(5)
+	if len(d.containers()) == 0 {
+		d.t.Fatal("got no container of the solver, want one that the deactivation ends")
+	}
+	if _, shown := d.legend(); !shown {
+		d.t.Error("got no legend during the second run, want that of the first one")
+	}
+}
+
+func (d *Desktop) expectNothingOfFlow() {
+	d.t.Helper()
+	d.expectNoContainer()
+	if left := d.surfaces(); len(left) != 0 {
+		d.t.Errorf("%q stay after the deactivation, want nothing", left)
+	}
+	if legend, shown := d.legend(); shown {
+		d.t.Errorf("the legend %+v stays after the deactivation, want none", legend)
+	}
 }
 
 func TestSaveAndOpenKeepsTheValues(t *testing.T) {
@@ -192,11 +212,8 @@ func TestSaveAndOpenKeepsTheValues(t *testing.T) {
 	d.openFlow()
 	d.waitForBadge("Complete")
 	d.expectCompleteRun()
-	if got := d.tableRows(); !reflect.DeepEqual(got, rows) {
-		t.Errorf("got the table %+v, want the one from before the save, %+v", got, rows)
-	}
-	if got := d.lastRun(); !reflect.DeepEqual(got, run) {
-		t.Errorf("got the run %+v, want the one from before the save, %+v", got, run)
+	if gotRows, gotRun := d.tableRows(), d.lastRun(); !reflect.DeepEqual(gotRows, rows) || !reflect.DeepEqual(gotRun, run) {
+		t.Errorf("got the table %+v and the run %+v, want those from before the save, %+v and %+v", gotRows, gotRun, rows, run)
 	}
 	d.Picture("opened")
 	d.execute(panels.CommandShow)
