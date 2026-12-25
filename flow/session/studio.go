@@ -34,6 +34,7 @@ type studio struct {
 	partPause *time.Timer          // nil when the part did not change a short time ago
 	reading   bool                 // a worker reads the geometry
 	programs  programs
+	runs      runQueue
 	questions map[string]deletion // the open questions to the user
 
 	opening    *openingTool // nil when the user adds no opening
@@ -100,14 +101,19 @@ func (s *studio) show() error {
 	if s.typing != nil {
 		return nil
 	}
+	resultErr := s.takeResults()
 	s.measure()
-	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showDrawings())
+	return errors.Join(resultErr, s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
-// selectRow is a click in the tree, which also shows a closed inspector again.
+// selectRow is a click in the tree, which also shows a closed inspector again. A row about the
+// run shows the monitor.
 func (s *studio) selectRow(row string) error {
 	err := s.flush()
 	s.bench.reopenInspector()
+	if panels.ShowsRun(row) {
+		s.bench.reopenMonitor()
+	}
 	s.choose(row)
 	return errors.Join(err, s.show())
 }
@@ -141,8 +147,13 @@ func (s *studio) view() panels.View {
 		return v
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
+	v.Run = s.runView()
 	for _, e := range b.book.Entries {
-		v.Studies = append(v.Studies, b.studyView(e))
+		shown := b.studyView(e)
+		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
+			shown.Found = b.offer(e)
+		}
+		v.Studies = append(v.Studies, shown)
 	}
 	return v
 }

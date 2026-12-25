@@ -28,6 +28,7 @@ type deletion struct {
 	size     string // of the case folder, or "" when it is not known
 	stored   bool   // the study can have a case folder
 	hasRun   bool
+	runs     bool // a run of the study goes on, or waits
 }
 
 // deleteStudy looks for results first, because no undo brings them back.
@@ -37,6 +38,7 @@ func (s *studio) deleteStudy() error {
 		return err
 	}
 	wish := deletion{document: b.document.ID, study: entry.Study.ID, name: entry.Study.Name, hasRun: entry.Run != nil}
+	wish.runs = s.runs.busy(b.keyOf(entry.Study.ID)) != nil
 	storeRoot := s.deps.StoreRoot
 	s.aside("the size of a case", func() func() {
 		measured := wish.measured(storeRoot)
@@ -73,7 +75,7 @@ func sizeText(bytes int64) string {
 }
 
 func (s *studio) askOrDelete(d deletion) error {
-	if !d.stored && !d.hasRun {
+	if !d.stored && !d.hasRun && !d.runs {
 		return s.remove(d)
 	}
 	id := fmt.Sprintf("flow.delete/%d/%s", d.document, d.study)
@@ -88,6 +90,9 @@ func (d deletion) question() string {
 	size := ""
 	if d.size != "" {
 		size = fmt.Sprintf(" The results use %s on this computer.", d.size)
+	}
+	if d.runs {
+		size += " Its run stops."
 	}
 	return fmt.Sprintf("Delete %q and its results?%s You cannot get the results back.", d.name, size)
 }
@@ -116,7 +121,8 @@ func (s *studio) remove(d deletion) error {
 		return err
 	}
 	b.selectNear(place)
-	if err := s.saveAndShow(b); err != nil || !d.stored {
+	ended := s.abandon(b.keyOf(d.study))
+	if err := s.saveAndShow(b); err != nil || !d.stored && !ended {
 		return err
 	}
 	s.removeResults(d.study)

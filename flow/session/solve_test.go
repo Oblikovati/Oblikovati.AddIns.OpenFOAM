@@ -16,14 +16,14 @@ import (
 
 func TestSolveRefusesADraft(t *testing.T) {
 	flow, desk := pipeWithAStudy(t)
-	if reason := flow.studio.readyToSolve(); reason != "" {
+	if _, reason := flow.studio.readyToSolve(); reason != "" {
 		t.Fatalf("got the reason %q for a complete study, want none", reason)
 	}
 	if _, err := client.New(desk).DockableWindows().SetValue("flow.inspector", "value:inlet", "2,5"); err != nil {
 		t.Fatal(err)
 	}
 	flow.Settle()
-	if reason := flow.studio.readyToSolve(); !strings.Contains(reason, "marked") {
+	if _, reason := flow.studio.readyToSolve(); !strings.Contains(reason, "marked") {
 		t.Errorf("got the reason %q, want the wrong value", reason)
 	}
 }
@@ -32,17 +32,17 @@ func TestSolveNeedsAStudyWithoutAGap(t *testing.T) {
 	flow, desk := pipeWithAStudy(t)
 	desk.ChooseNodeMenu("flow.tree", "study/S1/opening/L0002", "remove")
 	flow.Settle()
-	if reason := flow.studio.readyToSolve(); reason == "" {
+	if _, reason := flow.studio.readyToSolve(); reason == "" {
 		t.Error("got no reason for a study with one opening")
 	}
 	desk.ChooseNodeMenu("flow.tree", "study/S1", "delete")
 	flow.Settle()
-	if reason := flow.studio.readyToSolve(); reason != sayNoStudy {
+	if _, reason := flow.studio.readyToSolve(); reason != sayNoStudy {
 		t.Errorf("got the reason %q without a study, want %q", reason, sayNoStudy)
 	}
 	desk.CloseDocument(1)
 	flow.Settle()
-	if reason := flow.studio.readyToSolve(); reason != sayNoPart {
+	if _, reason := flow.studio.readyToSolve(); reason != sayNoPart {
 		t.Errorf("got the reason %q without a part, want %q", reason, sayNoPart)
 	}
 }

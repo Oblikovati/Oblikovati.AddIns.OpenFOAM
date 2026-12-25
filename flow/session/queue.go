@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package session
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+
+	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/hostlink"
+	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+const (
+	failedSolve = "the run cannot start"
+	failedStop  = "the run cannot stop"
+
+	sayRunsNow    = "This study runs now. You can stop it."
+	sayWaitsNow   = "This study waits for the end of a different run."
+	sayStopsNow   = "The run of this study stops now. Wait for its end."
+	sayNoRun      = "No run of this study goes on."
+	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."
+	saySearching  = "Flow looks for OpenFOAM on this computer. Solve again in a moment."
+	sayNoProgram  = "No OpenFOAM is on this computer. Install it, then open Flow again."
+)
+
+// runKey names the runs of one study. Two documents can have a study with the same ID, for
+// example after a copy of the file.
+type runKey struct {
+	document uint64
+	study    string
+}
+
+type runPhase int
+
+const (
+	runWaits runPhase = iota
+	runGoes
+	runStops // the user stopped it, and the solver writes its last results
+	runEnded
+)
+
+// flowRun is one Solve of the user, with the study, the part, and the program of that moment.
+// Later changes of the document thus have no effect on it.
+type flowRun struct {
+	key     runKey
+	entry   studybook.Entry // shares no memory with the book
+	of      basis
+	program foamrun.Runtime
+	facets  *runFacets // nil until a worker read them
+	phase   runPhase
+	cancel  context.CancelFunc // nil before the start
+	progress
+}
+
+// runFacets is the part at the time of the Solve.
+type runFacets struct {
+	snapshot domain.Snapshot
+	reading  reading
+	ranks    int
+}
+
+// runQueue has the runs of all documents. One run goes at a time, because each one uses almost
+// all cores of the computer.
+type runQueue struct {
+	current *flowRun // nil while none goes on
+	waiting []*flowRun
+	last    map[runKey]*flowRun // the newest one of each study, for the monitor
+}
+
+func (q *runQueue) add(r *flowRun) {
+	q.waiting = append(q.waiting, r)
+	if q.last == nil {
+		q.last = map[runKey]*flowRun{}
+	}
+	q.last[r.key] = r
+}
+
+// drop removes a run that waits. It is false for one that does not wait any more.
+func (q *runQueue) drop(r *flowRun) bool {
+	i := slices.Index(q.waiting, r)
+	if i < 0 {
+		return false
+	}
+	q.waiting = slices.Delete(q.waiting, i, i+1)
+	r.phase = runEnded
+	if q.last[r.key] == r {
+		delete(q.last, r.key)
+	}
+	return true
+}
+
+// busy gives the run of a study that waits or goes on, or nil. It also knows a run whose
+// document was closed.
+func (q *runQueue) busy(key runKey) *flowRun {
+	if q.current != nil && q.current.key == key {
+		return q.current
+	}
+	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
+	if i < 0 {
+		return nil
+	}
+	return q.waiting[i]
+}
+
+// forget is for a closed document. Its runs go on to their end.
+func (q *runQueue) forget(document uint64) {
+	maps.DeleteFunc(q.last, func(key runKey, _ *flowRun) bool { return key.document == document })
+}
+
+func (r *flowRun) stateText() string {
+	return map[runPhase]string{runWaits: sayWaitsNow, runGoes: sayRunsNow, runStops: sayStopsNow, runEnded: sayNoRun}[r.phase]
+}
+
+// solve starts the selected study, or leads the user to the first thing that is missing.
+func (s *studio) solve() error {
+	b, entry, err := s.chosen()
+	if entry == nil || err != nil {
+		return err
+	}
+	if r := s.runs.busy(b.keyOf(entry.Study.ID)); r != nil {
+		return s.bench.say(r.stateText())
+	}
+	if row, reason := s.readyToSolve(); reason != "" {
+		b.choose(row)
+		return errors.Join(s.bench.say(reason), s.show())
+	}
+	program, reason := s.programs.toRun()
+	if reason != "" {
+		return s.bench.say(reason)
+	}
+	return s.enqueue(b, *entry, program)
+}
+
+func (b *openBook) keyOf(studyID string) runKey { return runKey{b.document.ID, studyID} }
+
+func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime) error {
+	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program}
+	var err error
+	if r.entry.Study, err = ownCopy(entry.Study); err != nil {
+		return err
+	}
+	s.runs.add(r)
+	s.bench.reopenMonitor()
+	s.readFacets(r)
+	return s.show()
+}
+
+// ownCopy goes through the codec, which also copies each list. The user edits the study of the
+// book while the run goes on.
+func ownCopy(of study.Study) (study.Study, error) {
+	raw, err := study.Encode(of)
+	if err != nil {
+		return study.Study{}, err
+	}
+	return study.Decode(raw)
+}
+
+// readFacets works at once, also for a run that will wait: the host reads only the part in
+// front, and the user means the part of this moment.
+func (s *studio) readFacets(r *flowRun) {
+	link, cores, key, of, entry := s.bench.link, s.deps.Cores, r.key, r.of, r.entry
+	s.aside("the facets of a run", func() func() {
+		facets, err := facetsForRun(link, key.document, of, entry)
+		if facets != nil {
+			facets.ranks = pipeline.DefaultRanks(cores(), facets.reading.cells(entry.Study))
+		}
+		return s.request(failedSolve, func() error { return s.facetsRead(r, facets, err) })
+	})
+}
+
+// facetsForRun gives nil when a different document came to the front.
+func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook.Entry) (*runFacets, error) {
+	snapshot, readErr := link.ReadForStudy(entry.Study, entry.BodyKey)
+	inFront, err := isInFront(link, document)
+	if err != nil || !inFront {
+		return nil, err
+	}
+	if readErr != nil {
+		return nil, readErr
+	}
+	return &runFacets{snapshot: snapshot, reading: readingOf(of, snapshot)}, nil
+}
+
+// facetsRead does nothing for a run that the user stopped during the reading.
+func (s *studio) facetsRead(r *flowRun, facets *runFacets, err error) error {
+	if !slices.Contains(s.runs.waiting, r) {
+		return nil
+	}
+	if facets == nil {
+		s.runs.drop(r)
+		s.startNext()
+		if err == nil {
+			err = s.bench.say(sayPartBehind)
+		}
+		return errors.Join(err, s.show())
+	}
+	r.facets = facets
+	if row, reason := s.gapOf(r); reason != "" {
+		return s.refuse(r, row, reason)
+	}
+	s.startNext()
+	return s.show()
+}
+
+// gapOf looks again with the facets of the run, because the part can have changed a moment
+// before the Solve.
+func (s *studio) gapOf(r *flowRun) (row, reason string) {
+	b, open := s.books[r.key.document]
+	if !open {
+		return "", ""
+	}
+	b.readings[r.key.study] = r.facets.reading
+	view := b.studyView(r.entry)
+	view.Drafts = nil // the user can type already the next value
+	row, reason, _ = panels.FirstMissing(view)
+	return row, reason
+}
+
+func (s *studio) refuse(r *flowRun, row, reason string) error {
+	s.runs.drop(r)
+	s.startNext()
+	s.books[r.key.document].choose(row)
+	return errors.Join(s.bench.say(reason), s.show())
+}
+
+// startNext starts the run that waits longest, when no other goes on. A run whose facets are
+// not there yet keeps its place.
+func (s *studio) startNext() {
+	q := &s.runs
+	if q.current != nil || len(q.waiting) == 0 || q.waiting[0].facets == nil {
+		return
+	}
+	r := q.waiting[0]
+	q.waiting = slices.Delete(q.waiting, 0, 1)
+	q.current, r.phase = r, runGoes
+	s.start(r)
+}
+
+// stop cancels the run that the monitor shows, or removes it when it waits.
+func (s *studio) stop() error {
+	r := s.shownRun()
+	if r == nil || r.phase == runStops || r.phase == runEnded {
+		text := sayNoRun
+		if r != nil {
+			text = r.stateText()
+		}
+		return s.bench.say(text)
+	}
+	s.endRun(r)
+	return s.show()
+}
+
+func (s *studio) endRun(r *flowRun) {
+	if s.runs.drop(r) {
+		s.startNext()
+		return
+	}
+	r.phase = runStops
+	r.cancel()
+}
+
+// abandon ends the run of a study that the user deleted, and takes it from the monitor. It is
+// true when there was one. The run can be newer than the question to the user.
+func (s *studio) abandon(key runKey) bool {
+	r := s.runs.busy(key)
+	if r != nil {
+		s.endRun(r)
+	}
+	delete(s.runs.last, key)
+	return r != nil
+}
+
+// shownRun is the last run of the selected study, or the run of a different study of this
+// document. It is nil without one: a document shows nothing of the runs of the others.
+func (s *studio) shownRun() *flowRun {
+	b := s.front
+	if b == nil {
+		return nil
+	}
+	if r, known := s.runs.last[b.keyOf(b.selected)]; known {
+		return r
+	}
+	if r := s.runs.current; r != nil && s.runs.last[r.key] == r && r.key.document == b.document.ID {
+		return r
+	}
+	return nil
+}
+
+func (s *studio) runView() panels.RunView {
+	var v panels.RunView
+	document := s.front.document.ID
+	if r := s.runs.current; r != nil && r.key.document == document {
+		v.StudyID, v.Stage = r.key.study, r.stageText()
+	}
+	for _, r := range s.runs.waiting {
+		if r.key.document == document {
+			v.Waiting = append(v.Waiting, r.key.study)
+		}
+	}
+	return v
+}
+
+func (r *flowRun) stageText() string {
+	if r.phase == runStops {
+		return panels.StageStopping
+	}
+	return r.stage
+}

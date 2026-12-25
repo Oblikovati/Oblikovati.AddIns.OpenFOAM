@@ -41,8 +41,9 @@ type reading struct {
 	diameterM   map[study.PatchID]float64
 	areaM2      map[study.PatchID]float64
 	lids        map[study.PatchID]domain.Face
-	changed     []study.Finding // the openings whose hole is a different one, or is not there
-	surface     *domain.Surface // nil when a face or a hole is not there
+	changed     []study.Finding       // the openings whose hole is a different one, or is not there
+	surface     *domain.Surface       // nil when a face or a hole is not there
+	found       *studybook.RunSummary // the result on this computer for this geometry, or nil
 }
 
 func (b *openBook) basisOf(e studybook.Entry) basis {
@@ -91,9 +92,12 @@ func (s *studio) measure() {
 
 func (s *studio) startReading(b *openBook, id string, of basis) {
 	s.reading = true
-	link, document := s.bench.link, b.document.ID
+	link, document, storeRoot := s.bench.link, b.document.ID, s.deps.StoreRoot
 	s.aside("the geometry of a study", func() func() {
 		got, inFront, err := readGeometry(link, document, of)
+		if got.fingerprint != "" {
+			got.found = resultOnDisk(storeRoot, id, got.fingerprint)
+		}
 		return s.request(failedReading, func() error {
 			s.reading = false
 			if !inFront && err == nil {

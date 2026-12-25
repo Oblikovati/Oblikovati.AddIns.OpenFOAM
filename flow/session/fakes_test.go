@@ -30,6 +30,8 @@ type computer struct {
 	files map[string]string
 	root  string // the case store
 	asked []string
+	// runner has the scripts of the programs. Without it, no program can start.
+	runner *flowtest.ScriptedRunner
 }
 
 func (c *computer) note(what string) {
@@ -81,8 +83,11 @@ func (c *computer) Output(_ context.Context, argv ...string) ([]byte, error) {
 	return nil, errors.New("no command")
 }
 
-func (c *computer) Run(_ context.Context, spec foamrun.ProcessSpec, _ string, _ foamrun.StopLadder) (foamrun.Exit, error) {
+func (c *computer) Run(ctx context.Context, spec foamrun.ProcessSpec, logPath string, ladder foamrun.StopLadder) (foamrun.Exit, error) {
 	c.note("program " + strings.Join(spec.Argv, " "))
+	if c.runner != nil {
+		return c.runner.Run(ctx, spec, logPath, ladder)
+	}
 	return foamrun.Exit{Code: -1}, errors.New("no program")
 }
 
@@ -137,8 +142,11 @@ func newSession(host client.Caller, c *computer) (*session.Session, *logText) {
 	log := &logText{}
 	return session.New(session.Deps{
 		Host: host, Probe: c, Runner: c, Window: foamrun.TestedWindow, StoreRoot: c.storeRoot, Cores: func() int { return 4 },
-		Log:   slog.New(slog.NewJSONHandler(log, nil)),
-		Every: func(time.Duration) (<-chan time.Time, func()) { return nil, func() {} },
+		Log: slog.New(slog.NewJSONHandler(log, nil)),
+		Every: func(period time.Duration) (<-chan time.Time, func()) {
+			ticker := time.NewTicker(period)
+			return ticker.C, ticker.Stop
+		},
 	}), log
 }
 

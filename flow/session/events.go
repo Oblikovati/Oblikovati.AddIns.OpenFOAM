@@ -126,10 +126,13 @@ func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {
-	if e.ID != panels.InspectorWindow {
-		return nil
+	switch e.ID {
+	case panels.InspectorWindow:
+		return func() { s.studio.bench.shut = !e.Visible }
+	case panels.MonitorWindow:
+		return func() { s.studio.bench.monitorChanged(e.Visible) }
 	}
-	return func() { s.studio.bench.shut = !e.Visible }
+	return nil
 }
 
 // rowChosen is for the tree of Flow. A menu row works on the row below the menu.

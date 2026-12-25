@@ -41,6 +41,7 @@ type workbench struct {
 	sentInspector wire.DockableWindowSpec
 
 	drawings
+	monitorWindow
 }
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
@@ -140,6 +141,7 @@ func (w *workbench) enter() error {
 // removed a surface.
 func (w *workbench) showSurfaces() error {
 	w.sentTree, w.sentInspector, w.shut = wire.BrowserPaneSpec{}, wire.DockableWindowSpec{}, false
+	w.sentMonitor, w.unwatched = wire.DockableWindowSpec{}, false
 	if err := w.showPane(); err != nil {
 		return err
 	}
@@ -226,7 +228,7 @@ func (w *workbench) isActive() (bool, error) {
 
 // clear removes all that belongs to the open workbench.
 func (w *workbench) clear() error {
-	if !w.pane && !w.windowed {
+	if !w.pane && !w.windowed && !w.watched {
 		return nil
 	}
 	return errors.Join(w.clearDrawings(), w.hideResult(), w.removeSurfaces())
@@ -242,7 +244,7 @@ func (w *workbench) removeSurfaces() error {
 		_, paneErr = w.link.Client().Browser().DeletePane(panels.TreePane)
 		w.pane = !wasSent(paneErr)
 	}
-	return errors.Join(windowErr, paneErr)
+	return errors.Join(windowErr, paneErr, w.removeMonitor())
 }
 
 // hideResult removes the colors and their legend from the active document. The host refuses

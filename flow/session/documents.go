@@ -23,15 +23,16 @@ const (
 type openBook struct {
 	document hostlink.Document
 	book     studybook.Book
-	raw      string                       // the text in the document, as Flow last read or wrote it
-	read     bool                         // raw is known
-	locked   string                       // why nothing can change, or ""
-	selected string                       // study ID
-	row      string                       // the selected row of the tree
-	bodies   []panels.BodyChoice          // nil while they are not known
-	change   int                          // the number of the last change of the part
-	readings map[string]reading           // for each study that was selected
-	texts    map[string]map[string]string // study ID and control to the text as the user typed it
+	raw      string                          // the text in the document, as Flow last read or wrote it
+	read     bool                            // raw is known
+	locked   string                          // why nothing can change, or ""
+	selected string                          // study ID
+	row      string                          // the selected row of the tree
+	bodies   []panels.BodyChoice             // nil while they are not known
+	change   int                             // the number of the last change of the part
+	readings map[string]reading              // for each study that was selected
+	texts    map[string]map[string]string    // study ID and control to the text as the user typed it
+	results  map[string]studybook.RunSummary // of runs that ended while the document was not in front
 }
 
 // look finds the document in front and reads its studies.
@@ -58,7 +59,7 @@ func (s *studio) look() error {
 func (s *studio) bookOf(document hostlink.Document) *openBook {
 	b, known := s.books[document.ID]
 	if !known {
-		b = &openBook{row: panels.RootRow, readings: map[string]reading{}}
+		b = &openBook{row: panels.RootRow, readings: map[string]reading{}, results: map[string]studybook.RunSummary{}}
 		s.books[document.ID] = b
 	}
 	b.document = document
@@ -156,6 +157,7 @@ func (s *studio) closed(document uint64) error {
 	s.dropTyping(s.books[document]) // the document does not take a value any more
 	delete(s.books, document)
 	delete(s.bench.marked, document)
+	s.runs.forget(document) // they go on, and the next open finds their results
 	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
 		return nil
 	}

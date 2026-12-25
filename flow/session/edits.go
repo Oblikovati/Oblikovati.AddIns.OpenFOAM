@@ -196,18 +196,17 @@ func (b *openBook) sortTexts(e studybook.Entry) (typed, drafts map[string]string
 	return typed, drafts
 }
 
-// readyToSolve gives the first reason against a run of the selected study, or "".
-func (s *studio) readyToSolve() string {
+// readyToSolve gives the first reason against a run of the selected study, and the row where
+// the user repairs it. The reason is "" for a study that is ready.
+func (s *studio) readyToSolve() (row, reason string) {
 	if s.front == nil {
-		return sayNoPart
+		return panels.RootRow, sayNoPart
 	}
 	v := s.view()
 	i := slices.IndexFunc(v.Studies, func(one panels.StudyView) bool { return one.Entry.Study.ID == v.Selected })
 	if i < 0 {
-		return sayNoStudy
+		return panels.RootRow, sayNoStudy
 	}
-	if reasons := panels.Missing(v.Studies[i]); len(reasons) != 0 {
-		return reasons[0]
-	}
-	return ""
+	row, reason, _ = panels.FirstMissing(v.Studies[i])
+	return row, reason
 }
