@@ -34,6 +34,27 @@ func TestQuantityConvertsUserUnits(t *testing.T) {
 	}
 }
 
+// The list of a control offers these units, so the value of each one must be correct.
+func TestEachUnitOfAKindGivesAValue(t *testing.T) {
+	for kind, first := range map[study.ConditionKind]string{
+		study.ConditionFlowRateInlet: "l/min", study.ConditionVelocityInlet: "m/s", study.ConditionMovingWall: "m/s",
+		study.ConditionTotalPressureInlet: "Pa", study.ConditionPressureOutlet: "Pa",
+	} {
+		units := study.Units(kind)
+		if len(units) < 3 || units[0] != first {
+			t.Errorf("%s: got the units %q, want %s first", kind, units, first)
+		}
+		for _, unit := range units {
+			if _, err := (study.Condition{Kind: kind, Value: study.Quantity{Value: 1, Unit: unit}}).SI(); err != nil {
+				t.Errorf("%s: %v", kind, err)
+			}
+		}
+	}
+	if units := study.Units(study.ConditionSlipWall); units != nil {
+		t.Errorf("got the units %q of a slip wall, want none", units)
+	}
+}
+
 func TestQuantityNamesTheWrongValueAndTheExpectedForm(t *testing.T) {
 	cases := []struct {
 		q     study.Quantity

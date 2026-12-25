@@ -4,7 +4,6 @@ package study
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -27,17 +26,41 @@ const (
 	Length
 )
 
-type unitTable struct {
+type unit struct {
 	name string
-	toSI map[string]float64
+	toSI float64 // the factor to the SI unit
 }
 
-// unitTables gives, for each dimension, the factor from a unit to SI.
+type unitTable struct {
+	name  string
+	units []unit // the usual one of a small part first
+}
+
 var unitTables = map[Dimension]unitTable{
-	Velocity:   {"velocity", map[string]float64{"m/s": 1, "mm/s": 1e-3, "km/h": 1 / 3.6}},
-	VolumeFlow: {"volume flow", map[string]float64{"m3/s": 1, "m3/h": 1.0 / 3600, "l/s": 1e-3, "l/min": 1e-3 / 60}},
-	Pressure:   {"pressure", map[string]float64{"Pa": 1, "kPa": 1e3, "bar": 1e5, "psi": 6894.757293168}},
-	Length:     {"length", map[string]float64{"m": 1, "cm": 1e-2, "mm": 1e-3, "in": 0.0254}},
+	Velocity:   {"velocity", []unit{{"m/s", 1}, {"mm/s", 1e-3}, {"km/h", 1 / 3.6}}},
+	VolumeFlow: {"volume flow", []unit{{"l/min", 1e-3 / 60}, {"l/s", 1e-3}, {"m3/h", 1.0 / 3600}, {"m3/s", 1}}},
+	Pressure:   {"pressure", []unit{{"Pa", 1}, {"kPa", 1e3}, {"bar", 1e5}, {"psi", 6894.757293168}}},
+	Length:     {"length", []unit{{"mm", 1e-3}, {"cm", 1e-2}, {"m", 1}, {"in", 0.0254}}},
+}
+
+func (t unitTable) names() []string {
+	names := make([]string, len(t.units))
+	for i, u := range t.units {
+		names[i] = u.name
+	}
+	return names
+}
+
+// Units gives the units that the value of a condition can have, the usual one first. It is
+// empty for a kind without a value, for example a slip wall.
+//
+//	units := study.Units(study.ConditionPressureOutlet) // Pa, kPa, bar, psi
+func Units(kind ConditionKind) []string {
+	dimension, hasValue := conditionDimensions[kind]
+	if !hasValue {
+		return nil
+	}
+	return unitTables[dimension].names()
 }
 
 // In returns the value in the SI unit of the dimension.
@@ -48,15 +71,14 @@ func (q Quantity) In(dimension Dimension) (float64, error) {
 	if !ok {
 		return 0, fmt.Errorf("dimension %d is unknown: expected Velocity, VolumeFlow, Pressure, or Length", dimension)
 	}
-	factor, ok := table.toSI[q.Unit]
-	if !ok {
-		units := strings.Join(slices.Sorted(maps.Keys(table.toSI)), ", ")
-		return 0, fmt.Errorf("unit %q is not a %s unit: expected one of %s", q.Unit, table.name, units)
+	i := slices.IndexFunc(table.units, func(u unit) bool { return u.name == q.Unit })
+	if i < 0 {
+		return 0, fmt.Errorf("unit %q is not a %s unit: expected one of %s", q.Unit, table.name, strings.Join(table.names(), ", "))
 	}
 	if !isFinite(q.Value) {
 		return 0, fmt.Errorf("%s value %v %s: expected a finite number", table.name, q.Value, q.Unit)
 	}
-	return q.Value * factor, nil
+	return q.Value * table.units[i].toSI, nil
 }
 
 func isFinite(v float64) bool {

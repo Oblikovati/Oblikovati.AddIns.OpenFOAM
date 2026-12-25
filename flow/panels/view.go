@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package panels describes what the user sees of Flow: the tree of the studies and the
+// inspector. Its functions are pure. They take the state of the session as a View, and they
+// call no host.
+package panels
+
+import (
+	"strings"
+
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+// The names of the surfaces in the desktop.
+const (
+	TreePane        = "flow.tree"
+	InspectorWindow = "flow.inspector"
+)
+
+// The commands that a surface starts.
+const (
+	CommandFinish    = "Flow.Finish"
+	CommandNewStudy  = "Flow.NewStudy"
+	CommandAddInlet  = "Flow.AddInlet"
+	CommandAddOutlet = "Flow.AddOutlet"
+	CommandSolve     = "Flow.Solve"
+)
+
+// The items of the menus in the tree.
+const (
+	MenuNew    = "new"
+	MenuFinish = "finish"
+	MenuCopy   = "copy"
+	MenuDelete = "delete"
+	MenuRemove = "remove"
+)
+
+// The first part of the control IDs that name a condition, for example "value:C1".
+const (
+	controlValue = "value:"
+	controlUnit  = "unit:"
+	controlKind  = "kind:"
+)
+
+// ControlRuntime is the choice of the OpenFOAM installation. It belongs to this computer and
+// not to a study, so Apply does not know it.
+const ControlRuntime = "runtime"
+
+// The codes of the findings that need the geometry of the part. The session makes them.
+const (
+	CodeFaceLost     = "face.lost"     // the target is a patch or a condition
+	CodeBodyLost     = "body.lost"     // the body of the study is not in the part
+	CodeMeshTooLarge = "mesh.tooLarge" // the estimate is above the limit of the study
+)
+
+// View is all that the surfaces show at one time.
+type View struct {
+	Document  string // its name
+	ReadOnly  string // the reason, or "" when the studies can change
+	Studies   []StudyView
+	Selected  string // study ID
+	Row       string // the selected row of the tree
+	Bodies    []BodyChoice
+	Runtimes  []string
+	Searching bool // the search for the runtimes goes on
+	Runtime   string
+	Run       RunView
+}
+
+// StudyView is one study with all that the session knows about it.
+type StudyView struct {
+	Entry          studybook.Entry
+	Findings       []study.Finding
+	Freshness      studybook.Freshness
+	Openings       []OpeningView
+	EstimatedCells int               // 0 when it is not known
+	Drafts         map[string]string // control ID to the text that is not valid
+	Typed          map[string]string // control ID to the valid text as the user wrote it, for example "2."
+}
+
+// OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and
+// Known tells if the opening has a Reynolds number.
+type OpeningView struct {
+	Patch     study.PatchID
+	Condition study.Condition // empty for an opening without one
+	DiameterM float64
+	SpeedMS   float64
+	Reynolds  float64
+	Known     bool
+}
+
+// BodyChoice is one solid of the part.
+type BodyChoice struct{ Key, Name string }
+
+// RunView is the run that goes on now. StudyID is "" without one.
+type RunView struct {
+	StudyID, Stage     string
+	Iteration, Maximum int
+	Waiting            int
+}
+
+func (v View) selected() (StudyView, bool) {
+	for _, s := range v.Studies {
+		if s.Entry.Study.ID == v.Selected {
+			return s, true
+		}
+	}
+	return StudyView{}, false
+}
+
+// The rows of the tree.
+const (
+	RootRow       = "flow"
+	runtimeRow    = "runtime"
+	emptyRow      = "empty"
+	studyRow      = "study/"
+	openingPrefix = "opening/"
+	fluidPart     = "fluid"
+	openingsPart  = "openings"
+	wallsPart     = "walls"
+	meshPart      = "mesh"
+	solvePart     = "solve"
+	resultsPart   = "results"
+)
+
+// StudyRow is the ID of the row of a study.
+//
+//	row := panels.StudyRow("SABC") // "study/SABC"
+func StudyRow(studyID string) string { return studyRow + studyID }
+
+// OpeningRow is the ID of the row of an opening.
+//
+//	row := panels.OpeningRow("SABC", "L0001") // "study/SABC/opening/L0001"
+func OpeningRow(studyID string, patch study.PatchID) string {
+	return partRow(studyID, openingPrefix+string(patch))
+}
+
+func partRow(studyID, part string) string { return studyRow + studyID + "/" + part }
+
+// ParseRow reads the ID of a row. The study is "" for a row that belongs to no study, and the
+// patch is "" for a row that is no opening.
+//
+//	studyID, patch := panels.ParseRow("study/SABC/opening/L0001")
+func ParseRow(row string) (studyID string, patch study.PatchID) {
+	rest, isStudy := strings.CutPrefix(row, studyRow)
+	if !isStudy {
+		return "", ""
+	}
+	studyID, part, _ := strings.Cut(rest, "/")
+	opening, isOpening := strings.CutPrefix(part, openingPrefix)
+	if !isOpening {
+		return studyID, ""
+	}
+	return studyID, study.PatchID(opening)
+}

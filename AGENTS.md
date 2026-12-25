@@ -31,6 +31,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/hostlink` | typed calls to the host: documents, bodies, facets, stored studies |
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `flow/guard` | the only start of goroutines in the desktop; a panic is logged and stops only Flow |
+| `flow/panels` | the tree and the inspector as pure functions of a view, the edits of a study, the texts and icons |
 | `flow/session` | mailbox, state of the workbench, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
@@ -38,7 +39,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 | `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `pipeline`, `session`, and the root use it. `session` uses `hostlink` and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `pipeline`, `session`, and the root use it. `panels` makes texts and controls and never calls the host. `session` uses `hostlink`, `panels`, `studybook`, and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 

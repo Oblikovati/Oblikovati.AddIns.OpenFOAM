@@ -9,10 +9,13 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
+// CodeLoopChanged is the finding for an opening whose loop number is possibly on a
+// different hole now.
+//
+//	changed := finding.Code == domain.CodeLoopChanged
+const CodeLoopChanged = "opening.loopChanged"
+
 const (
-	// codeLoopChanged is the finding for an opening whose loop number is possibly on a
-	// different hole now.
-	codeLoopChanged = "opening.loopChanged"
 	// nearestLoopGap makes one loop clearly nearer to a witness than a different one: its
 	// distance is a smaller part than this of the other distance.
 	nearestLoopGap = 0.8
@@ -102,7 +105,7 @@ func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
 		}
 		message := fmt.Sprintf("opening %s is hole %d of the CAD face %q, and the holes of this face changed: %s. Select the opening again",
 			o.Patch, o.Loop, o.FaceKey, change)
-		findings = append(findings, study.Finding{Code: codeLoopChanged, Target: string(o.Patch), Message: message})
+		findings = append(findings, study.Finding{Code: CodeLoopChanged, Target: string(o.Patch), Message: message})
 	}
 	return findings
 }

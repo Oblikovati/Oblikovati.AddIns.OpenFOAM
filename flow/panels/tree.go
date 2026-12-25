@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package panels
+
+import (
+	"fmt"
+
+	"oblikovati.org/api/types"
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+// mark is the state of a row. The text says the same as the color.
+type mark struct {
+	status types.BrowserNodeStatus
+	badge  string
+}
+
+var (
+	ready     = mark{types.BrowserStatusValid, "Ready"}
+	stale     = mark{types.BrowserStatusStale, "Stale"}
+	notRunYet = mark{types.BrowserStatusSuppressed, "No run"}
+)
+
+var outcomeMarks = map[pipeline.Outcome]mark{
+	pipeline.Complete:     {types.BrowserStatusValid, "Complete"},
+	pipeline.NotConverged: {types.BrowserStatusWarning, "Not converged"},
+	pipeline.Diverged:     {types.BrowserStatusError, "Diverged"},
+	pipeline.Stopped:      {types.BrowserStatusWarning, "Stopped"},
+	pipeline.Failed:       {types.BrowserStatusError, "Failed"},
+}
+
+func missing(count int) mark {
+	if count == 0 {
+		return ready
+	}
+	return mark{types.BrowserStatusWarning, fmt.Sprintf("%d missing", count)}
+}
+
+// Tree gives the pane with the runtime and all studies of the document.
+//
+//	_, err := link.Client().Browser().SetPane(panels.Tree(view))
+func Tree(v View) wire.BrowserPaneSpec {
+	root := wire.BrowserNodeSpec{
+		ID: RootRow, Label: "Flow", IconSVG: iconFlow, Tooltip: rootTooltip(v), Selected: v.Row == RootRow, Expanded: true,
+		Menu: []wire.BrowserMenuItem{
+			{ID: MenuNew, Label: "New study", Disabled: v.ReadOnly != ""},
+			{ID: MenuFinish, Label: "Finish Flow"},
+		},
+		Children: []wire.BrowserNodeSpec{runtimeNode(v)},
+	}
+	if v.ReadOnly != "" {
+		root.Status, root.BadgeText = types.BrowserStatusWarning, "Read only"
+	}
+	for _, s := range v.Studies {
+		root.Children = append(root.Children, studyNode(v, s))
+	}
+	if len(v.Studies) == 0 {
+		root.Children = append(root.Children, wire.BrowserNodeSpec{ID: emptyRow, Label: "No study yet", Status: types.BrowserStatusSuppressed})
+	}
+	return wire.BrowserPaneSpec{ID: TreePane, Title: "Flow", Nodes: []wire.BrowserNodeSpec{root}}
+}
+
+func rootTooltip(v View) string {
+	if v.ReadOnly != "" {
+		return v.ReadOnly
+	}
+	return "The flow studies of " + v.Document
+}
+
+// runtimeNode tells which program solves. The text OpenFOAM is only here, because it is the
+// name of the installed program.
+func runtimeNode(v View) wire.BrowserNodeSpec {
+	node := wire.BrowserNodeSpec{ID: runtimeRow, IconSVG: iconProgram, Selected: v.Row == runtimeRow}
+	switch {
+	case v.Runtime != "":
+		node.Label, node.Status, node.BadgeText, node.Tooltip = "OpenFOAM", ready.status, ready.badge, v.Runtime
+	case v.Searching:
+		node.Label, node.Status, node.BadgeText = "OpenFOAM", types.BrowserStatusActive, "Searching"
+	default:
+		node.Label, node.Status, node.BadgeText, node.Tooltip = "OpenFOAM", types.BrowserStatusWarning, "Not found", textNoRuntime
+	}
+	return node
+}
+
+func studyNode(v View, s StudyView) wire.BrowserNodeSpec {
+	id, state := s.Entry.Study.ID, studyMark(v, s)
+	row := StudyRow(id)
+	return wire.BrowserNodeSpec{
+		ID: row, Label: s.Entry.Study.Name, IconSVG: iconStudy, Status: state.status, BadgeText: state.badge,
+		Selected: v.Row == row, Expanded: true,
+		Menu: []wire.BrowserMenuItem{
+			{ID: MenuCopy, Label: "Copy", Disabled: v.ReadOnly != ""},
+			{ID: MenuDelete, Label: "Delete", Disabled: v.ReadOnly != ""},
+		},
+		Children: partNodes(v, s),
+	}
+}
+
+func studyMark(v View, s StudyView) mark {
+	if v.Run.StudyID == s.Entry.Study.ID {
+		return mark{types.BrowserStatusActive, v.Run.Stage}
+	}
+	if count := len(s.Findings) + len(s.Drafts); count != 0 {
+		return missing(count)
+	}
+	if s.Entry.Run == nil {
+		return ready
+	}
+	return runMark(s)
+}
+
+func runMark(s StudyView) mark {
+	if s.Entry.Run == nil {
+		return notRunYet
+	}
+	if s.Freshness == studybook.Stale {
+		return stale
+	}
+	return outcomeMarks[s.Entry.Run.Outcome]
+}
+
+func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
+	counts := missingByPart(s)
+	part := func(part, label, icon string, state mark) wire.BrowserNodeSpec {
+		row := partRow(s.Entry.Study.ID, part)
+		return wire.BrowserNodeSpec{ID: row, Label: label, IconSVG: icon, Status: state.status, BadgeText: state.badge, Selected: v.Row == row}
+	}
+	openings := part(openingsPart, "Openings", iconOpenings, missing(counts[openingsPart]))
+	openings.Expanded, openings.Children = true, openingNodes(v, s, counts)
+	walls := part(wallsPart, "Walls", iconWalls, missing(counts[wallsPart]))
+	walls.Tooltip = textWalls
+	return []wire.BrowserNodeSpec{
+		part(fluidPart, "Fluid", iconFluid, missing(counts[fluidPart])),
+		openings,
+		walls,
+		part(meshPart, "Mesh", iconMesh, missing(counts[meshPart])),
+		part(solvePart, "Solve", iconSolve, missing(counts[solvePart])),
+		part(resultsPart, "Results", iconResults, runMark(s)),
+	}
+}
+
+func openingNodes(v View, s StudyView, counts map[string]int) []wire.BrowserNodeSpec {
+	names := openingNames(s)
+	var nodes []wire.BrowserNodeSpec
+	for _, o := range s.Openings {
+		row, state := OpeningRow(s.Entry.Study.ID, o.Patch), missing(counts[openingPrefix+string(o.Patch)])
+		nodes = append(nodes, wire.BrowserNodeSpec{
+			ID: row, Label: names[o.Patch], IconSVG: openingIcon(o.Condition.Kind), Status: state.status, BadgeText: state.badge,
+			Selected: v.Row == row, Menu: []wire.BrowserMenuItem{{ID: MenuRemove, Label: "Remove", Disabled: v.ReadOnly != ""}},
+		})
+	}
+	return nodes
+}

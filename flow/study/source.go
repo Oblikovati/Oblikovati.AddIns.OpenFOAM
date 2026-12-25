@@ -31,7 +31,7 @@ func (s Study) RegimeSource(f Finding) *Source {
 	if f.Target == "" {
 		return nil
 	}
-	if f.Code != codeRegimeNoGeometry {
+	if f.Code != CodeRegimeNoGeometry {
 		return &Source{Kind: SourceCondition, ID: f.Target}
 	}
 	return s.patchSource(PatchID(f.Target))
