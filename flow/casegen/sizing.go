@@ -82,6 +82,7 @@ func areaOf(surface domain.Surface) float64 {
 // bandCells is the number of cells of one level on a line through the surface.
 // It is a measured value: pipes with 4 to 48 cells across the bore and levels from
 // 1 to 6 gave 1.5 to 3.5 in OpenFOAM v2512 with the cellsBetweenLevels of this package.
+// An elbow gave 2.6 (solvertest, TestElbow).
 const bandCells = 4
 
 // estimateCells gives the largest number of cells that the mesher has at one

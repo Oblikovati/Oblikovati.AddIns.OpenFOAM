@@ -15,9 +15,13 @@ gate: spdx lint test cover docs-lint ## Run every local check
 test: ## Run the unit tests (no network, no OpenFOAM, no container)
 	go test -count=1 ./...
 
-test-solvers: ## Run the tests that start OpenFOAM
-	@test -d solvertest || { echo "test-solvers: directory solvertest/ does not exist, expected solver tests in it"; exit 1; }
-	go test -tags solvers -count=1 -timeout 60m ./solvertest/...
+# FLOW_RUNTIME is the label of an installation. Without it the tests fail and print the
+# labels of this computer. FLOW_WINDOW=2512, for example, permits a development check
+# with a version outside the tested window. Such a run is no evidence for the window.
+test-solvers: export FLOW_RUNTIME ?=
+test-solvers: export FLOW_WINDOW ?=
+test-solvers: ## Run the tests that start OpenFOAM: FLOW_RUNTIME="<label>" [FLOW_WINDOW=<API number>]
+	go test -tags solvers -count=1 -v -timeout 60m ./solvertest/...
 
 cover: ## Fail if the coverage of ./flow/... is below $(COVER_MIN) %
 	@if [ -z "$$(find flow -name '*.go' 2>/dev/null)" ]; then \
