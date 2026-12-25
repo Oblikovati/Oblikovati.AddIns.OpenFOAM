@@ -297,7 +297,27 @@ func TestSolveWithoutOpeningSizesIsFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectStage(t, report, pipeline.StageSolve, pipeline.Failed, "regime.noGeometry: opening L0001")
+	last := expectStage(t, report, pipeline.StageSolve, pipeline.Failed, "regime.noGeometry: opening L0001")
+	if !isCondition(last.Source, "inlet") {
+		t.Errorf("got the source %v, want the condition inlet", last.Source)
+	}
+}
+
+// The ID of a condition can have the form of a patch ID. The message and the source
+// must then still name the patch and the condition of the finding.
+func TestARegimeFaultDoesNotTakeAConditionIDForAPatch(t *testing.T) {
+	pipe := newScriptedPipe(t, 1)
+	made := mustGenerate(t)
+	made.Openings = casegen.OpeningSizes{}
+	pipe.study.Conditions[0].ID = "L0002"
+	report, err := pipe.engine.Execute(context.Background(), made, pipe.study, 1.35e-4, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := expectStage(t, report, pipeline.StageSolve, pipeline.Failed, "regime.noGeometry: opening L0001")
+	if !isCondition(last.Source, "L0002") {
+		t.Errorf("got the source %v, want the condition L0002", last.Source)
+	}
 }
 
 // The flow of a run that did not converge is no evidence for the regime, and the

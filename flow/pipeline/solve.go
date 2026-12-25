@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -138,7 +139,8 @@ func (r *caseRun) regimeFault(ev SolveEvidence) flowFault {
 		return flowFault{}
 	}
 	first := findings[0]
-	return flowFault{conditionSource(first.Target), fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)}
+	source := r.study.RegimeSource(first)
+	return flowFault{source, fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(source), first.Message)}
 }
 
 // regimeFindings compares the flow of each opening with the limit for laminar flow.
@@ -156,12 +158,15 @@ func (r *caseRun) regimeFindings(ev SolveEvidence) []study.Finding {
 	return study.CheckRegime(measured, r.made.Openings.DiameterM, r.made.Openings.AreaM2)
 }
 
-// patchOf changes the target of a finding, which can be a condition or a patch.
-func (r *caseRun) patchOf(target string) string {
-	for _, c := range r.study.Conditions {
-		if c.ID == target {
-			return string(c.Patch)
-		}
+// patchOf gives the patch of a source, which can be a condition or a patch, and ""
+// without a source.
+func (r *caseRun) patchOf(source *study.Source) string {
+	if source == nil {
+		return ""
 	}
-	return target
+	i := slices.IndexFunc(r.study.Conditions, func(c study.Condition) bool { return c.ID == source.ID })
+	if source.Kind != study.SourceCondition || i < 0 {
+		return source.ID
+	}
+	return string(r.study.Conditions[i].Patch)
 }
