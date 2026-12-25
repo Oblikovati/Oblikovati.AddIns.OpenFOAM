@@ -95,6 +95,10 @@ func openingPatches(s study.Study) map[study.PatchID]bool {
 
 // snapControls uses only the edges of the feature file. A search for edges by
 // angle can miss a designed edge.
+//
+// The mesher moves a point to an edge between two faces that are almost parallel only
+// with multiRegionFeatureSnap. Without it, the border between two smooth CAD faces
+// follows the cells, and the patches have a wrong area.
 func snapControls() foamdict.Dict {
 	return foamdict.Dict{}.
 		With("nSmoothPatch", foamdict.Integer(3)).
@@ -104,7 +108,7 @@ func snapControls() foamdict.Dict {
 		With("nFeatureSnapIter", foamdict.Integer(10)).
 		With("explicitFeatureSnap", foamdict.Switch(true)).
 		With("implicitFeatureSnap", foamdict.Switch(false)).
-		With("multiRegionFeatureSnap", foamdict.Switch(false))
+		With("multiRegionFeatureSnap", foamdict.Switch(true))
 }
 
 func layerControls(in Input) foamdict.Dict {

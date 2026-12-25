@@ -130,7 +130,7 @@ snapControls
     nFeatureSnapIter 10;
     explicitFeatureSnap true;
     implicitFeatureSnap false;
-    multiRegionFeatureSnap false;
+    multiRegionFeatureSnap true;
 }
 addLayersControls
 {

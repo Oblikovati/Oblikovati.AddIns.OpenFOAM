@@ -150,6 +150,14 @@ func TestFluidBodyUsesTheSameFiles(t *testing.T) {
 	}
 }
 
+// A CAD face can continue its neighbour without a corner. In OpenFOAM v2512, 200 faces
+// in the bore of a pipe had patches with an area up to 17 % wrong without this entry.
+func TestMesherSnapsToTheEdgesOfSmoothFaces(t *testing.T) {
+	in, size := pipeMesh(t, nil)
+	wantText(t, block(t, meshFiles(t, in, size)[snappyPath], "snapControls"),
+		"explicitFeatureSnap true;", "implicitFeatureSnap false;", "multiRegionFeatureSnap true;")
+}
+
 func TestNoLayersSwitchesTheLayerStepOff(t *testing.T) {
 	in, size := pipeMesh(t, func(m *study.MeshRequest) { m.Layers = 0 })
 	wantText(t, meshFiles(t, in, size)[snappyPath], "addLayers false;")
