@@ -66,7 +66,13 @@ func withRun(outcome pipeline.Outcome, freshness studybook.Freshness) panels.Stu
 func views() map[string]panels.View {
 	readOnly := viewOf(withRun(pipeline.Complete, studybook.Fresh))
 	readOnly.ReadOnly = "A newer Flow wrote these studies."
+	running, waiting, found := viewOf(readyStudy()), viewOf(readyStudy()), readyStudy()
+	running.Run = panels.RunView{StudyID: "S1", Stage: pipeline.StageSolve}
+	waiting.Run = panels.RunView{Waiting: []string{"S1"}}
+	found.Found = &studybook.RunSummary{Outcome: pipeline.Complete}
 	return map[string]panels.View{
+		"running": running, "waiting": waiting, "found": viewOf(found),
+		"complete": viewOf(solvedPipe(pipeline.Complete)), "failed": viewOf(failedPipe()),
 		"empty": emptyView(), "nopart": {Row: panels.RootRow}, "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
 		"stale": viewOf(withRun(pipeline.Complete, studybook.Stale)), "readonly": readOnly,
 	}

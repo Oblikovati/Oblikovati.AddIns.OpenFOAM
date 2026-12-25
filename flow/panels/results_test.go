@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package panels_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"oblikovati.org/api/types"
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+// solvedPipe has the numbers of a real run of the pipe.
+func solvedPipe(outcome pipeline.Outcome) panels.StudyView {
+	s := withRun(outcome, studybook.Fresh)
+	value := func(name, unit string, number float64) pipeline.ReportedValue {
+		return pipeline.ReportedValue{Name: name, Unit: unit, Value: number, Outcome: outcome}
+	}
+	s.Entry.Run.Values = []pipeline.ReportedValue{
+		value("meanPressure.L0001", "Pa", 0.069049), value("volumeFlow.L0001", "m3/s", -1.570796e-07),
+		value("meanPressure.L0002", "Pa", 0), value("volumeFlow.L0002", "m3/s", 1.570796e-07),
+		value("pressureDrop", "Pa", 0.069049), value("massBalance", "%", 1.2e-6), value("referencePressure", "Pa", 0),
+	}
+	return s
+}
+
+func failedPipe() panels.StudyView {
+	s := withRun(pipeline.Failed, studybook.Fresh)
+	s.Entry.Run.Reason = "regime.turbulent: opening L0001: the Reynolds number is 2500, expected 2000 or less"
+	s.Entry.Run.Source = &study.Source{Kind: study.SourceCondition, ID: "inlet"}
+	s.Entry.Run.Warnings = []string{
+		"layers: the wall F0001 got 1 of 3 layers and 30 % of their thickness, expected 80 % or more of both",
+		`patch area: L0002 (CAD face "end-1") has 1 m2 in the mesh and 2 m2 in the CAD model`,
+	}
+	return s
+}
+
+func results(t *testing.T, s panels.StudyView) []wire.PanelControlSpec {
+	t.Helper()
+	controls := panels.Results(s.Entry, s.Freshness)
+	if len(controls) == 0 {
+		t.Fatal("got no control for a study with a run")
+	}
+	return controls
+}
+
+func TestTableHasThePressureDropFirst(t *testing.T) {
+	table := controlOf(t, results(t, solvedPipe(pipeline.Complete)), "values")
+	var rows []string
+	for _, row := range table.TableRows {
+		rows = append(rows, strings.Join(row.Cells, " | "))
+	}
+	want := []string{
+		"Pressure drop | 0.069 Pa | Complete", "Pressure, Inlet 1 | 0.069 Pa | Complete", "Flow in, Inlet 1 | 0.00942 l/min | Complete",
+		"Pressure, Outlet 1 | 0 Pa | Complete", "Flow out, Outlet 1 | 0.00942 l/min | Complete", "Flow error | 0.0000012 % | Complete",
+	}
+	if !slices.Equal(rows, want) {
+		t.Errorf("got  %q\nwant %q", rows, want)
+	}
+}
+
+// A number without its outcome could look like a good result.
+func TestEachNumberHasItsOutcome(t *testing.T) {
+	for _, row := range controlOf(t, results(t, solvedPipe(pipeline.NotConverged)), "values").TableRows {
+		if row.Cells[2] != "Not converged" {
+			t.Errorf("got the row %q, want its outcome", row.Cells)
+		}
+	}
+}
+
+func TestOnlyCompleteIsASuccess(t *testing.T) {
+	want := map[pipeline.Outcome]types.CalloutSeverity{
+		pipeline.Complete: types.CalloutSuccess, pipeline.NotConverged: types.CalloutWarning, pipeline.Stopped: types.CalloutWarning,
+		pipeline.Diverged: types.CalloutError, pipeline.Failed: types.CalloutError, "Unknown": types.CalloutError,
+	}
+	for outcome, severity := range want {
+		if got := controlOf(t, results(t, withRun(outcome, studybook.Fresh)), "outcome"); got.CalloutSeverity != severity || got.Title == "" {
+			t.Errorf("%s: got the callout %+v, want the severity %v", outcome, got, severity)
+		}
+	}
+	old := controlOf(t, results(t, withRun(pipeline.Complete, studybook.Stale)), "outcome")
+	if old.CalloutSeverity != types.CalloutWarning || !strings.Contains(old.Title, "Stale") || !strings.Contains(old.Title, "Complete") {
+		t.Errorf("got %+v for a stale result, want a warning with both words", old)
+	}
+}
+
+func TestReasonHasTheNamesOfTheUser(t *testing.T) {
+	controls := results(t, failedPipe())
+	if text := controlOf(t, controls, "outcome").Text; text != "Opening Inlet 1: the Reynolds number is 2500, expected 2000 or less." {
+		t.Errorf("got the reason %q", text)
+	}
+	warnings := controlOf(t, controls, "warnings")
+	want := "Layers: the wall face 1 got 1 of 3 layers and 30 % of their thickness, expected 80 % or more of both.\n" +
+		"Patch area: Outlet 1 has 1 m2 in the mesh and 2 m2 in the CAD model."
+	if warnings.Title != "2 warnings" || warnings.Text != want || warnings.CalloutSeverity != types.CalloutWarning {
+		t.Errorf("got %q and\n%q, want\n%q", warnings.Title, warnings.Text, want)
+	}
+}
+
+func TestCauseHasAButtonToItsRow(t *testing.T) {
+	for id, c := range map[string]struct {
+		source study.Source
+		row    string
+		label  string
+	}{
+		"condition": {study.Source{Kind: study.SourceCondition, ID: "inlet"}, "study/S1/opening/L0001", "Select Inlet 1"},
+		"opening":   {study.Source{Kind: study.SourcePatch, ID: "L0002"}, "study/S1/opening/L0002", "Select Outlet 1"},
+		"face":      {study.Source{Kind: study.SourcePatch, ID: "F0001"}, "study/S1/walls", "Select Walls"},
+		"field":     {study.Source{Kind: study.SourceField, ID: "mesh.maxCells"}, "study/S1/mesh", "Select Mesh"},
+		"solve":     {study.Source{Kind: study.SourceField, ID: "stop.residualTarget"}, "study/S1/solve", "Select Solve"},
+		"study":     {study.Source{Kind: study.SourceField, ID: "domain"}, "study/S1", "Select the study"},
+		"gone":      {study.Source{Kind: study.SourceCondition, ID: "C9"}, "study/S1/openings", "Select Openings"},
+	} {
+		s := failedPipe()
+		s.Entry.Run.Source = &c.source
+		if row, found := panels.CauseRow(s.Entry); !found || row != c.row {
+			t.Errorf("%s: got the row %q, %v; want %q", id, row, found, c.row)
+		}
+		button := controlOf(t, results(t, s), "cause")
+		if button.Text != c.label || button.CommandID != "Flow.ShowCause" {
+			t.Errorf("%s: got the button %+v, want %q", id, button, c.label)
+		}
+	}
+	s := solvedPipe(pipeline.Complete)
+	if _, found := panels.CauseRow(s.Entry); found || findControl(results(t, s), "cause") != nil {
+		t.Error("got a cause for a run without one")
+	}
+}
+
+func TestStudyWithoutARunHasNoResult(t *testing.T) {
+	s := readyStudy()
+	if controls := panels.Results(s.Entry, s.Freshness); controls != nil {
+		t.Errorf("got %+v, want nothing", controls)
+	}
+	if _, found := panels.CauseRow(s.Entry); found {
+		t.Error("got a cause without a run")
+	}
+}
+
+func TestFoundResultHasAButton(t *testing.T) {
+	s := readyStudy()
+	s.Found = &studybook.RunSummary{Outcome: pipeline.Complete}
+	controls := panels.Inspector(viewOf(s)).Controls
+	if offer := controlOf(t, controls, "found"); !strings.Contains(offer.Text, "Complete") {
+		t.Errorf("got %+v, want the outcome in the offer", offer)
+	}
+	if button := controlOf(t, controls, "useFound"); button.CommandID != "Flow.UseFoundResult" {
+		t.Errorf("got the button %+v", button)
+	}
+}
+
+func TestFooterStopsARunThatGoesOn(t *testing.T) {
+	running, waiting, other, readOnly := viewOf(readyStudy()), viewOf(readyStudy()), viewOf(readyStudy()), viewOf(newStudy())
+	running.Run = panels.RunView{StudyID: "S1", Stage: pipeline.StageMesh}
+	waiting.Run = panels.RunView{StudyID: "S2", Waiting: []string{"S1"}}
+	other.Run = panels.RunView{StudyID: "S2"}
+	readOnly.ReadOnly = "no"
+	for name, c := range map[string]struct {
+		view     panels.View
+		command  string
+		disabled bool
+		title    string
+	}{
+		"running": {running, "Flow.Stop", false, "Meshing"}, "waiting": {waiting, "Flow.Stop", false, "Waiting"},
+		"other": {other, "Flow.Solve", false, "Ready"}, "missing": {viewOf(newStudy()), "Flow.Solve", false, "3 missing"},
+		"read only": {readOnly, "Flow.Solve", true, "3 missing"},
+	} {
+		window := panels.Inspector(c.view)
+		if window.Footer.PrimaryCommandID != c.command || window.Footer.PrimaryDisabled != c.disabled {
+			t.Errorf("%s: got the footer %+v, want %s (disabled: %v)", name, window.Footer, c.command, c.disabled)
+		}
+		if title := controlOf(t, window.Controls, "state").Title; title != c.title {
+			t.Errorf("%s: got the state %q, want %q", name, title, c.title)
+		}
+	}
+	if badge := rowOf(t, panels.Tree(waiting).Nodes, "study/S1").BadgeText; badge != "Waiting" {
+		t.Errorf("got the badge %q for a study that waits", badge)
+	}
+}
+
+func TestFirstMissingIsAtItsRow(t *testing.T) {
+	s := newStudy()
+	row, text, found := panels.FirstMissing(s)
+	if !found || row != "study/SNEW/fluid" || text != panels.Missing(s)[0] {
+		t.Errorf("got %q, %q, %v; want the row of the fluid", row, text, found)
+	}
+	s = readyStudy()
+	s.Findings = []study.Finding{{Code: panels.CodeBodyLost, Target: "domain"}}
+	if row, _, _ := panels.FirstMissing(s); row != "study/S1" {
+		t.Errorf("got the row %q for the body, want that of the study", row)
+	}
+	if _, _, found := panels.FirstMissing(readyStudy()); found {
+		t.Error("got a missing thing for a study that is ready")
+	}
+}
+
+func TestRowsOfTheRun(t *testing.T) {
+	for row, want := range map[string]bool{"study/S1/solve": true, "study/S1/results": true, "study/S1": false, "study/S1/mesh": false, "flow": false} {
+		if got := panels.ShowsRun(row); got != want {
+			t.Errorf("%s: got %v, want %v", row, got, want)
+		}
+	}
+}

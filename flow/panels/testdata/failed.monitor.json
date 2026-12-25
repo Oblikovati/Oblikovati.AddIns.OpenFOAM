@@ -1,0 +1,153 @@
+{
+ "id": "flow.monitor",
+ "title": "Flow run",
+ "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></svg>",
+ "dock": 3,
+ "placement": {
+  "slot": 3,
+  "preferredHeight": 300,
+  "startup": 1,
+  "environmentId": "com.oblikovati.flow.workbench"
+ },
+ "visible": true,
+ "controls": [
+  {
+   "kind": 9,
+   "id": "grid.stage",
+   "children": [
+    {
+     "id": "stage",
+     "text": "Pipe: Failed, iteration 3 of at most 1 000"
+    },
+    {
+     "kind": 22,
+     "id": "progress",
+     "visible": false,
+     "progress": 0.003
+    },
+    {
+     "kind": 1,
+     "id": "stop",
+     "text": "Stop",
+     "commandId": "Flow.Stop",
+     "enabled": false
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 4
+    },
+    {
+     "kind": 2,
+     "value": 5
+    },
+    {
+     "kind": 2,
+     "value": 1
+    }
+   ],
+   "columnGap": 8,
+   "rowGap": 4
+  },
+  {
+   "kind": 9,
+   "id": "grid.run",
+   "children": [
+    {
+     "kind": 19,
+     "id": "residuals",
+     "plot": {
+      "xAxis": {
+       "label": "Iteration"
+      },
+      "yAxis": {
+       "label": "Residual",
+       "scale": "log10"
+      },
+      "series": [
+       {
+        "id": "Ux",
+        "label": "Ux",
+        "kind": "line",
+        "x": [
+         1,
+         2,
+         3
+        ],
+        "y": [
+         1,
+         0.1,
+         0.01
+        ]
+       },
+       {
+        "id": "p",
+        "label": "p",
+        "kind": "line",
+        "x": [
+         1,
+         2,
+         3
+        ],
+        "y": [
+         1,
+         0.5,
+         0.2
+        ]
+       }
+      ],
+      "heightPx": 190
+     }
+    },
+    {
+     "kind": 21,
+     "id": "log",
+     "logLines": [
+      {
+       "text": "Time = 3"
+      },
+      {
+       "text": "--> FOAM Warning : a small thing",
+       "severity": 1
+      },
+      {
+       "text": "    From here"
+      },
+      {
+       "text": "Time = 4"
+      },
+      {
+       "text": "--> FOAM FATAL ERROR:",
+       "severity": 2
+      },
+      {
+       "text": "no memory",
+       "severity": 2
+      },
+      {
+       "text": "FOAM exiting",
+       "severity": 2
+      },
+      {
+       "text": "Flow: the end"
+      }
+     ],
+     "maxLogLines": 500
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 1
+    },
+    {
+     "kind": 2,
+     "value": 1
+    }
+   ],
+   "columnGap": 8,
+   "rowGap": 4
+  }
+ ]
+}

@@ -53,6 +53,18 @@ func shortcomings(s StudyView) []shortcoming {
 	return all
 }
 
+// FirstMissing gives the row where the user repairs the first thing that a run needs, and its
+// text from Missing. It is false for a study that is ready.
+//
+//	row, text, found := panels.FirstMissing(view.Studies[0])
+func FirstMissing(s StudyView) (row, text string, found bool) {
+	all := shortcomings(s)
+	if len(all) == 0 {
+		return "", "", false
+	}
+	return rowOfPart(s.Entry.Study.ID, all[0].part), all[0].text, true
+}
+
 // missingByPart gives the count of each row. The row of all openings also has those of each
 // opening, because the user can close it.
 func missingByPart(s StudyView) map[string]int {

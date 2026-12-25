@@ -12,7 +12,6 @@ import (
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/fluids"
-	"oblikovati.org/flow/flow/studybook"
 )
 
 // InspectorWidth is the width of the inspector in pixels, from the design system.
@@ -41,9 +40,10 @@ func Inspector(v View) wire.DockableWindowSpec {
 		return window
 	}
 	f := form{view: v, study: s}
-	window.Controls = append(window.Controls, f.state(), f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
-	// Solve has no command yet, so the button only shows its place.
-	window.Footer = &wire.PanelFooterSpec{PrimaryLabel: "Solve", PrimaryCommandID: CommandSolve, PrimaryDisabled: true}
+	window.Controls = append(window.Controls, f.state())
+	window.Controls = append(window.Controls, f.results()...)
+	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
+	window.Footer = f.footer()
 	return window
 }
 
@@ -68,8 +68,39 @@ type form struct {
 	study StudyView
 }
 
-// state is the first thing of the window: what is missing, or that the study is ready.
+// footer has one button, because a study that runs or waits cannot start again. Solve is also
+// active for a study with a gap: it then leads the user to the gap.
+func (f form) footer() *wire.PanelFooterSpec {
+	if run := f.view.Run; run.StudyID == f.view.Selected || run.isWaiting(f.view.Selected) {
+		return &wire.PanelFooterSpec{PrimaryLabel: "Stop", PrimaryCommandID: CommandStop}
+	}
+	return &wire.PanelFooterSpec{PrimaryLabel: "Solve", PrimaryCommandID: CommandSolve, PrimaryDisabled: f.view.ReadOnly != ""}
+}
+
+// results has the last run, and a result that Flow found on this computer. The result of a run
+// that goes on replaces both, so Flow offers nothing then.
+func (f form) results() []wire.PanelControlSpec {
+	controls := Results(f.study.Entry, f.study.Freshness)
+	if found := f.study.Found; found != nil {
+		controls = append(controls,
+			callout("found", "A result is on this computer", "Outcome: "+outcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
+			client.PanelButton("useFound", "Use the result", CommandUseFound))
+	}
+	if len(controls) == 0 {
+		return nil
+	}
+	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
+}
+
+// state is the first thing of the window: the run that goes on, what is missing, or that the
+// study is ready.
 func (f form) state() wire.PanelControlSpec {
+	if run := f.view.Run; run.StudyID == f.view.Selected {
+		return callout("state", stageText(run.Stage), textRunning, types.CalloutInfo)
+	}
+	if f.view.Run.isWaiting(f.view.Selected) {
+		return callout("state", waiting.badge, textWaiting, types.CalloutInfo)
+	}
 	texts := Missing(f.study)
 	if len(texts) == 0 {
 		return callout("state", "Ready", "The study has all that a run needs.", types.CalloutSuccess)
@@ -219,16 +250,5 @@ func (f form) solve() wire.PanelControlSpec {
 	default:
 		below = append(below, client.PanelLabel("noRuntime", cmp.Or(f.view.Problem, textNoRuntime)))
 	}
-	if run := f.study.Entry.Run; run != nil {
-		fields = append(fields, readout("lastRun", "Last run", lastRunText(*run, f.study.Freshness)))
-	}
 	return section("solve", "Solve", fields, below...)
-}
-
-func lastRunText(run studybook.RunSummary, freshness studybook.Freshness) string {
-	text := outcomeMarks[run.Outcome].badge
-	if freshness == studybook.Stale {
-		text += ", " + stale.badge
-	}
-	return text
 }

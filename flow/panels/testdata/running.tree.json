@@ -1,0 +1,126 @@
+{
+ "id": "flow.tree",
+ "title": "Flow",
+ "nodes": [
+  {
+   "id": "flow",
+   "label": "Flow",
+   "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></svg>",
+   "tooltip": "The flow studies of Pipe",
+   "expanded": true,
+   "menu": [
+    {
+     "id": "new",
+     "label": "New study"
+    },
+    {
+     "id": "finish",
+     "label": "Finish Flow"
+    }
+   ],
+   "children": [
+    {
+     "id": "runtime",
+     "label": "OpenFOAM",
+     "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"3\" y=\"5\" width=\"26\" height=\"22\" rx=\"3\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 12 L14 16 L9 20 M17 21 H23\"/></svg>",
+     "status": "valid",
+     "badgeText": "Ready",
+     "tooltip": "docker 2606 opencfd/openfoam-run:2606"
+    },
+    {
+     "id": "study/S1",
+     "label": "Pipe",
+     "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><path class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" d=\"M6 3 H20 L26 9 V29 H6 Z\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M11 15 H21 M11 22 H18\"/></svg>",
+     "status": "active",
+     "badgeText": "Solving",
+     "selected": true,
+     "expanded": true,
+     "menu": [
+      {
+       "id": "copy",
+       "label": "Copy"
+      },
+      {
+       "id": "delete",
+       "label": "Delete"
+      }
+     ],
+     "children": [
+      {
+       "id": "study/S1/fluid",
+       "label": "Fluid",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 4 C22 12 25 16 25 20 A9 9 0 0 1 7 20 C7 16 10 12 16 4 Z\"/></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/openings",
+       "label": "Openings",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><circle class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" cx=\"16\" cy=\"16\" r=\"13\"/><circle class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" cx=\"16\" cy=\"16\" r=\"6\"/></svg>",
+       "status": "valid",
+       "badgeText": "Ready",
+       "expanded": true,
+       "children": [
+        {
+         "id": "study/S1/opening/L0001",
+         "label": "Inlet 1",
+         "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><path class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" d=\"M22 4 H28 V28 H22 Z\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 16 H17 M12 10 L18 16 L12 22\"/></svg>",
+         "status": "valid",
+         "badgeText": "Ready",
+         "menu": [
+          {
+           "id": "remove",
+           "label": "Remove"
+          }
+         ]
+        },
+        {
+         "id": "study/S1/opening/L0002",
+         "label": "Outlet 1",
+         "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><path class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" d=\"M4 4 H10 V28 H4 Z\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14 16 H28 M23 10 L29 16 L23 22\"/></svg>",
+         "status": "valid",
+         "badgeText": "Ready",
+         "menu": [
+          {
+           "id": "remove",
+           "label": "Remove"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "study/S1/walls",
+       "label": "Walls",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><path class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" d=\"M3 5 H29 V11 H3 Z M3 21 H29 V27 H3 Z\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 16 H26\"/></svg>",
+       "status": "valid",
+       "badgeText": "Ready",
+       "tooltip": "Each face without an inlet or an outlet is a wall."
+      },
+      {
+       "id": "study/S1/mesh",
+       "label": "Mesh",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"4\" y=\"4\" width=\"24\" height=\"24\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16 5 V27 M5 16 H27\"/></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/solve",
+       "label": "Solve",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><circle class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" cx=\"16\" cy=\"16\" r=\"13\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13 10 L22 16 L13 22 Z\"/></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/results",
+       "label": "Results",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"3\" y=\"3\" width=\"26\" height=\"26\" rx=\"2\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8 23 L14 15 L18 19 L24 9\"/></svg>",
+       "status": "suppressed",
+       "badgeText": "No run"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -23,6 +23,20 @@
   },
   {
    "kind": 15,
+   "id": "section.results",
+   "title": "Results",
+   "children": [
+    {
+     "kind": 17,
+     "id": "outcome",
+     "text": "The study or the part changed after this run. Solve again.",
+     "title": "Complete, Stale",
+     "calloutSeverity": 2
+    }
+   ]
+  },
+  {
+   "kind": 15,
    "id": "section.study",
    "title": "Study",
    "children": [
@@ -432,14 +446,6 @@
         "docker 2606 opencfd/openfoam-run:2606"
        ],
        "tooltip": "docker 2606 opencfd/openfoam-run:2606"
-      },
-      {
-       "id": "label.lastRun",
-       "text": "Last run"
-      },
-      {
-       "id": "lastRun",
-       "text": "Complete, Stale"
       }
      ],
      "columns": [
@@ -460,7 +466,6 @@
  ],
  "footer": {
   "primaryLabel": "Solve",
-  "primaryCommandId": "Flow.Solve",
-  "primaryDisabled": true
+  "primaryCommandId": "Flow.Solve"
  }
 }

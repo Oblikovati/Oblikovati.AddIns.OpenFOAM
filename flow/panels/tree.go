@@ -22,6 +22,7 @@ var (
 	ready     = mark{types.BrowserStatusValid, "Ready"}
 	stale     = mark{types.BrowserStatusStale, "Stale"}
 	notRunYet = mark{types.BrowserStatusSuppressed, "No run"}
+	waiting   = mark{types.BrowserStatusActive, "Waiting"}
 )
 
 var outcomeMarks = map[pipeline.Outcome]mark{
@@ -110,7 +111,10 @@ func studyNode(v View, s StudyView) wire.BrowserNodeSpec {
 
 func studyMark(v View, s StudyView) mark {
 	if v.Run.StudyID == s.Entry.Study.ID {
-		return mark{types.BrowserStatusActive, v.Run.Stage}
+		return mark{types.BrowserStatusActive, stageText(v.Run.Stage)}
+	}
+	if v.Run.isWaiting(s.Entry.Study.ID) {
+		return waiting
 	}
 	if count := len(shortcomings(s)); count != 0 {
 		return missing(count)
@@ -133,21 +137,21 @@ func runMark(s StudyView) mark {
 
 func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 	counts := missingByPart(s)
-	part := func(part, label, icon string, state mark) wire.BrowserNodeSpec {
+	part := func(part, icon string, state mark) wire.BrowserNodeSpec {
 		row := partRow(s.Entry.Study.ID, part)
-		return wire.BrowserNodeSpec{ID: row, Label: label, IconSVG: icon, Status: state.status, BadgeText: state.badge, Selected: v.Row == row}
+		return wire.BrowserNodeSpec{ID: row, Label: partLabels[part], IconSVG: icon, Status: state.status, BadgeText: state.badge, Selected: v.Row == row}
 	}
-	openings := part(openingsPart, "Openings", iconOpenings, missing(counts[openingsPart]))
+	openings := part(openingsPart, iconOpenings, missing(counts[openingsPart]))
 	openings.Expanded, openings.Children = true, openingNodes(v, s, counts)
-	walls := part(wallsPart, "Walls", iconWalls, missing(counts[wallsPart]))
+	walls := part(wallsPart, iconWalls, missing(counts[wallsPart]))
 	walls.Tooltip = textWalls
 	return []wire.BrowserNodeSpec{
-		part(fluidPart, "Fluid", iconFluid, missing(counts[fluidPart])),
+		part(fluidPart, iconFluid, missing(counts[fluidPart])),
 		openings,
 		walls,
-		part(meshPart, "Mesh", iconMesh, missing(counts[meshPart])),
-		part(solvePart, "Solve", iconSolve, missing(counts[solvePart])),
-		part(resultsPart, "Results", iconResults, runMark(s)),
+		part(meshPart, iconMesh, missing(counts[meshPart])),
+		part(solvePart, iconSolve, missing(counts[solvePart])),
+		part(resultsPart, iconResults, runMark(s)),
 	}
 }
 

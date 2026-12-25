@@ -30,6 +30,20 @@
   },
   {
    "kind": 15,
+   "id": "section.results",
+   "title": "Results",
+   "children": [
+    {
+     "kind": 17,
+     "id": "outcome",
+     "text": "The run came to its end, and its values are stable.",
+     "title": "Complete",
+     "calloutSeverity": 1
+    }
+   ]
+  },
+  {
+   "kind": 15,
    "id": "section.study",
    "title": "Study",
    "children": [
@@ -455,14 +469,6 @@
         "docker 2606 opencfd/openfoam-run:2606"
        ],
        "tooltip": "docker 2606 opencfd/openfoam-run:2606"
-      },
-      {
-       "id": "label.lastRun",
-       "text": "Last run"
-      },
-      {
-       "id": "lastRun",
-       "text": "Complete"
       }
      ],
      "columns": [

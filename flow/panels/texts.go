@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 )
 
@@ -22,6 +23,10 @@ const (
 	textDraft      = "Correct the marked entry."
 	textClickFace  = "Click the face around the opening in the view."
 	textGiveValue  = "Give a value."
+	textStale      = "The study or the part changed after this run. Solve again."
+	textComplete   = "The run came to its end, and its values are stable."
+	textRunning    = "The run uses the study and the part of its start. You can go on with your work."
+	textWaiting    = "The run starts after the end of a different run."
 	notKnown       = "not known"
 	otherFinding   = "One entry of this study is not correct."
 )
@@ -61,6 +66,16 @@ var rangeTexts = map[string]string{
 	"stop.stableWindow":       "Iterations with a stable result: give 1 or more.",
 	"stop.residualTarget":     "Target of the residuals: give a number between 0 and 1.",
 	"stop.stableTolerance":    "Tolerance of a stable result: give a number between 0 and 1.",
+}
+
+// stageTexts are the words for the stages of the engine.
+var stageTexts = map[string]string{
+	"": "Starting", pipeline.StageMesh: "Meshing", pipeline.StageDecompose: "Preparing", pipeline.StageSolve: "Solving",
+}
+
+// stageText also takes the word of an outcome, which is the last stage of a run.
+func stageText(stage string) string {
+	return cmp.Or(stageTexts[stage], outcomeMarks[pipeline.Outcome(stage)].badge, stage)
 }
 
 func findingText(f study.Finding) string {

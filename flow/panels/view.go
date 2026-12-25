@@ -6,6 +6,7 @@
 package panels
 
 import (
+	"slices"
 	"strings"
 
 	"oblikovati.org/flow/flow/study"
@@ -16,6 +17,7 @@ import (
 const (
 	TreePane        = "flow.tree"
 	InspectorWindow = "flow.inspector"
+	MonitorWindow   = "flow.monitor"
 )
 
 // The commands that a surface starts.
@@ -25,6 +27,9 @@ const (
 	CommandAddInlet  = "Flow.AddInlet"
 	CommandAddOutlet = "Flow.AddOutlet"
 	CommandSolve     = "Flow.Solve"
+	CommandStop      = "Flow.Stop"
+	CommandShowCause = "Flow.ShowCause"      // selects what the user must repair after a run
+	CommandUseFound  = "Flow.UseFoundResult" // takes the result of StudyView.Found
 )
 
 // The items of the menus in the tree.
@@ -74,6 +79,7 @@ type StudyView struct {
 	Entry          studybook.Entry
 	Findings       []study.Finding
 	Freshness      studybook.Freshness
+	Found          *studybook.RunSummary // a result on this computer that the document does not have, or nil
 	Openings       []OpeningView
 	EstimatedCells int               // 0 when it is not known
 	Drafts         map[string]string // control ID to the text that is not valid
@@ -94,12 +100,17 @@ type OpeningView struct {
 // BodyChoice is one solid of the part.
 type BodyChoice struct{ Key, Name string }
 
-// RunView is the run that goes on now. StudyID is "" without one.
+// StageStopping is the stage of a run between the stop of the user and its end.
+const StageStopping = "Stopping"
+
+// RunView is the runs of the document. StudyID is "" while none of its studies runs. Waiting has
+// the IDs of the studies whose run waits.
 type RunView struct {
-	StudyID, Stage     string
-	Iteration, Maximum int
-	Waiting            int
+	StudyID, Stage string
+	Waiting        []string
 }
+
+func (r RunView) isWaiting(studyID string) bool { return slices.Contains(r.Waiting, studyID) }
 
 func (v View) selected() (StudyView, bool) {
 	for _, s := range v.Studies {
@@ -141,6 +152,13 @@ func OpeningRow(studyID string, patch study.PatchID) string {
 //
 //	row := panels.WallsRow("SABC") // "study/SABC/walls"
 func WallsRow(studyID string) string { return partRow(studyID, wallsPart) }
+
+// ShowsRun tells if a row is for the run of a study. A select of it shows the monitor again.
+//
+//	again := panels.ShowsRun("study/SABC/results") // true
+func ShowsRun(row string) bool {
+	return strings.HasPrefix(row, studyRow) && (strings.HasSuffix(row, "/"+solvePart) || strings.HasSuffix(row, "/"+resultsPart))
+}
 
 func partRow(studyID, part string) string { return studyRow + studyID + "/" + part }
 
