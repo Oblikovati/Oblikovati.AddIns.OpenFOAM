@@ -33,6 +33,26 @@ func TestJournalKeepsTheTextOfTheUserOut(t *testing.T) {
 	}
 }
 
+// refusal is an error that has a text for the log.
+type refusal struct{ error }
+
+func (refusal) LogText() string { return "attributes.set: refused" }
+
+// The host does not put each name in quotes, so its text does not go to the log.
+func TestJournalTakesTheTextForTheLog(t *testing.T) {
+	fault := refusal{errors.New("the label Secret pump of 42 mm is not valid")}
+	for want, err := range map[string]error{
+		"attributes.set: refused":                                           fault,
+		"cannot save: attributes.set: refused":                              fmt.Errorf("cannot save: %w", fault),
+		"attributes.set: refused\nno answer":                                errors.Join(fault, errors.New("no answer")),
+		"client: json: cannot unmarshal number … into Go value of type int": errors.New("client: json: cannot unmarshal number 42.5e3 into Go value of type int"),
+	} {
+		if got := faultText(err); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestJournalKeepsTheOtherAttributes(t *testing.T) {
 	var log bytes.Buffer
 	newJournal(&log).Error("a fault", "stack", "main.go:7 {0x1}", "count", 3)

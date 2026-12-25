@@ -32,6 +32,19 @@ type hostAnswer struct {
 	err   error
 }
 
+// hostFault is an error that the host gave. The user sees its text. The host repeats parts of
+// a request in it, not always in quotes, so the log gets only the method.
+type hostFault struct {
+	method string
+	error
+}
+
+// LogText is for the log of the add-in.
+func (f hostFault) LogText() string { return f.method + ": the host refused the call" }
+
+// Unwrap gives the error of the host.
+func (f hostFault) Unwrap() error { return f.error }
+
 // newLink gives the functions of the host over a line. A call that the host cancelled is
 // repeated only while the line is open.
 func newLink(line hostLine) hostlink.Link {
@@ -53,8 +66,7 @@ func (l hostLine) Call(method string, req []byte) ([]byte, error) {
 	answered := make(chan hostAnswer, 1)
 	l.guard.Loose("the host call "+method, func() {
 		defer close(answered)
-		reply, err := l.host.Call(method, req)
-		answered <- hostAnswer{reply, err}
+		answered <- l.ask(method, req)
 	})
 	select {
 	case answer, complete := <-answered:
@@ -65,4 +77,12 @@ func (l hostLine) Call(method string, req []byte) ([]byte, error) {
 	case <-l.patience.Done():
 		return nil, fmt.Errorf("%s: no answer of the host before the end of the session", method)
 	}
+}
+
+func (l hostLine) ask(method string, req []byte) hostAnswer {
+	reply, err := l.host.Call(method, req)
+	if err != nil {
+		return hostAnswer{err: hostFault{method, err}}
+	}
+	return hostAnswer{reply: reply}
 }

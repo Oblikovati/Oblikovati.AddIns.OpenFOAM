@@ -221,18 +221,23 @@ func makeResults(t *testing.T, studyID string) {
 	}
 }
 
-// The host can repeat the request in an error, and the request has the studies of the user.
+// The host can repeat the request in an error, not always in quotes, and the request has the
+// studies of the user. The user sees the reason in the status bar.
 func TestFailedSaveKeepsTheStudyOutOfTheLog(t *testing.T) {
 	var log bytes.Buffer
 	flow, desk := quietAddIn(&log), newDesk()
 	flow.activate(desk)
 	flow.run("Flow.NewStudy")
 	secret := storedStudy(t, desk)
-	desk.FailNext(wire.MethodDocumentsAddInterest, fmt.Sprintf("invalid record: string %q, expected an object, got {name: %s}", `{"name":"`+secret.Name+`"}`, secret.Name))
+	reason := fmt.Sprintf("the label %s of 42 mm is not valid, expected an object, got {name: %q}", secret.Name, secret.Name)
+	desk.FailNext(wire.MethodDocumentsAddInterest, reason)
 	flow.run("Flow.NewStudy")
+	if text := desk.StatusText(); !strings.Contains(text, reason) {
+		t.Errorf("got the status text %q, want the reason of the host", text)
+	}
 	flow.deactivate()
-	if text := log.String(); !strings.Contains(text, "invalid record") || strings.Contains(text, secret.Name) || strings.Contains(text, secret.ID) {
-		t.Errorf("got the log %s, want the reason without the study", text)
+	if text := log.String(); !strings.Contains(text, wire.MethodDocumentsAddInterest) || strings.Contains(text, secret.Name) || strings.Contains(text, secret.ID) || strings.Contains(text, "42 mm") {
+		t.Errorf("got the log %s, want the method without the study", text)
 	}
 }
 
