@@ -75,11 +75,12 @@ func (b *openBook) marksOf(e studybook.Entry) (arrows []picture.Arrow, lids []do
 	return arrows, lids
 }
 
-// draftMark shows the place that the user selects now. It has no label before the value is
+// draftMark shows the place that the user selects now, but not one that cannot be an opening.
+// An opening with a condition has its own mark already. There is no label before the value is
 // correct.
 func (s *studio) draftMark() (lid domain.Face, arrow picture.Arrow, found bool) {
 	t := s.opening
-	if t == nil || t.draft.Selected >= len(t.found) || t.found[t.draft.Selected].Fault != nil {
+	if t == nil || t.draft.Selected >= len(t.draft.Loops) || t.draft.Loops[t.draft.Selected].Fault != "" {
 		return domain.Face{}, picture.Arrow{}, false
 	}
 	label := ""

@@ -188,9 +188,9 @@ func (s *studio) panelClosed(accepted bool) error {
 }
 
 // acceptOpening makes one edit of the document. The study or the last text can be newer than
-// the button, so a draft with a problem opens the panel again.
+// the button, so Flow reads the studies again, and a draft with a problem opens the panel again.
 func (s *studio) acceptOpening(t *openingTool) error {
-	if err := s.flush(); err != nil {
+	if err := errors.Join(s.flush(), s.readAgain(t.book)); err != nil {
 		return errors.Join(err, s.show())
 	}
 	entry, open := s.studyOf(t)

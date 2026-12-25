@@ -330,6 +330,9 @@ func TestSecondConditionOnOneOpeningIsRefused(t *testing.T) {
 		b.command("Flow.AddOutlet")
 		b.click(end0)
 		b.expectProblem("has a condition already")
+		if got := len(b.marks("triangles")); got != 2 {
+			t.Errorf("got %d shapes, want only the lid and the arrow of the inlet", got)
+		}
 		b.click(bore) // the other end is free
 		b.expectProblem("")
 		list := b.place()
@@ -416,5 +419,21 @@ func TestFailedPickLeavesNoPanel(t *testing.T) {
 		b.command("Flow.AddInlet")
 		b.expectNoTool()
 		b.expectStatus("expected a live viewport window")
+	})
+}
+
+// The event of an undo can come after OK. The new opening must not bring the old studies back.
+func TestOKKeepsAnUndoWhoseEventIsLate(t *testing.T) {
+	picking(t, hexPipe(), func(b bench) {
+		b.addOpening("Flow.AddInlet", end0, "0.5")
+		b.command("Flow.AddOutlet")
+		b.click(end1)
+		b.desk.OnEvent(func([]byte) {})
+		b.desk.Undo()
+		b.desk.OnEvent(b.flow.Notify)
+		b.end(true)
+		if s := b.onlyStudy(); len(s.Openings) != 1 || s.Openings[0].FaceKey != end1 {
+			t.Errorf("got the openings %+v, want only the outlet", s.Openings)
+		}
 	})
 }
