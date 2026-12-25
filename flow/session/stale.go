@@ -65,29 +65,47 @@ func (s *studio) readPart() error {
 	if s.front == nil {
 		return nil
 	}
-	if err := s.readBodies(s.front); err != nil {
-		return err
-	}
-	if s.opening != nil {
+	err := s.readBodies(s.front)
+	if err == nil && s.opening != nil {
 		s.readFace(s.opening)
 	}
-	return s.show()
+	return errors.Join(err, s.show()) // also without the bodies, because show starts the readings
 }
 
-// measure reads the geometry of the selected study when nobody did it for the present part.
-// Only one reading goes on at a time. Its end calls show, and thus measure, again.
+// measure reads the geometry of the next study when nobody did it for the present part. Only
+// one reading goes on at a time. Its end calls show, and thus measure, again.
 func (s *studio) measure() {
 	b := s.front
 	if b == nil || !s.bench.inside || s.reading || s.partPause != nil {
 		return
 	}
-	entry, found := b.book.Find(b.selected)
-	if !found {
-		return
+	for _, e := range b.toMeasure() {
+		if _, isCurrent := b.currentReading(e); !isCurrent {
+			s.startReading(b, e.Study.ID, b.basisOf(e))
+			return
+		}
 	}
-	if of := b.basisOf(*entry); !reflect.DeepEqual(b.readings[b.selected].of, of) {
-		s.startReading(b, b.selected, of)
+}
+
+// toMeasure has the selected study first, because the user looks at it. Each other study with
+// a run follows, because its row in the tree tells if the result is still for the part.
+func (b *openBook) toMeasure() []studybook.Entry {
+	var first, others []studybook.Entry
+	for _, e := range b.book.Entries {
+		if e.Study.ID == b.selected {
+			first = append(first, e)
+		} else if e.Run != nil {
+			others = append(others, e)
+		}
 	}
+	return append(first, others...)
+}
+
+// currentReading is false until a reading of the present part and study came to its end. After
+// a reading that failed, it is true and has no fingerprint.
+func (b *openBook) currentReading(e studybook.Entry) (reading, bool) {
+	r, known := b.readings[e.Study.ID]
+	return r, known && reflect.DeepEqual(r.of, b.basisOf(e))
 }
 
 func (s *studio) startReading(b *openBook, id string, of basis) {
@@ -104,10 +122,20 @@ func (s *studio) startReading(b *openBook, id string, of basis) {
 				s.readLater()
 				return nil
 			}
+			if !b.isFor(id, of) { // the next reading tells an error that is still there
+				return s.show()
+			}
 			b.readings[id] = got
 			return errors.Join(err, s.show())
 		})
 	})
+}
+
+// isFor is false for a reading that a change of the part or of the study made old, or whose
+// study is deleted.
+func (b *openBook) isFor(id string, of basis) bool {
+	entry, found := b.book.Find(id)
+	return found && reflect.DeepEqual(b.basisOf(*entry), of)
 }
 
 // readGeometry runs in a worker. The host reads the part in front, so a different document in
@@ -208,19 +236,23 @@ func (b *openBook) bodyLost(e studybook.Entry) bool {
 	return b.bodies != nil && !slices.ContainsFunc(b.bodies, func(c panels.BodyChoice) bool { return c.Key == e.BodyKey })
 }
 
-// freshness does not call a result stale while nobody knows the geometry of the part.
+// freshness calls a result fresh only after a reading of the present part. A changed study or a
+// lost body makes it stale without one.
 func (b *openBook) freshness(e studybook.Entry) studybook.Freshness {
 	if e.Run == nil {
 		return studybook.NoRun
 	}
-	fingerprint := e.Run.Fingerprint
-	if r, known := b.readingFor(e); known {
-		fingerprint = r.fingerprint
+	if b.bodyLost(e) || e.Freshness(e.Run.Fingerprint) == studybook.Stale {
+		return studybook.Stale
 	}
-	if b.bodyLost(e) {
-		fingerprint = ""
+	r, isCurrent := b.currentReading(e)
+	if !isCurrent {
+		return studybook.Checking
 	}
-	return e.Freshness(fingerprint)
+	if r.fingerprint == "" {
+		return studybook.Unknown
+	}
+	return e.Freshness(r.fingerprint)
 }
 
 func (b *openBook) findings(e studybook.Entry) []study.Finding {

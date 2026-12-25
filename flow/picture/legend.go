@@ -63,8 +63,8 @@ func states(s Shown, reduced bool) []string {
 	if s.Outcome != pipeline.Complete {
 		found = append(found, panels.OutcomeText(s.Outcome))
 	}
-	if s.Stale {
-		found = append(found, "Stale")
+	if doubt := panels.FreshnessText(s.Freshness); doubt != "" {
+		found = append(found, doubt)
 	}
 	if reduced {
 		found = append(found, "reduced")

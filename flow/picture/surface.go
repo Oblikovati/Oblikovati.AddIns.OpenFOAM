@@ -10,6 +10,7 @@ import (
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/studybook"
 	"oblikovati.org/flow/flow/vtp"
 )
 
@@ -25,9 +26,9 @@ const Budget = 50_000
 type Shown struct {
 	Title, Unit string // of the quantity
 	Outcome     pipeline.Outcome
-	Stale       bool
-	Study       string    // its name
-	Values      []float64 // one for each point of the shape
+	Freshness   studybook.Freshness // of the run
+	Study       string              // its name
+	Values      []float64           // one for each point of the shape
 	Reference   float64
 }
 

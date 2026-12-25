@@ -228,10 +228,10 @@ func resultOnDisk(storeRoot func() (string, error), studyID, fingerprint string)
 }
 
 // offer gives the result on this computer that is for the present study and part, when the
-// document does not have it.
+// document does not have it. A part that is not read yet gives no offer.
 func (b *openBook) offer(e studybook.Entry) *studybook.RunSummary {
-	r, known := b.readingFor(e)
-	if !known || r.found == nil || r.found.StudyDigest != e.Study.Digest() {
+	r, isCurrent := b.currentReading(e)
+	if !isCurrent || r.found == nil || r.found.StudyDigest != e.Study.Digest() {
 		return nil
 	}
 	if e.Run != nil && reflect.DeepEqual(*e.Run, *r.found) {

@@ -73,12 +73,28 @@ func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names map[s
 	if run.Outcome == pipeline.Stopped { // the reason tells only how the program got its end
 		text = textStopped
 	}
-	if f == studybook.Stale {
-		title += ", " + stale.badge
-		severity = max(severity, types.CalloutWarning)
-		text = strings.TrimSpace(text + " " + textStale)
+	if doubt := freshnessTexts[f]; doubt != "" {
+		title += ", " + FreshnessText(f)
+		severity = doubtfulSeverity(severity, f)
+		text = strings.TrimSpace(text + " " + doubt)
 	}
 	return callout("outcome", title, cmp.Or(text, textComplete), severity)
+}
+
+// freshnessTexts are the sentences below the words of FreshnessText.
+var freshnessTexts = map[studybook.Freshness]string{
+	studybook.Stale: textStale, studybook.Checking: textChecking, studybook.Unknown: textUnknown,
+}
+
+// doubtfulSeverity never gives a success. A check takes only a moment, so it is no warning.
+func doubtfulSeverity(of types.CalloutSeverity, f studybook.Freshness) types.CalloutSeverity {
+	if f != studybook.Checking {
+		return max(of, types.CalloutWarning)
+	}
+	if of == types.CalloutSuccess {
+		return types.CalloutInfo
+	}
+	return of
 }
 
 // OutcomeText is the word for an outcome in each text of Flow.
@@ -117,15 +133,16 @@ func valueRows(values []pipeline.ReportedValue, f studybook.Freshness, names map
 	return rows
 }
 
-// stateOf has the word Stale first, because the host cuts a long text.
+// stateOf has the word about the part first, because the host cuts a long text.
 func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
-	if f != studybook.Stale {
+	doubt := FreshnessText(f)
+	if doubt == "" {
 		return OutcomeText(o)
 	}
 	if o == pipeline.Complete {
-		return stale.badge
+		return doubt
 	}
-	return stale.badge + ", " + OutcomeText(o)
+	return doubt + ", " + OutcomeText(o)
 }
 
 // smallError is the flow error in % below which its digits say nothing to the user.

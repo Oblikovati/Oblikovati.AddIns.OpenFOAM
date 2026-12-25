@@ -29,6 +29,7 @@ func (b bench) legend() wire.ViewportLegendSpec {
 
 func (b bench) expectTitle(want string) {
 	b.Helper()
+	b.pause(time.Second) // Flow checks the part again after a run
 	if got := strings.Join(strings.Fields(b.legend().Title), " "); got != want {
 		b.Errorf("got the title %q of the legend, want %q", got, want)
 	}

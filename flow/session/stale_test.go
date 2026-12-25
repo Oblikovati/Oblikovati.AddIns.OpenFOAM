@@ -243,6 +243,7 @@ func TestLostBodyIsAFinding(t *testing.T) {
 			t.Errorf("got the body %q of %q, want no choice of the new one", body.Value, body.Options)
 		}
 		b.key("body", "Solid1")
+		b.pause(time.Second)
 		if got := b.missing(); len(got) != 2 {
 			t.Errorf("got the texts %q in the new body, want those of its faces", got)
 		}

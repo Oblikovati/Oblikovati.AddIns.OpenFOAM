@@ -208,8 +208,11 @@ func (s *studio) showPicture() error {
 	var content drawing
 	if s.display != nil && s.display.picture != nil {
 		p, entry := s.display.picture, s.entryInFront(s.display.key)
-		stale := s.front.freshness(*entry) == studybook.Stale || !p.isOf(s.front.lastRun(*entry))
-		p.rename(entry.Study.Name, stale)
+		freshness := s.front.freshness(*entry)
+		if !p.isOf(s.front.lastRun(*entry)) {
+			freshness = studybook.Stale // the picture of the last run is on its way
+		}
+		p.rename(entry.Study.Name, freshness)
 		content = p.content
 	}
 	return s.bench.result.show(s.bench.link, s.front.document.ID, content)

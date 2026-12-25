@@ -30,7 +30,7 @@ type openBook struct {
 	row      string                       // the selected row of the tree
 	bodies   []panels.BodyChoice          // nil while they are not known
 	change   int                          // the number of the last change of the part
-	readings map[string]reading           // for each study that was selected
+	readings map[string]reading           // for each study that was selected or has a run
 	texts    map[string]map[string]string // study ID and control to the text as the user typed it
 	results  map[string]runResult         // of runs that ended, until they are in the document
 }

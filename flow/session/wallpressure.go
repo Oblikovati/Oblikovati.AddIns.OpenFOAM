@@ -120,10 +120,10 @@ func pointPressures(shape vtp.PolyData) ([]float64, error) {
 
 // rename changes only the words of the legend: the colors belong to the run. It is quick, because
 // the goroutine of the mailbox uses it.
-func (p *wallPicture) rename(name string, stale bool) {
-	if p.shown.Study == name && p.shown.Stale == stale {
+func (p *wallPicture) rename(name string, f studybook.Freshness) {
+	if p.shown.Study == name && p.shown.Freshness == f {
 		return
 	}
-	p.shown.Study, p.shown.Stale = name, stale
+	p.shown.Study, p.shown.Freshness = name, f
 	p.content.legend = new(picture.Legend(p.shown, p.reduced))
 }

@@ -42,11 +42,14 @@ type Book struct {
 // Freshness tells if the last run of an entry is for the present study and part.
 type Freshness string
 
-// The freshness values.
+// The freshness values. Only Fresh lets a text say that the result is valid. Checking and
+// Unknown come from a caller that does not have the geometry of the present part.
 const (
-	NoRun Freshness = "NoRun"
-	Fresh Freshness = "Fresh"
-	Stale Freshness = "Stale"
+	NoRun    Freshness = "NoRun"
+	Fresh    Freshness = "Fresh"
+	Stale    Freshness = "Stale"
+	Checking Freshness = "Checking" // the reading of the part is not there yet
+	Unknown  Freshness = "Unknown"  // the reading of the part failed
 )
 
 // Add puts a new default study for a body at the end of the book. The pointer is

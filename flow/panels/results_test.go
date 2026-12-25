@@ -90,17 +90,27 @@ func TestEachNumberHasItsOutcome(t *testing.T) {
 	}
 }
 
-// The part or the study of a stale number is a different one, so the word is in each row. Stale is
-// the first word, because the host cuts a long text.
-func TestEachStaleNumberSaysSo(t *testing.T) {
-	for outcome, want := range map[pipeline.Outcome]string{
-		pipeline.Complete: "Stale", pipeline.Stopped: "Stale, Stopped", pipeline.NotConverged: "Stale, Not converged",
+// The part or the study of a stale number is a different one, so the word is in each row. It is
+// the first word, because the host cuts a long text. A number of a part that nobody knows yet is
+// not better.
+func TestEachDoubtfulNumberSaysSo(t *testing.T) {
+	for want, c := range map[string]struct {
+		outcome   pipeline.Outcome
+		freshness studybook.Freshness
+	}{
+		"Stale":                {pipeline.Complete, studybook.Stale},
+		"Stale, Stopped":       {pipeline.Stopped, studybook.Stale},
+		"Stale, Not converged": {pipeline.NotConverged, studybook.Stale},
+		"Checking":             {pipeline.Complete, studybook.Checking},
+		"Checking, Stopped":    {pipeline.Stopped, studybook.Checking},
+		"Not checked":          {pipeline.Complete, studybook.Unknown},
+		"Not checked, Stopped": {pipeline.Stopped, studybook.Unknown},
 	} {
-		s := solvedPipe(outcome)
-		s.Freshness = studybook.Stale
+		s := solvedPipe(c.outcome)
+		s.Freshness = c.freshness
 		for _, row := range controlOf(t, results(t, s), "values").TableRows {
 			if row.Cells[2] != want {
-				t.Errorf("%s: got the row %q, want the state %q", outcome, row.Cells, want)
+				t.Errorf("%s: got the row %q, want the state %q", c.outcome, row.Cells, want)
 			}
 		}
 	}
@@ -119,6 +129,28 @@ func TestOnlyCompleteIsASuccess(t *testing.T) {
 	old := controlOf(t, results(t, withRun(pipeline.Complete, studybook.Stale)), "outcome")
 	if old.CalloutSeverity != types.CalloutWarning || !strings.Contains(old.Title, "Stale") || !strings.Contains(old.Title, "Complete") {
 		t.Errorf("got %+v for a stale result, want a warning with both words", old)
+	}
+}
+
+// A check takes only a moment, so it is no warning. It is also no success, because nobody knows
+// the part.
+func TestResultBeforeTheCheckIsNoSuccess(t *testing.T) {
+	for _, c := range []struct {
+		outcome   pipeline.Outcome
+		freshness studybook.Freshness
+		title     string
+		severity  types.CalloutSeverity
+	}{
+		{pipeline.Complete, studybook.Checking, "Complete, Checking", types.CalloutInfo},
+		{pipeline.NotConverged, studybook.Checking, "Not converged, Checking", types.CalloutWarning},
+		{pipeline.Failed, studybook.Checking, "Failed, Checking", types.CalloutError},
+		{pipeline.Complete, studybook.Unknown, "Complete, Not checked", types.CalloutWarning},
+		{pipeline.Failed, studybook.Unknown, "Failed, Not checked", types.CalloutError},
+	} {
+		got := controlOf(t, results(t, withRun(c.outcome, c.freshness)), "outcome")
+		if got.Title != c.title || got.CalloutSeverity != c.severity || strings.Contains(got.Text, "values are stable") {
+			t.Errorf("got the callout %q (%v) %q, want %q (%v) without the text of a valid result", got.Title, got.CalloutSeverity, got.Text, c.title, c.severity)
+		}
 	}
 }
 

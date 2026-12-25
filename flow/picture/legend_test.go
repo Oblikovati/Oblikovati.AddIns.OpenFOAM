@@ -10,6 +10,7 @@ import (
 
 	"oblikovati.org/flow/flow/picture"
 	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/studybook"
 	"oblikovati.org/flow/flow/vtp"
 )
 
@@ -43,10 +44,15 @@ func TestLegendSaysNotConverged(t *testing.T) {
 	}
 }
 
-func TestLegendSaysStale(t *testing.T) {
-	stale := func(s *picture.Shown) { s.Stale, s.Outcome = true, pipeline.NotConverged }
-	if got := titleOf(t, bore(t), stale, picture.Budget); got != "Pressure, Pipe, Not converged, Stale" {
-		t.Errorf("got the title %q", got)
+func TestLegendSaysWhenTheResultIsNotSurelyForThePart(t *testing.T) {
+	for freshness, want := range map[studybook.Freshness]string{
+		studybook.Stale: "Pressure, Pipe, Not converged, Stale", studybook.Checking: "Pressure, Pipe, Not converged, Checking",
+		studybook.Unknown: "Pressure, Pipe, Not converged, Not checked", studybook.Fresh: "Pressure, Pipe, Not converged",
+	} {
+		change := func(s *picture.Shown) { s.Freshness, s.Outcome = freshness, pipeline.NotConverged }
+		if got := titleOf(t, bore(t), change, picture.Budget); got != want {
+			t.Errorf("%s: got the title %q, want %q", freshness, got, want)
+		}
 	}
 }
 
@@ -59,7 +65,7 @@ func TestLegendSaysReduced(t *testing.T) {
 // The state of the result must stay visible, so a long name is cut and not the words after it.
 func TestLongNameLeavesTheStateInTheLegend(t *testing.T) {
 	for _, name := range []string{strings.Repeat("manifold ", 9), strings.Repeat("m", 80)} {
-		got := titleOf(t, bore(t), func(s *picture.Shown) { s.Study, s.Stale, s.Unit = name, true, "kPa" }, picture.Budget)
+		got := titleOf(t, bore(t), func(s *picture.Shown) { s.Study, s.Freshness, s.Unit = name, studybook.Stale, "kPa" }, picture.Budget)
 		if !strings.HasPrefix(got, "Pressure, m") || !strings.HasSuffix(got, "..., Stale") || len(got) > 3*widestLine {
 			t.Errorf("got the title %q, want a cut name and the state", got)
 		}
@@ -70,7 +76,7 @@ func TestTitleWithNewStateKeepsTheOtherWords(t *testing.T) {
 	shape := bore(t)
 	s := pressures(falling(shape, 5, 1))
 	_, fresh := shown(t, shape, s)
-	s.Stale = true
+	s.Freshness = studybook.Stale
 	_, stale := shown(t, shape, s)
 	stale.Title = fresh.Title
 	if stale != fresh {

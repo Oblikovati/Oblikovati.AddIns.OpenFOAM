@@ -24,6 +24,8 @@ const (
 	textClickFace  = "Click the face around the opening in the view."
 	textGiveValue  = "Give a value."
 	textStale      = "The study or the part changed after this run. Solve again."
+	textChecking   = "Flow checks if this result is for the part as it is now."
+	textUnknown    = "Flow cannot read the part, so it is not known if this result is for the part as it is now."
 	textComplete   = "The run came to its end, and its values are stable."
 	textStopped    = "The run stopped before its end. Its values are not final."
 	textRunning    = "The run uses the study and the part of its start. You can go on with your work."

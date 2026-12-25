@@ -103,8 +103,11 @@ func (b solverBench) expectStarts(want int) {
 	}
 }
 
+// expectOutcome waits first, because the end of a run changes the document, and Flow then checks
+// the part again.
 func (b solverBench) expectOutcome(want string) {
 	b.Helper()
+	b.pause(time.Second)
 	b.expectBadge(pipeRow, want)
 	if title := b.control("outcome").Title; title != want {
 		b.Errorf("got the outcome %q, want %q", title, want)
@@ -179,6 +182,7 @@ func TestRunKeepsItsFacets(t *testing.T) {
 		if run := b.savedRun(); run.Outcome != pipeline.Complete || run.Fingerprint != before {
 			t.Errorf("got the run %+v, want the fingerprint %s of its start", run, before)
 		}
+		b.pause(time.Second)
 		b.expectBadge(pipeRow, "Stale")
 	})
 }

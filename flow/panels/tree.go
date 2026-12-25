@@ -20,10 +20,22 @@ type mark struct {
 
 var (
 	ready     = mark{types.BrowserStatusValid, "Ready"}
-	stale     = mark{types.BrowserStatusStale, "Stale"}
 	notRunYet = mark{types.BrowserStatusSuppressed, "No run"}
 	waiting   = mark{types.BrowserStatusActive, "Waiting"}
 )
+
+// freshnessMarks are for a result that is not surely for the study and the part as they are now.
+var freshnessMarks = map[studybook.Freshness]mark{
+	studybook.Stale:    {types.BrowserStatusStale, "Stale"},
+	studybook.Checking: {types.BrowserStatusActive, "Checking"},
+	studybook.Unknown:  {types.BrowserStatusWarning, "Not checked"},
+}
+
+// FreshnessText is the word that goes with the outcome of a result in each text of Flow. It is
+// empty for a result of the study and the part as they are now.
+//
+//	word := panels.FreshnessText(studybook.Stale) // Stale
+func FreshnessText(f studybook.Freshness) string { return freshnessMarks[f].badge }
 
 var outcomeMarks = map[pipeline.Outcome]mark{
 	pipeline.Complete:     {types.BrowserStatusValid, "Complete"},
@@ -129,8 +141,8 @@ func runMark(s StudyView) mark {
 	if s.Entry.Run == nil {
 		return notRunYet
 	}
-	if s.Freshness == studybook.Stale {
-		return stale
+	if doubt, isThere := freshnessMarks[s.Freshness]; isThere {
+		return doubt
 	}
 	return outcomeMarks[s.Entry.Run.Outcome]
 }

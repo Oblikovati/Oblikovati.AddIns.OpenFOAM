@@ -79,6 +79,7 @@ func views() map[string]panels.View {
 		"complete": viewOf(solvedPipe(pipeline.Complete)), "failed": viewOf(failedPipe()),
 		"empty": emptyView(), "nopart": {Row: panels.RootRow}, "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
 		"stale": viewOf(withRun(pipeline.Complete, studybook.Stale)), "readonly": readOnly,
+		"checking": viewOf(withRun(pipeline.Complete, studybook.Checking)), "unchecked": viewOf(withRun(pipeline.Complete, studybook.Unknown)),
 	}
 }
 
@@ -185,6 +186,8 @@ func TestStateOfAStudyIsATextAndAColor(t *testing.T) {
 		"1 missing":     {viewOf(draft), types.BrowserStatusWarning},
 		"Solving":       {running, types.BrowserStatusActive},
 		"Stale":         {viewOf(withRun(pipeline.Complete, studybook.Stale)), types.BrowserStatusStale},
+		"Checking":      {viewOf(withRun(pipeline.Complete, studybook.Checking)), types.BrowserStatusActive},
+		"Not checked":   {viewOf(withRun(pipeline.Complete, studybook.Unknown)), types.BrowserStatusWarning},
 		"Complete":      {viewOf(withRun(pipeline.Complete, studybook.Fresh)), types.BrowserStatusValid},
 		"Not converged": {viewOf(withRun(pipeline.NotConverged, studybook.Fresh)), types.BrowserStatusWarning},
 		"Diverged":      {viewOf(withRun(pipeline.Diverged, studybook.Fresh)), types.BrowserStatusError},
