@@ -81,8 +81,8 @@ func TestTheRequestUsesTheVariablesOfTheRun(t *testing.T) {
 		t.Errorf("got the code %d and %q, want one that names the fork", code, o.stderr.String())
 	}
 	o.variables = map[string]string{"GITHUB_EVENT_NAME": "schedule", "GITHUB_SHA": "c0"}
-	o.fake.Answers["gh api --method GET"] = programtest.Answer{Output: `{"workflow_runs":[]}`}
-	if code := o.call("release", "request"); code != 0 || !strings.Contains(o.fake.Lines("gh api --method GET")[0], "head_sha=c0") {
+	o.fake.Answers["gh api --paginate --method GET"] = programtest.Answer{Output: ""}
+	if code := o.call("release", "request"); code != 0 || !strings.Contains(o.fake.Lines("gh api --paginate --method GET")[0], "head_sha=c0") {
 		t.Errorf("got the code %d and %q, want a search for a failed run on this commit", code, o.stderr.String())
 	}
 }

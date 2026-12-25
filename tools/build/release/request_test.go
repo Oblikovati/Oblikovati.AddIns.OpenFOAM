@@ -4,6 +4,7 @@ package release_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -84,26 +85,34 @@ func scheduled() release.RequestOptions {
 	return release.RequestOptions{Event: "schedule", Commit: revision, Ref: "refs/heads/main"}
 }
 
-// run answers for one run of release.yml with a conclusion, and for the ends of its jobs.
-func (s *stage) run(conclusion string, jobs ...string) {
-	s.answer(runsPath+" -f head_sha="+revision+" -f status="+conclusion, `{"workflow_runs":[{"id":7,"html_url":"https://github.com/run/7"}]}`)
-	var list []string
-	for _, end := range jobs {
-		list = append(list, `{"conclusion":"`+end+`"}`)
+// The API of the stage came out at 17:50:39.
+const (
+	before = "2026-12-25T16:00:00Z"
+	after  = "2026-12-25T18:00:00Z"
+)
+
+// runs answers for the runs of release.yml with a conclusion: "<number> <time of its end>".
+func (s *stage) runs(conclusion string, runs ...string) {
+	var lines []string
+	for _, run := range runs {
+		number, _, _ := strings.Cut(run, " ")
+		lines = append(lines, run+" https://github.com/run/"+number)
 	}
-	s.answer(ownPath+"/actions/runs/7/jobs", `{"jobs":[`+strings.Join(list, ",")+`]}`)
+	s.answer(runsPath+" -f head_sha="+revision+" -f status="+conclusion, strings.Join(lines, "\n"))
+}
+
+// jobs answers for the jobs of a run that were not skipped: "<attempt> <time of the start>".
+func (s *stage) jobs(run string, jobs ...string) {
+	s.answer("gh api --paginate repos/"+own+"/actions/runs/"+run+"/jobs", strings.Join(jobs, "\n"))
 }
 
 func TestAFailedRunStopsTheSchedule(t *testing.T) {
 	for _, conclusion := range []string{"failure", "timed_out", "cancelled"} {
 		s := newStage(t)
-		s.run(conclusion, "success", conclusion, "skipped")
+		s.runs(conclusion, "7 "+after)
+		s.jobs("7", "1 "+after, "1 "+after)
 		if got := s.request(t, scheduled()); got.Proceed || !strings.Contains(got.Reason, "https://github.com/run/7") {
 			t.Errorf("%s: got %+v, want a stop that names the failed run", conclusion, got)
-		}
-		line := s.fake.Lines(runsPath)[0]
-		if !strings.Contains(line, "created=>=2026-12-25T17:50:39Z") {
-			t.Errorf("got %q, want only the runs after the release of the API", line)
 		}
 		options := scheduled()
 		options.Event = "workflow_dispatch"
@@ -113,16 +122,57 @@ func TestAFailedRunStopsTheSchedule(t *testing.T) {
 	}
 }
 
+// Many later failures of the request, or a new attempt that ends in the request, must not hide
+// a release that really failed.
+func TestAFailedReleaseIsNotHidden(t *testing.T) {
+	s := newStage(t)
+	var runs []string
+	for number := range 30 {
+		run := fmt.Sprint(100 + number)
+		runs = append(runs, run+" "+after)
+		s.jobs(run, "1 "+after)
+	}
+	s.runs("failure", append(runs, "7 "+after)...)
+	s.jobs("7", "1 "+after, "1 "+after, "2 "+after)
+	if got := s.request(t, scheduled()); got.Proceed || !strings.Contains(got.Reason, "run/7") {
+		t.Errorf("got %+v, want a stop that names the run 7", got)
+	}
+	if line := s.fake.Lines(runsPath)[0]; !strings.Contains(line, "per_page=100") || strings.Contains(line, "created") {
+		t.Errorf("got %q, want all runs of this commit", line)
+	}
+	if line := s.fake.Lines("gh api --paginate repos/")[0]; !strings.Contains(line, "filter=all") {
+		t.Errorf("got %q, want the jobs of all attempts", line)
+	}
+}
+
 // GitHub cancels a run that waits when a newer one comes, and a request can fail because
-// GitHub gives no answer. Such a run must not stop the releases.
-func TestARunWithoutAReleaseDoesNotStopTheSchedule(t *testing.T) {
-	for conclusion, jobs := range map[string][]string{"cancelled": nil, "failure": {"failure", "skipped", "skipped"}} {
+// GitHub gives no answer. A run from before the release of the API was for an older one.
+func TestARunWithoutThisReleaseDoesNotStopTheSchedule(t *testing.T) {
+	for name, c := range map[string]struct {
+		run  string
+		jobs []string
+	}{
+		"only waited":          {"7 " + after, nil},
+		"request failed":       {"7 " + after, []string{"1 " + after}},
+		"request failed twice": {"7 " + after, []string{"1 " + after, "2 " + after}},
+		"started before":       {"7 " + after, []string{"1 " + before, "1 " + after}},
+		"jobs in no order":     {"7 " + after, []string{"1 " + after, "1 " + before}},
+		"ended before":         {"7 " + before, []string{"1 " + before, "1 " + before}},
+	} {
 		s := newStage(t)
-		s.run(conclusion, jobs...)
+		s.runs("failure", c.run)
+		s.jobs("7", c.jobs...)
 		if got := s.request(t, scheduled()); !got.Proceed {
-			t.Errorf("%s with the jobs %q: got %+v, want a start", conclusion, jobs, got)
+			t.Errorf("%s: got %+v, want a start", name, got)
+		}
+		if asked := len(s.fake.Lines("gh api --paginate repos/")); asked > 0 && name == "ended before" {
+			t.Errorf("got %d questions about the jobs of a run that ended before, want none", asked)
 		}
 	}
+	s := newStage(t)
+	s.runs("failure", "7 yesterday")
+	_, err := s.pipeline.Request(context.Background(), scheduled())
+	expectError(t, err, "yesterday")
 }
 
 func TestARequestFromAWrongPlaceIsRefused(t *testing.T) {

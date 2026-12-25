@@ -25,7 +25,7 @@ const (
 	ownPath  = "gh api repos/" + own
 	tagsPath = ownPath + "/git/matching-refs/tags/"
 	headPath = ownPath + "/git/matching-refs/heads/"
-	runsPath = "gh api --method GET repos/" + own + "/actions/workflows/release.yml/runs"
+	runsPath = "gh api --paginate --method GET repos/" + own + "/actions/workflows/release.yml/runs"
 	manifest = `{
   "id": "com.oblikovati.flow",
   "displayName": "Flow",
@@ -67,7 +67,7 @@ func newStage(t *testing.T) *stage {
 	s.apiRelease("tags/v0.172.0", "v0.172.0", "")
 	s.answer("gh release list", "[]")
 	s.answer(headPath, "[]")
-	s.answer(runsPath, `{"workflow_runs":[]}`)
+	s.answer(runsPath, "")
 	s.fake.Answers["go mod edit -json"] = programtest.Answer{Work: s.showModule}
 	s.fake.Answers[tagsPath] = programtest.Answer{Work: s.showTag}
 	return s

@@ -49,9 +49,13 @@ func (p Pipeline) Request(ctx context.Context, options RequestOptions) (Request,
 	if err != nil {
 		return Request{}, err
 	}
-	request := Request{API: wanted.version, Bump: source.api.OlderThan(wanted.version)}
-	if wanted.version.OlderThan(source.api) {
-		request.Reason, err = stepBack(wanted.version, source.api, options)
+	return p.compared(ctx, wanted, source.api, options)
+}
+
+func (p Pipeline) compared(ctx context.Context, wanted apiRelease, required APIVersion, options RequestOptions) (request Request, err error) {
+	request = Request{API: wanted.version, Bump: required.OlderThan(wanted.version)}
+	if wanted.version.OlderThan(required) {
+		request.Reason, err = stepBack(wanted.version, required, options)
 		return request, err
 	}
 	request.Reason, err = p.obstacle(ctx, wanted, options)
