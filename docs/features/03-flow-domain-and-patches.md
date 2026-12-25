@@ -32,7 +32,7 @@
 - One click on a face finds its inner boundary loops. One loop: the opening is accepted. More loops: the task panel lists them with a highlight for each.
 - The lid uses the same boundary points as the face facets. The surface of the domain then has no free edge at the lid.
 - A loop that is not flat within the resolution of the facets gives a named decline and suggests a fluid body.
-- An opening keeps its identity after a parameter change when its face key stays.
+- An opening keeps its identity after a parameter change when its face key stays. The number of a hole comes from the sizes of the holes in the face. The study thus also keeps a witness: the area center and the area of the lid. When the hole with this number is not clearly the nearest one to the witness, the study is refused before the run with the code `opening.loopChanged`, and the user selects the opening again. Hole 1 of a face with one hole always passes, and an opening that is a complete face also passes.
 
 ---
 

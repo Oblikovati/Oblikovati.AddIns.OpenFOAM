@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"oblikovati.org/flow/flow/casegen"
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/study"
 )
@@ -56,6 +57,24 @@ func TestAWallWithFewFacetsMovesOnlyAlongItsAxis(t *testing.T) {
 		t.Errorf("got the error %v, want condition.notTangent with the remedy", err)
 	}
 	s.Conditions[2].Direction = [3]float64{1, 0, 0}
+	if _, err := casegen.NewInput(s, snap, 1); err != nil {
+		t.Errorf("got the error %v along the axis", err)
+	}
+}
+
+// The axis of the CAD face decides also where the facets are too coarse, and finer facets
+// are then no remedy.
+func TestAWallWithAnAxisNeedsNoFineFacets(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 4)
+	snap.Faces[0].Axis = &domain.Axis{Direction: domain.Point{1, 0, 0}}
+	s := flowtest.PipeStudy(snap)
+	s.Conditions = append(s.Conditions, study.Condition{ID: "belt", Kind: study.ConditionMovingWall, Patch: "F0001",
+		Value: study.Quantity{Value: 1, Unit: "mm/s"}, Direction: [3]float64{1, 1, 0}})
+	_, err := casegen.NewInput(s, snap, 1)
+	if err == nil || !strings.Contains(err.Error(), "condition.notTangent (belt)") || !strings.Contains(err.Error(), "45.0 degrees") || strings.Contains(err.Error(), "finer facets") {
+		t.Errorf("got the error %v, want condition.notTangent with 45 degrees and no word about facets", err)
+	}
+	s.Conditions[2].Direction = [3]float64{-1, 0, 0}
 	if _, err := casegen.NewInput(s, snap, 1); err != nil {
 		t.Errorf("got the error %v along the axis", err)
 	}

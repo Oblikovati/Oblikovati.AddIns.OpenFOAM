@@ -91,13 +91,14 @@ func (o OpeningSizes) smallestM() float64 {
 }
 
 // readyOpenings measures the openings and refuses a study with findings. The
-// findings go before an error of the measurement, because an incomplete study is
-// frequently the reason for it.
+// findings go before an error of the measurement, because an incomplete study or a
+// changed hole is frequently the reason for it.
 func readyOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) {
 	findings := study.Check(s)
 	if len(findings) == 0 {
 		findings = checkWallMotion(s, snap)
 	}
+	findings = append(findings, domain.CheckWitnesses(s, snap)...)
 	openings, err := measureOpenings(s, snap)
 	if err == nil {
 		findings = append(findings, study.CheckRegime(s, openings.DiameterM, openings.AreaM2)...)

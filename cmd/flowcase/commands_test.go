@@ -13,6 +13,7 @@ import (
 
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/study"
 )
 
 // expect runs a command line and checks the exit code and parts of the outputs.
@@ -143,6 +144,21 @@ func TestStudyThatIsNotLaminar(t *testing.T) {
 	fast, folder := b.writeStudy(t, s), filepath.Join(b.directory, "out")
 	b.expect(t, 2, "regime.turbulent", "", "export", fast, b.snapshot, folder)
 	b.expect(t, 2, "regime.turbulent", "", "run", fast, b.snapshot)
+	if _, err := os.Stat(folder); err == nil || len(b.runner.Commands()) != 0 {
+		t.Fatalf("got a folder or the programs %q", b.runner.Commands())
+	}
+}
+
+// The face had two holes when the user selected the second one, and now it has one.
+func TestAChangedLoopIsRefusedBeforeTheCase(t *testing.T) {
+	b := newBench(t)
+	s := flowtest.PipeStudy(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
+	s.ID, s.Openings[0].Loop = "changed", 2
+	s.SetWitness("L0001", study.LoopWitness{AreaM2: 1e-5})
+	changed, folder := b.writeStudy(t, s), filepath.Join(b.directory, "out")
+	const finding = "opening.loopChanged (L0001)"
+	b.expect(t, 2, finding, finding, "export", changed, b.snapshot, folder)
+	b.expect(t, 2, finding, finding, "run", changed, b.snapshot)
 	if _, err := os.Stat(folder); err == nil || len(b.runner.Commands()) != 0 {
 		t.Fatalf("got a folder or the programs %q", b.runner.Commands())
 	}

@@ -28,6 +28,37 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSnapshotKeepsTheAxis(t *testing.T) {
+	want := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16)
+	want.Faces[0].Axis = &domain.Axis{Origin: domain.Point{0.05, 0, -0.001}, Direction: domain.Point{-1, 0, 0.5}}
+	var file bytes.Buffer
+	if err := domain.WriteSnapshot(&file, want); err != nil {
+		t.Fatal(err)
+	}
+	if text := file.String(); strings.Count(text, `"axis":{"origin":[0.05,0,-0.001],"direction":[-1,0,0.5]}`) != 1 || strings.Count(text, "axis") != 1 {
+		t.Fatalf("got a file with %d axes, want one for the bore", strings.Count(text, "axis"))
+	}
+	got, err := domain.ReadSnapshot(&file)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v and a different snapshot: %t", err, !reflect.DeepEqual(got, want))
+	}
+}
+
+func TestReadSnapshotRefusesAWrongAxis(t *testing.T) {
+	for axis, message := range map[string]string{
+		`{"origin":[0,0],"direction":[1,0,0]}`:                "origin of the axis has 2",
+		`{"direction":[1,0,0]}`:                               "origin of the axis has 0",
+		`{"origin":[0,0,0],"direction":[1,null,0]}`:           "direction of the axis has 3",
+		`{"origin":[0,0,0],"direction":[0,0,0]}`:              "[0 0 0]",
+		`{"origin":[0,0,0],"direction":[1,0,0],"radius":0.1}`: "radius",
+	} {
+		_, err := domain.ReadSnapshot(strings.NewReader(strings.Replace(oneFace, `"key":"f",`, `"key":"f","axis":`+axis+",", 1)))
+		if err == nil || !strings.Contains(err.Error(), message) || !strings.Contains(err.Error(), "expected") {
+			t.Errorf("%s: got %v, want an error with %q and the expected form", axis, err, message)
+		}
+	}
+}
+
 // oneFace is a correct snapshot file. Each case below damages one part of it.
 const oneFace = `{"format":1,"unit":"m","bodyKey":"b","faces":[{"key":"f","vertices":[[0,0,0],[1,0,0],[0,1,0]],"triangles":[[0,1,2]]}]}`
 

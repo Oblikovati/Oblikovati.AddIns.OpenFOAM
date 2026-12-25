@@ -26,6 +26,7 @@ type Face struct {
 	Key       string
 	Vertices  []Point
 	Triangles [][3]int
+	Axis      *Axis // of a cylinder or a cone, nil when it is not known
 }
 
 // Snapshot is the geometry of one CAD body at one time.
@@ -41,16 +42,21 @@ type Snapshot struct {
 func FromCentimetres(bodyKey string, faces []Face) Snapshot {
 	snap := Snapshot{BodyKey: bodyKey, Faces: make([]Face, len(faces))}
 	for i, f := range faces {
-		snap.Faces[i] = Face{Key: f.Key, Vertices: slices.Clone(f.Vertices), Triangles: slices.Clone(f.Triangles)}
+		snap.Faces[i] = Face{Key: f.Key, Vertices: slices.Clone(f.Vertices), Triangles: slices.Clone(f.Triangles), Axis: f.Axis.fromCentimetres()}
 		for j, v := range f.Vertices {
-			snap.Faces[i].Vertices[j] = Point{v[0] / 100, v[1] / 100, v[2] / 100}
+			snap.Faces[i].Vertices[j] = metres(v)
 		}
 	}
 	return snap
 }
 
+func metres(centimetres Point) Point {
+	return Point{centimetres[0] / 100, centimetres[1] / 100, centimetres[2] / 100}
+}
+
 // Fingerprint is the SHA-256 of the keys, vertices, and triangles in hex. The
-// order of the faces has no effect, because the host does not promise one.
+// order of the faces has no effect, because the host does not promise one. The axes
+// have no effect, because the mesh and the results come only from the facets.
 //
 //	stale := snap.Fingerprint() != report.Fingerprint
 func (s Snapshot) Fingerprint() string {

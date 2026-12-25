@@ -65,6 +65,21 @@ func TestOpeningOfAWholeFaceHasNoFaceBinding(t *testing.T) {
 	}
 }
 
+func TestSetWitnessIsForOneOpening(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	first, second := s.AddOpening("face-a", 1), s.AddOpening("face-a", 2)
+	want := study.LoopWitness{CenterM: [3]float64{0.01, 0, 0}, AreaM2: 7.8e-5}
+	s.SetWitness(second, study.LoopWitness{AreaM2: 1})
+	s.SetWitness(second, want)
+	s.SetWitness("L0099", study.LoopWitness{AreaM2: 2})
+	if s.Openings[0].Patch != first || s.Openings[0].Witness != nil {
+		t.Errorf("got the witness %v for %s, want none", s.Openings[0].Witness, first)
+	}
+	if got := s.Openings[1].Witness; got == nil || *got != want {
+		t.Errorf("got the witness %v for %s, want %v", got, second, want)
+	}
+}
+
 func TestRemoveOpeningKeepsTheOtherOpenings(t *testing.T) {
 	s := study.New("S1", "Pipe")
 	first := s.AddOpening("face-a", 1)

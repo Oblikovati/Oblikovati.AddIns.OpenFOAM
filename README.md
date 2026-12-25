@@ -142,7 +142,7 @@ The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0
 | `domain` | `internal` (the fluid is in the holes of the solid) or `fluidBody` (the solid is the fluid) |
 | `fluid` | `name`, `densityKgM3`, `kinematicViscosityM2S` |
 | `faces` | patch ID (`F0001`) and face key for each CAD face |
-| `openings` | patch ID (`L0001`), face key, and `loop`. Loop 0 is the face itself. Loop 1 and higher are the holes in the face, the largest first |
+| `openings` | patch ID (`L0001`), face key, and `loop`. Loop 0 is the face itself. Loop 1 and higher are the holes in the face, the largest first. The optional `witness` has the area center `centerM` and the area `areaM2` of the hole at the time of the selection |
 | `conditions` | `id`, `kind`, `patch`, `value` with `unit`, `direction` |
 | `mesh` | `cellsAcrossOpening`, `surfaceLevel`, `layers`, `layerGrowth`, `maxCells` |
 | `stop` | `maxIterations`, `stableWindow`, `residualTarget`, `stableTolerance` |
@@ -157,7 +157,9 @@ The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0
 
 A face without a condition is a wall without slip. The value of a `flowRateInlet` and of a `velocityInlet` must be above 0. A pressure can be below 0. Fluid must enter through each inlet and leave through each `pressureOutlet`: a result with the opposite direction is Failed with `flow.reversed`. A `movingWall` with a speed below 0 moves against its `direction`. The `direction` must be in the face, for example the axis of a bore. `check` has no snapshot and cannot see this; `export` and `run` refuse a different direction.
 
-**`snapshot.json`** has the facets of one body: `format` 1, `unit` `m`, `bodyKey`, and for each face its `key`, `vertices`, and `triangles`. Seen from outside the body, the corners of a triangle are counterclockwise.
+The number of a hole comes from the sizes of all holes in the face, so a change of the part can give it to a different hole. When an opening has a `witness`, `export` and `run` compare it with the snapshot. They refuse the study with `opening.loopChanged` when the hole with this number is not there, or is not clearly the nearest one to the witness. Loop 1 of a face with one hole always passes, and loop 0 also passes.
+
+**`snapshot.json`** has the facets of one body: `format` 1, `unit` `m`, `bodyKey`, and for each face its `key`, `vertices`, and `triangles`. Seen from outside the body, the corners of a triangle are counterclockwise. A cylinder or a cone can also have an `axis` with an `origin` in m and a `direction`. The check of a `movingWall` then uses the axis and not the facets.
 
 ## The Case Store
 

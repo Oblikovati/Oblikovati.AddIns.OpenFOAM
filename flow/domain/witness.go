@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package domain
+
+import (
+	"fmt"
+	"math"
+
+	"oblikovati.org/flow/flow/study"
+)
+
+const (
+	// codeLoopChanged is the finding for an opening whose loop number is possibly on a
+	// different hole now.
+	codeLoopChanged = "opening.loopChanged"
+	// nearestLoopGap is the largest distance of a witness to its own loop, as a part of
+	// the distance to the next loop. With more, the two loops are too equal to decide.
+	nearestLoopGap = 0.8
+)
+
+// Witness measures the lid of a loop: its area center and its area. Loop 0 is the face
+// itself, and gives the area center and the area of all its facets. CheckWitnesses does
+// not compare loop 0.
+//
+//	witness, err := domain.Witness(endFace, 1)
+func Witness(f Face, loop int) (study.LoopWitness, error) {
+	lid, err := LidForLoop(f, loop)
+	if err != nil {
+		return study.LoopWitness{}, err
+	}
+	witness := areaCenter(lid.corners(), Point.length)
+	if witness.AreaM2 == 0 {
+		return study.LoopWitness{}, fmt.Errorf("face %q: loop %d has an area of 0, expected an area above 0", f.Key, loop)
+	}
+	return witness, nil
+}
+
+// CheckWitnesses finds the openings whose hole is possibly a different one than at the
+// time of the selection. The hole with the stored number must be the loop of the face
+// that is nearest to the witness, and clearly nearer than the next one. These openings
+// give no finding:
+//
+//   - An opening without a witness, because there is nothing to compare.
+//   - An opening with loop 0. It is the complete face, and the face key identifies it. No
+//     size and no place of it can make it a different one.
+//   - Loop 1 of a face with one hole. This hole can move and grow without a limit. When
+//     the face had more holes before, the one that stays is thus accepted.
+//   - An opening whose face is not in the snapshot, or has facets that are not valid.
+//     Assemble and LidForLoop give the reason.
+//
+// The outline is also a loop that can be the nearest one. On a curved face it can change
+// places with a hole (see BoundaryLoops).
+//
+//	findings := domain.CheckWitnesses(s, snap)
+func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
+	faces, err := facesByKey(snap)
+	if err != nil {
+		return nil
+	}
+	var findings []study.Finding
+	for _, o := range s.Openings {
+		change := changeOfLoop(o, faces[o.FaceKey])
+		if change == "" {
+			continue
+		}
+		message := fmt.Sprintf("opening %s is hole %d of the CAD face %q, and the holes of this face changed: %s. Select the opening again",
+			o.Patch, o.Loop, o.FaceKey, change)
+		findings = append(findings, study.Finding{Code: codeLoopChanged, Target: string(o.Patch), Message: message})
+	}
+	return findings
+}
+
+// changeOfLoop tells what is different from the witness, or "" when the loop is the same.
+func changeOfLoop(o study.Opening, f Face) string {
+	if o.Witness == nil || o.Loop < 1 {
+		return ""
+	}
+	loops, err := BoundaryLoops(f)
+	if err != nil {
+		return ""
+	}
+	holes := max(len(loops)-1, 0)
+	if o.Loop > holes {
+		return fmt.Sprintf("the number of holes is %d, expected %d or more", holes, o.Loop)
+	}
+	own, next := loopDistances(f, loops, o)
+	if holes == 1 || own < nearestLoopGap*next {
+		return ""
+	}
+	return fmt.Sprintf("this hole is %.3g m from the selected place and size, and a different loop is %.3g m from them, expected this hole to be clearly the nearest", own, next)
+}
+
+// loopDistances gives the distance from the witness of an opening to its own loop, and
+// the smallest distance to a different loop of the face.
+func loopDistances(f Face, loops [][]int, o study.Opening) (own, next float64) {
+	next = math.Inf(1)
+	for i, loop := range loops {
+		distance := witnessDistance(*o.Witness, loopWitness(loopPoints(f, loop)))
+		if i == o.Loop {
+			own = distance
+			continue
+		}
+		next = min(next, distance)
+	}
+	return own, next
+}
+
+// witnessDistance is a length in metres: how far the centers are apart, plus the
+// difference between the sides of two squares with the areas.
+func witnessDistance(a, b study.LoopWitness) float64 {
+	return Point(a.CenterM).minus(Point(b.CenterM)).length() + math.Abs(math.Sqrt(a.AreaM2)-math.Sqrt(b.AreaM2))
+}
+
+// loopWitness is the witness of a closed loop. For a flat loop it is that of the lid. It
+// also measures a loop that cannot have a lid, for example the outline of a curved face.
+func loopWitness(points []Point) study.LoopWitness {
+	normal := loopNormal(points).unit()
+	return areaCenter(fan(points), func(n Point) float64 { return n.dot(normal) })
+}
+
+// areaCenter adds the triangles. doubleArea gives two times the area of a triangle from
+// its normal, and the area can be negative. Without an area the center is the first corner.
+func areaCenter(triangles [][3]Point, doubleArea func(normal Point) float64) study.LoopWitness {
+	first, sum := triangles[0][0], 0.0
+	var moment Point
+	for _, t := range triangles {
+		part := doubleArea(triangleNormal(t))
+		arm := t[0].minus(first).plus(t[1].minus(first)).plus(t[2].minus(first))
+		moment, sum = moment.plus(arm.times(part/3)), sum+part
+	}
+	if sum == 0 {
+		return study.LoopWitness{CenterM: first}
+	}
+	return study.LoopWitness{CenterM: first.plus(moment.times(1 / sum)), AreaM2: sum / 2}
+}

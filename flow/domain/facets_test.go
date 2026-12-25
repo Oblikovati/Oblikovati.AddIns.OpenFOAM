@@ -25,6 +25,20 @@ func TestFromCentimetresGivesMetresAndKeepsTheInput(t *testing.T) {
 	}
 }
 
+// The origin of an axis is a place, and its direction has no unit.
+func TestFromCentimetresConvertsTheOriginOfTheAxis(t *testing.T) {
+	host := []domain.Face{{Key: "bore", Axis: &domain.Axis{Origin: domain.Point{1, 2, 3}, Direction: domain.Point{0, 0, 1}}}, {Key: "end"}}
+	snap := domain.FromCentimetres("body", host)
+	host[0].Axis.Origin = domain.Point{9, 9, 9}
+	want := domain.Axis{Origin: domain.Point{0.01, 0.02, 0.03}, Direction: domain.Point{0, 0, 1}}
+	if got := snap.Faces[0].Axis; got == nil || *got != want {
+		t.Errorf("got the axis %v, want %v", got, want)
+	}
+	if got := snap.Faces[1].Axis; got != nil {
+		t.Errorf("got the axis %v for a plane face, want none", got)
+	}
+}
+
 // The second polygon has an angle above 180 degrees, as a mesh face at a small face can.
 func TestPolygonArea(t *testing.T) {
 	for _, c := range []struct {
@@ -72,6 +86,16 @@ func TestFingerprintChangesOnlyWithGeometry(t *testing.T) {
 		if snap.Fingerprint() == first {
 			t.Errorf("%s: the digest did not change", name)
 		}
+	}
+}
+
+// A result does not become stale when the host gives an axis for the same facets.
+func TestFingerprintIgnoresTheAxis(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.1, 16)
+	first := snap.Fingerprint()
+	snap.Faces[0].Axis = &domain.Axis{Direction: domain.Point{1, 0, 0}}
+	if got := snap.Fingerprint(); got != first {
+		t.Fatalf("got %s with an axis, want %s", got, first)
 	}
 }
 

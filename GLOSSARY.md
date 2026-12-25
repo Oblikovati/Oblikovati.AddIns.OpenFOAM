@@ -40,6 +40,10 @@ _Avoid_: Port (Generative uses this word), hole, vent
 The triangulated surface that the add-in makes to close an **Opening**. It is never a feature in the CAD model.
 _Avoid_: Cap, cover, plug
 
+**Loop Witness**:
+The area center and the area of a **Lid** at the time of the selection. It shows when a change of the part gives the number of an **Opening** to a different hole.
+_Avoid_: Loop signature, loop hash
+
 **Inside Point**:
 A point that is in the fluid. The mesher keeps the cells that connect to it.
 _Avoid_: Material point, seed, locationInMesh (in the user interface)

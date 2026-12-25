@@ -16,11 +16,17 @@ type facetView struct {
 	seen   [3]Point // the sides without their part along the direction
 }
 
-// MotionTilt is the largest angle in radians between a direction and the facets of a
-// face. It is 0 when the face can move in this direction on itself, for example a
+// MotionTilt tells in radians how far a direction is away from a motion of a face on
+// itself. It is 0 when the face can move in this direction on itself, for example a
 // cylinder along its axis: only then a moving wall pushes no fluid through itself. It is
 // also 0 for facets that are not valid, as Area is.
 //
+// A face with an Axis is a cylinder or a cone, and the result is the angle between the
+// direction and the axis. It is never below the half angle of a cone, because a cone does
+// not move on itself along its axis. The shape of the facets has no effect, and the
+// limits below do not apply. An axis with a wrong number is not used.
+//
+// Without an axis, the result is the largest angle between the direction and the facets.
 // The facets of a curved face are only approximate, and a facet can be tilted although
 // the face is not. Such a tilt passes when the direction is almost the best one of the
 // face (see facetSpread.isBest) and the tilt can come from the facets (see
@@ -49,6 +55,14 @@ func MotionTilt(f Face, direction Point) float64 {
 		return 0
 	}
 	direction = direction.unit()
+	if f.Axis != nil && f.Axis.check() == nil {
+		return f.tiltFromAxis(direction)
+	}
+	return f.tiltOfFacets(direction)
+}
+
+// tiltOfFacets needs a direction with the length 1.
+func (f Face) tiltOfFacets(direction Point) float64 {
 	facets := f.seenAlong(direction)
 	if !slices.ContainsFunc(facets, facetView.isTilted) {
 		return 0

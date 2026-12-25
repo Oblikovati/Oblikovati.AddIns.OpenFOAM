@@ -94,7 +94,7 @@ Plan 1 made the engine and the command `flowcase`. It has no host connection and
 | US-03.02 | the domain kind `fluidBody`, with a solver test of a cylinder | the selection in the host |
 | US-03.04 | a lid for a loop that the study file names | the click on a face |
 | US-03.05 | one patch for each CAD face, with a check of its area | values for each face in the report |
-| US-03.06 | conditions that are bound to face keys | a stable identity of a loop after a change of a dimension |
+| US-03.06 | conditions that are bound to face keys; a refusal when the number of a hole can be on a different hole after a change of a dimension | the witness from a selection in the host |
 | US-03.08 | the outcome `leak` and a file with the leak path | the display and **Add opening** |
 | US-04.02 | the Reynolds number check: above 2000 is refused | the display of the number and a recommendation of a model |
 | US-05.01 | flow rate and pressure in user units in the study file | mass flow rate, flow rate at an outlet, the panel |

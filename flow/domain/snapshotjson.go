@@ -27,9 +27,15 @@ type snapshotFile struct {
 // snapshotFace has lists of pointers, so that a number that is absent is not
 // read as 0.
 type snapshotFace struct {
-	Key       string       `json:"key"`
-	Vertices  [][]*float64 `json:"vertices"`
-	Triangles [][]*int     `json:"triangles"`
+	Key       string        `json:"key"`
+	Axis      *snapshotAxis `json:"axis,omitempty"`
+	Vertices  [][]*float64  `json:"vertices"`
+	Triangles [][]*int      `json:"triangles"`
+}
+
+type snapshotAxis struct {
+	Origin    []*float64 `json:"origin"`
+	Direction []*float64 `json:"direction"`
 }
 
 // WriteSnapshot writes the JSON form of a snapshot. It writes nothing for a
@@ -42,7 +48,7 @@ func WriteSnapshot(w io.Writer, snap Snapshot) error {
 	}
 	file := snapshotFile{Format: SnapshotFormat, Unit: snapshotUnit, BodyKey: snap.BodyKey}
 	for _, f := range snap.Faces {
-		face := snapshotFace{Key: f.Key}
+		face := snapshotFace{Key: f.Key, Axis: axisForFile(f.Axis)}
 		for _, v := range f.Vertices {
 			face.Vertices = append(face.Vertices, pointers([3]float64(v)))
 		}
@@ -119,7 +125,11 @@ func (file snapshotFile) snapshot() (Snapshot, error) {
 }
 
 func (f snapshotFace) face() (Face, error) {
-	face := Face{Key: f.Key, Vertices: make([]Point, len(f.Vertices)), Triangles: make([][3]int, len(f.Triangles))}
+	axis, err := f.Axis.axis()
+	if err != nil {
+		return Face{}, err
+	}
+	face := Face{Key: f.Key, Vertices: make([]Point, len(f.Vertices)), Triangles: make([][3]int, len(f.Triangles)), Axis: axis}
 	for i, listed := range f.Vertices {
 		v, complete := triple(listed)
 		if !complete {
@@ -137,6 +147,28 @@ func (f snapshotFace) face() (Face, error) {
 	return face, nil
 }
 
+func axisForFile(a *Axis) *snapshotAxis {
+	if a == nil {
+		return nil
+	}
+	return &snapshotAxis{Origin: pointers([3]float64(a.Origin)), Direction: pointers([3]float64(a.Direction))}
+}
+
+func (a *snapshotAxis) axis() (*Axis, error) {
+	if a == nil {
+		return nil, nil
+	}
+	origin, complete := triple(a.Origin)
+	if !complete {
+		return nil, fmt.Errorf("the origin of the axis has %d entries, expected 3 numbers", len(a.Origin))
+	}
+	direction, complete := triple(a.Direction)
+	if !complete {
+		return nil, fmt.Errorf("the direction of the axis has %d entries, expected 3 numbers", len(a.Direction))
+	}
+	return &Axis{Origin: origin, Direction: direction}, nil
+}
+
 // checkSnapshot is the rule for the reader and the writer.
 func checkSnapshot(snap Snapshot) error {
 	if snap.BodyKey == "" {
@@ -149,12 +181,19 @@ func checkSnapshot(snap Snapshot) error {
 		if f.Key == "" {
 			return fmt.Errorf("face %d has the key %q, expected the key of the face", i, f.Key)
 		}
-		if err := f.check(); err != nil {
+		if err := f.checkWithAxis(); err != nil {
 			return fmt.Errorf("face %q: %w", f.Key, err)
 		}
 	}
 	_, err := facesByKey(snap)
 	return err
+}
+
+func (f Face) checkWithAxis() error {
+	if err := f.check(); err != nil || f.Axis == nil {
+		return err
+	}
+	return f.Axis.check()
 }
 
 func pointers[T float64 | int](values [3]T) []*T {

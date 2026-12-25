@@ -170,8 +170,18 @@ func loopPoints(f Face, loop []int) []Point {
 // times the area in that plane.
 func loopNormal(points []Point) Point {
 	var sum Point
-	for i := 1; i+1 < len(points); i++ {
-		sum = sum.plus(triangleNormal([3]Point{points[0], points[i], points[i+1]}))
+	for _, t := range fan(points) {
+		sum = sum.plus(triangleNormal(t))
 	}
 	return sum
+}
+
+// fan gives the triangles from the first point to each side of a loop. In a loop that is
+// not convex, some of them are turned over, and only the sum of all is correct.
+func fan(points []Point) [][3]Point {
+	var triangles [][3]Point
+	for i := 1; i+1 < len(points); i++ {
+		triangles = append(triangles, [3]Point{points[0], points[i], points[i+1]})
+	}
+	return triangles
 }
