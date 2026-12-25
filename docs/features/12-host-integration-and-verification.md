@@ -56,7 +56,7 @@ No published build of the desktop has API 0.172: the newest nightly build is fro
 
 #### Items That `next/live` Has
 
-The branch `rust` has none of these commits. The [live tests](../verification/workbench.md) used the items of M1 with a build of commit 2c4865d44, which is an ancestor of `next/live`. No live test of Flow used commit 701d52a39.
+The branch `rust` has none of these commits. The [live tests](../verification/workbench.md) used the items of M1 with a build of commit 2c4865d44, which is an ancestor of `next/live`, and then with a private build of the unchanged commit 701d52a39. This build has API 0.172 itself.
 
 | Host item | Issue | Commits on `next/live` | Necessary for |
 |---|---|---|---|
@@ -71,7 +71,7 @@ The branch `rust` has none of these commits. The [live tests](../verification/wo
 
 #### Gaps of the Host
 
-We saw these gaps with a build of commit 2c4865d44 or in the source. The source of `next/live` at commit 701d52a39 does not correct them, but nobody measured the pause of the first text again. "No issue yet" means that a search of the tracker found none.
+We saw these gaps with a build of commit 2c4865d44 or in the source. The source of `next/live` at commit 701d52a39 does not correct them. With a build of this commit, the opening of the workbench had a pause of 747 ms, but nobody measured the pause of the first text alone again. "No issue yet" means that a search of the tracker found none.
 
 | Gap | Issue | Effect on Flow |
 |---|---|---|
@@ -84,6 +84,7 @@ We saw these gaps with a build of commit 2c4865d44 or in the source. The source 
 | The readout control cuts a long value | no issue yet | Flow uses labels |
 | The footer of a panel is below all its controls, so it can be out of view | no issue yet | **Solve** and **Stop** are in the header |
 | Letters outside ASCII show as "?", except a short list of symbols such as ° and × (`crates/gui/src/ui_scale.rs`) | no issue yet | A name that the user gives can show "?" |
+| The calls for client graphics and legends have no document (`clientGraphics.set`, `clientGraphics.delete`, and the calls for a legend). They work only on the document in front | no issue yet | After **Finish Flow**, the arrows, lids, and colors in a document behind it go away when this document comes to the front. After a deactivation, no code of Flow runs, and they can stay until the document closes. Flow needs a delete with a document ID, or the host must remove the graphics of an add-in that it deactivates |
 | An event that comes after a deactivation gives an error in the status bar | no issue yet | No loss, only the text |
 | In the browser build, the pane, the menu row, and the windows stay after a deactivation. The cause is in `wasmaddin` of `Oblikovati.API`: it holds its lock during `Deactivate`, and each host call needs this lock | no issue yet | Known from the source and from unit tests. Nobody tested it in a browser |
 | A click on a plot point does not go to the add-in. The contract has the keys since API 0.172, but the host does not connect them | #4412 | M3 design points |
