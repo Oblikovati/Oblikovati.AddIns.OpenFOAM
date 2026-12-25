@@ -67,7 +67,7 @@ This study gives the pressure drop of water in a pipe.
 | Complete | The run came to its end, and its values are stable |
 | Not converged | The run came to its end, but its values are not reliable. The inspector tells the reason |
 | Diverged | The numbers of the solver grew without a limit. Do not use the values |
-| Stopped | You stopped the run. Its values are not final |
+| Stopped | You stopped the run, or the desktop or the add-in ended during it. Its values are not final |
 | Failed | The run gave no usable result. The inspector tells the reason |
 | Stale | The study or the part changed after the run. Solve again |
 

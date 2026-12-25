@@ -129,7 +129,7 @@ Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
 | US-08.05 | a table with pressure drop, pressures, flow rates, and flow error | forces and coefficients, and the definition of each value |
 | US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model, and the methods `flow.*` |
 | US-10.08 | a run through MCPBridge that uses the panels of Flow | the methods `flow.*`. MCPBridge has no tool for **OK** in a task panel |
-| US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` | a test that starts `Allrun`, and a command in the workbench |
+| US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` | a test that runs `Allrun` with real OpenFOAM, and a command in the workbench |
 | US-12.01 | OpenFOAM runs in its own processes, and the live tests stop, close, and crash during a run | the case export in the browser build, and a test in a browser |
 | US-12.03 | the page for the [laminar pipe](../verification/laminar-pipe.md) on v2606 and v2612 | the cases of the later physics models |
 | US-12.04 | the [list of the host items](12-host-integration-and-verification.md#f123--host-prerequisites) with their state | an issue and a host test for each gap |

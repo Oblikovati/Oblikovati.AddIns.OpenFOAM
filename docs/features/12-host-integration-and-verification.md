@@ -61,12 +61,12 @@ The branch `rust` has none of these commits. The [live tests](../verification/wo
 | Host item | Issue | Commits on `next/live` | Necessary for |
 |---|---|---|---|
 | API 0.172 in the desktop | no issue yet | 4dc7c093e. Its new functions are not connected | M1 workbench: without it, the desktop does not load Flow |
-| Add-in state stays between calls, and events of the workspace | #4387 | 0e96c5ad4 | M1 workbench |
+| Add-ins get the events of the workspace, so their commands start. By its source, `rust` already keeps the state of an add-in between calls | #4387 | 0e96c5ad4 | M1 workbench |
 | Dockable windows and task panels are drawn | #4411 | a5f519427, 18d090551 | M1 workbench |
 | Client graphics and legends are drawn | #4389 | 398c515ae, 76f4ded65, fb0365560, e11ba05b9 | M1 results |
 | `body.list` face keys have the facet order | #4418 | dd4723f80 | M1 patches |
 | Correct direction of reversed faces | #4419 | e06963192 | M1 inside point and forces |
-| Modal dialogs and add-in methods are served | #4391 | 99b9b191f | M1 workbench |
+| Modal dialogs are drawn, and `addins.callAutomation` gets to the add-in | #4391 | a5f519427, 23dc67bd9 | M1 workbench |
 | Add-in to add-in automation | #4415 | 23dc67bd9 | M1 hand-off |
 
 #### Gaps of the Host
@@ -99,7 +99,7 @@ These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0. They are important for F1
 |---|---|
 | `capture_window` and `capture_viewport` report a failure although the picture is there. The tool accepts only a file that is newer than the answer (`bridge/viewport.go`) | no issue yet |
 | No tool presses **OK** in a task panel | no issue yet |
-| `addins_call_automation` refuses a JSON object as `args` | no issue yet. MCPBridge#113 is about the same methods, but it does not name this defect |
+| `addins_call_automation` refuses a JSON object as `args` | MCPBridge#112 has the same cause: the schema comes from the Go fields, and `args` is a `json.RawMessage`. Its list of tools does not have this one. MCPBridge#113 is about the same methods |
 
 ---
 

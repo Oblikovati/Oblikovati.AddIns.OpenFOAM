@@ -143,7 +143,7 @@ Flow does not correct these. The table gives the effect on a user of Flow.
 |---|---|
 | No ribbon, gallery, or Finish button for an add-in | The entry is only in the context menu of the part. A new user does not find it without the manual |
 | No add-in panels in **View ▸ User Interface** | A closed panel comes back only with **Open Flow workbench** |
-| The first text and the first clear surface of a new desktop stop the window for 0.45 s to 0.63 s and for 0.22 s | The first opening of the workbench has a pause of 0.7 s to 0.8 s, and of more than 1 s with a high load |
+| The first text and the first clear surface of a new desktop stop the window for 0.45 s to 0.63 s and for 0.22 s | The first opening of the workbench has a pause of 0.7 s to 0.9 s, and of more than 1 s with a high load |
 | One answer for each frame of the window | Work with many calls is slow, approximately 70 ms for each call |
 | A late event after a deactivation | The status bar says "ObkAddInNotify in state Inactive: expected Active". Nothing is lost |
 | The readout control cuts long values | Flow uses labels |
