@@ -109,9 +109,11 @@ func (w *workbench) addMenu() error {
 }
 
 // open enters the workbench. Only a part has a flow domain, so without one it shows nothing.
+// In an open workbench it shows each surface again, because the user can close the inspector,
+// and the button to finish is on it.
 func (w *workbench) open() error {
 	if w.inside {
-		return nil
+		return w.showSurfaces()
 	}
 	front, found, err := w.link.ActiveDocument()
 	if err != nil {

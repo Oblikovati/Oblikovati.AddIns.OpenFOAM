@@ -23,7 +23,7 @@ We loaded the add-in in the live desktop on 2026-12-25.
 - The entry is less visible until the host draws the ribbon: a user must know the context menu of the part. The user manual must name it.
 - The start registers the commands, the environment, and the menu row. It makes no pane and no window.
 - **Flow.Open** needs a part in front. Without one, it makes nothing and the status bar shows "Open a part to use Flow."
-- **Flow.Open** makes the pane and the inspector, and then activates the environment. A second **Flow.Open** does nothing while the workbench is open.
+- **Flow.Open** makes the pane and the inspector, and then activates the environment. While the workbench is open, **Flow.Open** shows each closed surface again: the window has a control to close the inspector, and **Finish Flow** is on it.
 - **Flow.Finish** is in the header of the inspector. It leaves the environment and removes the pane, the inspector, and the result from the view.
 - Each button starts a command with a registered ID. When the host draws the ribbon, the same commands appear there without a change of the add-in.
 - A command cannot be removed from the host. The add-in reads `commands.list` first and registers only the missing commands.

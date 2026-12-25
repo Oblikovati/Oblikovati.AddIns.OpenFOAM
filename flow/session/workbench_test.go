@@ -3,6 +3,7 @@
 package session_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -180,11 +181,46 @@ func TestOpenNeedsAPart(t *testing.T) {
 func TestOpenTwice(t *testing.T) {
 	b := newBench(t)
 	b.command("Flow.Open")
-	from := len(b.desk.Calls())
 	b.command("Flow.Open")
-	if got := b.desk.Calls()[from:]; !slices.Equal(got, []string{wire.MethodCommandsExecute}) {
-		t.Errorf("got the calls %q, want only the command of the test", got)
+	b.expectOpen(true)
+	b.expectSurfaces(true)
+	if got := count(b.desk.Calls(), wire.MethodUIActivateParallelEnvironment); got != 1 {
+		t.Errorf("got %d activations, want 1: a new one sets the layout of the user back", got)
 	}
+	b.expectQuietLog()
+}
+
+// The window has a control to close the inspector, and the button to finish is on it.
+func TestOpenShowsClosedSurfacesAgain(t *testing.T) {
+	b := newBench(t)
+	b.command("Flow.Open")
+	_, err := b.host.DockableWindows().SetVisible("flow.inspector", false)
+	_, paneErr := b.host.Browser().DeletePane("flow.tree")
+	if err := errors.Join(err, paneErr); err != nil {
+		t.Fatal(err)
+	}
+	b.desk.AddAssembly("Pump") // also with a different document in front, the user can finish
+	b.command("Flow.Open")
+	b.expectSurfaces(true)
+	if window, _ := b.desk.Window("flow.inspector"); !window.Visible {
+		t.Error("the inspector is closed after Flow.Open")
+	}
+	b.command("Flow.Finish")
+	b.expectOpen(false)
+	b.expectQuietLog()
+}
+
+func TestOpenComesBackFromAnotherEnvironment(t *testing.T) {
+	b := newBench(t)
+	b.command("Flow.Open")
+	_, err := b.host.UI().RegisterParallelEnvironment(wire.EnvironmentSpec{ID: "com.x.cam", DisplayName: "CAM"})
+	_, activateErr := b.host.UI().ActivateParallelEnvironment("com.x.cam")
+	if err := errors.Join(err, activateErr); err != nil {
+		t.Fatal(err)
+	}
+	b.command("Flow.Open")
+	b.expectOpen(true)
+	b.expectSurfaces(true)
 }
 
 func TestFinishRemovesTheSurfaces(t *testing.T) {
