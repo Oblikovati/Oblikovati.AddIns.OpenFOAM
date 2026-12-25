@@ -17,6 +17,7 @@ const (
 	sayNoPart    = "Open a part to use Flow."
 	sayNoStudy   = "Select a study in the tree."
 	sayNoOpening = "Select an opening in the tree."
+	sayNoRow     = "This row is not there any more."
 )
 
 // studio has the studies of the open documents, and shows those of the part in front on the
@@ -107,11 +108,23 @@ func (s *studio) selectRow(row string) error {
 	return errors.Join(err, s.show())
 }
 
-// choose selects a row. A row of an earlier tree can name a study that is not there any more.
-func (s *studio) choose(row string) {
-	if s.front != nil {
-		s.front.choose(row)
+// choose selects a row, and is false when it is not there any more. Without a part in front,
+// only the rows above the studies are there.
+func (s *studio) choose(row string) bool {
+	if s.front == nil {
+		id, _ := panels.ParseRow(row)
+		return id == ""
 	}
+	return s.front.choose(row)
+}
+
+// workOnRow is an item in the menu of a row. The menu can be from an earlier tree, and the work
+// must not go to the selected study then.
+func (s *studio) workOnRow(row string, work func(*studio) error) error {
+	if !s.choose(row) {
+		return errors.Join(s.bench.say(sayNoRow), s.show())
+	}
+	return work(s)
 }
 
 func (s *studio) view() panels.View {

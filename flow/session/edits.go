@@ -4,10 +4,12 @@ package session
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
 
@@ -150,6 +152,15 @@ func (b *openBook) keepText(study, control, text string) {
 		b.texts[study] = map[string]string{}
 	}
 	b.texts[study][control] = text
+}
+
+// forgetTexts drops the texts of the conditions that the study does not have any more. Nobody
+// could correct them.
+func (b *openBook) forgetTexts(of study.Study) {
+	maps.DeleteFunc(b.texts[of.ID], func(control, _ string) bool {
+		id, isOfOne := panels.ConditionOf(control)
+		return isOfOne && !slices.ContainsFunc(of.Conditions, func(c study.Condition) bool { return c.ID == id })
+	})
 }
 
 // sortTexts divides the texts of the user into those that are in the study and those that the

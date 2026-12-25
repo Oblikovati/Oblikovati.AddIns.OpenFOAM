@@ -90,12 +90,53 @@ func TestOwnSaveIsNotStale(t *testing.T) {
 		b.menu(panels.StudyRow("S1"), "copy")
 		b.desk.SelectNode("flow.tree", panels.StudyRow("S1"))
 		b.flow.Settle()
+		b.pause(time.Second)
 		before := b.readings()
 		b.key("name", "Pipe at 20 °C")
 		b.pause(time.Minute)
-		if got := b.readings() - before; got != 0 {
-			t.Errorf("got %d readings after a save of Flow, want none", got)
+		if got := b.readings() - before; got != 1 {
+			t.Errorf("got %d readings after a save of Flow, want 1", got)
 		}
+		if got := b.book().Entries[0].Study.Name; got != "Pipe at 20 °C" {
+			t.Errorf("got the name %q in the document", got)
+		}
+		b.expectBadge(panels.StudyRow("S1"), "Complete")
+	})
+}
+
+// A name does not change the result, so only the part can make these results stale. The host
+// can send no event for a save of Flow, or one event for the save and a change of the part.
+func TestChangeOfThePartAfterAnOwnSaveIsStale(t *testing.T) {
+	solved(t, func(b bench) {
+		b.loseEvents(1)
+		b.key("name", "Without an event")
+		b.pause(time.Minute)
+		b.expectBadge(panels.StudyRow("S1"), "Complete")
+		b.desk.ReplaceGeometry(1, widerPipe())
+		b.pause(time.Second)
+		b.expectBadge(panels.StudyRow("S1"), "Stale")
+	})
+}
+
+func TestOneEventForAnOwnSaveAndAChangeIsStale(t *testing.T) {
+	solved(t, func(b bench) {
+		b.loseEvents(1)
+		b.key("name", "With one event for two changes")
+		b.pause(400 * time.Millisecond) // the end of the typing: the save, without its event
+		b.desk.ReplaceGeometry(1, widerPipe())
+		b.pause(500 * time.Millisecond)
+		b.expectBadge(panels.StudyRow("S1"), "Stale")
+	})
+}
+
+// loseEvents drops the next events about a change of a document on their way to Flow.
+func (b bench) loseEvents(number int) {
+	b.desk.OnEvent(func(raw []byte) {
+		if number > 0 && strings.Contains(string(raw), wire.EventModelChanged) {
+			number--
+			return
+		}
+		b.flow.Notify(raw)
 	})
 }
 
@@ -215,7 +256,7 @@ func TestEstimateFollowsTheMesh(t *testing.T) {
 	inTime(t, func(b bench) {
 		before, readings := b.control("estimate").Text, b.readings()
 		b.key("cells", "20")
-		b.pause(time.Second)
+		b.pause(500 * time.Millisecond) // the value is saved, and the part is not read again yet
 		if got := b.control("estimate").Text; got == before || got == "not known" || b.readings() != readings {
 			t.Errorf("got the estimate %q after %q and %d readings, want a new number without a reading", got, before, b.readings()-readings)
 		}

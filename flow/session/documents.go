@@ -25,7 +25,6 @@ type openBook struct {
 	book     studybook.Book
 	raw      string                       // the text in the document, as Flow last read or wrote it
 	read     bool                         // raw is known
-	echoes   int                          // own saves whose event did not come yet
 	locked   string                       // why nothing can change, or ""
 	selected string                       // study ID
 	row      string                       // the selected row of the tree
@@ -50,7 +49,7 @@ func (s *studio) look() error {
 	}
 	b := s.bookOf(document)
 	if b != s.front { // the changes of the time behind a different document are not known
-		s.front, b.echoes = b, 0
+		s.front = b
 		b.change++
 	}
 	return errors.Join(s.readAgain(b), s.readBodies(b))
@@ -89,7 +88,7 @@ func (s *studio) adopt(b *openBook, raw string) {
 	if err != nil {
 		s.deps.Log.Warn("the studies of a document cannot be read", "error", err)
 	}
-	b.raw, b.read, b.echoes, b.book, b.locked = raw, true, 0, book, lockReason(err)
+	b.raw, b.read, b.book, b.locked = raw, true, book, lockReason(err)
 	b.texts = map[string]map[string]string{}
 	b.repairSelection()
 	s.dropTyping(b)
@@ -131,7 +130,6 @@ func (s *studio) save(b *openBook) error {
 		return err
 	}
 	b.raw = raw
-	b.echoes++
 	if len(raw) > studybook.LargeBook {
 		return s.bench.say(sayLargeBook)
 	}
@@ -168,9 +166,9 @@ func (s *studio) closed(document uint64) error {
 	return s.lookAndShow()
 }
 
-// modelChanged comes after each change of a document. The event has only the name of the
-// document, so the text of the studies tells what changed: the same text after a save is the
-// event of this save, and a different one is an undo or a different program.
+// modelChanged comes after each change of a document, also after a save of Flow. The event has
+// only the name of the document, and one event can be for two changes. Thus Flow reads the
+// studies and later the part after each one, and their contents tell what changed.
 func (s *studio) modelChanged() error {
 	b := s.front
 	if !s.bench.inside || b == nil {
@@ -179,23 +177,27 @@ func (s *studio) modelChanged() error {
 	if err := s.readAgain(b); err != nil {
 		return err
 	}
-	if b.echoes > 0 {
-		b.echoes--
-		return nil
-	}
 	s.partChanged(b)
 	return s.show()
 }
 
-func (b *openBook) choose(row string) {
-	id, _ := panels.ParseRow(row)
-	if _, found := b.book.Find(id); id != "" && !found {
-		return
+// choose is false, and changes nothing, for a study or an opening that is not there any more.
+func (b *openBook) choose(row string) bool {
+	id, patch := panels.ParseRow(row)
+	if id == "" {
+		b.row = row
+		return true
 	}
-	b.row = row
-	if id != "" {
-		b.selected = id
+	entry, found := b.book.Find(id)
+	if !found || patch != "" && !hasOpening(entry.Study, patch) {
+		return false
 	}
+	b.row, b.selected = row, id
+	return true
+}
+
+func hasOpening(s study.Study, patch study.PatchID) bool {
+	return slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return o.Patch == patch })
 }
 
 // repairSelection is for studies and openings that are not there any more.
@@ -206,8 +208,7 @@ func (b *openBook) repairSelection() {
 		return
 	}
 	id, patch := panels.ParseRow(b.row)
-	hasPatch := slices.ContainsFunc(entry.Study.Openings, func(o study.Opening) bool { return o.Patch == patch })
-	if id != "" && (id != b.selected || patch != "" && !hasPatch) {
+	if id != "" && (id != b.selected || patch != "" && !hasOpening(entry.Study, patch)) {
 		b.row = panels.StudyRow(b.selected)
 	}
 }

@@ -3,6 +3,7 @@
 package session_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -254,5 +255,31 @@ func TestWallConditionsStayAfterTheRemovalOfAnOpening(t *testing.T) {
 	conditions := b.book().Entries[0].Study.Conditions
 	if len(conditions) != 2 || conditions[1].ID != "slip" {
 		t.Errorf("got the conditions %+v, want the inlet and the wall", conditions)
+	}
+}
+
+// The menu of an earlier tree can name a row that is not there any more. The selected study
+// must not take its place.
+func TestMenuOfARowThatIsGone(t *testing.T) {
+	for _, c := range []struct{ row, item string }{
+		{"study/GONE", panels.MenuDelete}, {"study/GONE", panels.MenuCopy}, {panels.OpeningRow("GONE", "L0001"), panels.MenuRemove},
+		{panels.OpeningRow("S1", "L0009"), panels.MenuRemove},
+	} {
+		t.Run(c.item+" "+c.row, func(t *testing.T) {
+			b := openWith(t, pipeEntry())
+			b.desk.SelectNode("flow.tree", panels.OpeningRow("S1", "L0001"))
+			b.flow.Settle()
+			before := b.stored()
+			b.flow.Notify(fmt.Appendf(nil, `{"type":"browser.node","pane":"flow.tree","node":%q,"gesture":"menu","menuItem":%q}`, c.row, c.item))
+			b.flow.Settle()
+			if b.stored() != before {
+				t.Errorf("got the studies %s, want no change", b.stored())
+			}
+			b.expectStatus("This row is not there any more.")
+			if row, _ := b.row(panels.OpeningRow("S1", "L0001")); !row.Selected {
+				t.Error("the selection changed, want the row from before")
+			}
+			b.expectQuietLog()
+		})
 	}
 }

@@ -124,7 +124,7 @@ func copyName(name string) string {
 	return string(letters[:min(len(letters), panels.LongestName-len(suffix)-len(" 9999"))]) + suffix
 }
 
-// removeOpening also removes the conditions of the opening.
+// removeOpening also removes the conditions of the opening, with the texts of their controls.
 func (s *studio) removeOpening() error {
 	b, entry, err := s.chosen()
 	if entry == nil || err != nil {
@@ -136,6 +136,7 @@ func (s *studio) removeOpening() error {
 	}
 	entry.Study.RemoveOpening(patch)
 	entry.Study.Conditions = slices.DeleteFunc(entry.Study.Conditions, func(c study.Condition) bool { return c.Patch == patch })
+	b.forgetTexts(entry.Study)
 	b.repairSelection()
 	return s.saveAndShow(b)
 }

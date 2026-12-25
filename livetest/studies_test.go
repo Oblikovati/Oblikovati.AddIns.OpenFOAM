@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +190,29 @@ func TestTypeWithRealKeys(t *testing.T) {
 	d.Picture("undone")
 }
 
+// The host writes the file before Flow gets the event of the command. The last value is thus not
+// in the file, but the document counts as changed, and the host does not close it silently.
+func TestSaveDirectlyAfterAKey(t *testing.T) {
+	d := Open(t)
+	d.pipeWithWater()
+	documents, id := d.Client().Documents(), d.activeDocument()
+	saved, err := documents.SaveAs(id, d.path("early.opd"))
+	d.check("save the document", err)
+	d.Mouse(1400, 618, LeftButton) // behind the text 0.1 of the inlet
+	d.xdotool("key", "5", "key", "ctrl+s")
+	d.WaitFor("the saved value", answerLimit, func() bool { return d.inletValue() == 0.15 })
+	if _, err := documents.Close(id, false); err == nil || !strings.Contains(err.Error(), "unsaved changes") {
+		t.Fatalf("got the error %v from the close, want one about unsaved changes", err)
+	}
+	_, err = documents.Close(id, true)
+	d.check("close the document", err)
+	_, err = documents.Open(wire.OpenDocumentArgs{FullDocumentName: saved.FullDocumentName, Visible: true})
+	d.check("open the document", err)
+	if got := d.inletValue(); got != 0.1 {
+		t.Errorf("got the value %v in the file, want 0.1 from before the key", got)
+	}
+}
+
 func TestQuestionBeforeADelete(t *testing.T) {
 	d := Open(t)
 	entry := d.waterStudy(d.Pipe(10, 16, 100))
@@ -253,9 +277,9 @@ func (d *Desktop) setLength(name, expression string) {
 	d.check("change "+name, err)
 }
 
-// The facets of the live kernel must be equal after a change and its reverse.
-func TestChangedPartMakesTheResultStale(t *testing.T) {
-	d := Open(t)
+// solvedPipe opens the workbench on a study with a result that belongs to the part.
+func (d *Desktop) solvedPipe() {
+	d.t.Helper()
 	entry := d.waterStudy(d.Pipe(10, 16, 100))
 	snap, err := hostlink.New(d.line).ReadForStudy(entry.Study, entry.BodyKey)
 	d.check("read the pipe", err)
@@ -263,6 +287,28 @@ func TestChangedPartMakesTheResultStale(t *testing.T) {
 	d.store(entry)
 	d.openFlow()
 	d.waitForBadge("Complete")
+}
+
+// The value is the name, because each other one makes the result stale also without a change of
+// the part.
+func TestChangedPartAfterAnOwnSaveIsStale(t *testing.T) {
+	d := Open(t)
+	d.solvedPipe()
+	d.setValue("name", "New name")
+	d.WaitFor("the saved name", answerLimit, func() bool { return d.book().Entries[0].Study.Name == "New name" })
+	time.Sleep(time.Second) // Flow reads the part again after its own save
+	if got := d.badge(panels.StudyRow("SLIVE")); got != "Complete" {
+		t.Errorf("got the badge %q after a new name, want Complete", got)
+	}
+	d.setLength(PipeLength, "120 mm")
+	d.waitForBadge("Stale")
+	d.Picture("stale")
+}
+
+// The facets of the live kernel must be equal after a change and its reverse.
+func TestChangedPartMakesTheResultStale(t *testing.T) {
+	d := Open(t)
+	d.solvedPipe()
 	d.setLength(PipeLength, "120 mm")
 	d.waitForBadge("Stale")
 	d.Picture("stale")

@@ -68,7 +68,9 @@ func (s *Session) workFor(raw []byte) (func(), error) {
 }
 
 // commandStarted also comes for a disabled command, so the work itself checks the state. A
-// command of the host can be a save of the document, which must have the last value.
+// command of the host ends the typing, so that its value is in the document soon. It is too late
+// for a save of the document: the host has written the file before this event comes, and the
+// value then makes the document a changed one again.
 func (s *Session) commandStarted(e wire.CommandStartedEvent) func() {
 	if c := commandWith(e.Command); c.work != nil {
 		return s.studio.command(c.failure, c.work)
@@ -122,10 +124,7 @@ func (s *Session) rowChosen(e wire.BrowserNodeEvent) func() {
 	if !known {
 		return nil
 	}
-	return s.studio.command(c.failure, func(owner *studio) error {
-		owner.choose(e.Node)
-		return c.work(owner)
-	})
+	return s.studio.command(c.failure, func(owner *studio) error { return owner.workOnRow(e.Node, c.work) })
 }
 
 // command is a request of the user. When it succeeds without a message, the message of the

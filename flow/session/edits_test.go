@@ -3,6 +3,7 @@
 package session_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -193,11 +194,13 @@ func TestDraftGoesAwayWithItsOpening(t *testing.T) {
 	inTime(t, func(b bench) {
 		b.key("value:outlet", "x")
 		b.pause(time.Second)
+		if got := b.missing(); !slices.Equal(got, []string{"Outlet 1: Correct the marked entry."}) {
+			t.Fatalf("got the texts %q, want only the draft of the outlet", got)
+		}
 		b.menu(panels.OpeningRow("S1", "L0002"), "remove")
-		for _, text := range b.missing() {
-			if strings.Contains(text, "correct") {
-				t.Errorf("got the text %q for a control that is not there", text)
-			}
+		want := []string{"Add an inlet and an outlet.", "One opening needs a pressure. Make one opening an outlet with a pressure."}
+		if got := b.missing(); !slices.Equal(got, want) {
+			t.Errorf("got the texts %q after the removal, want %q", got, want)
 		}
 		b.desk.Undo()
 		b.flow.Settle()
