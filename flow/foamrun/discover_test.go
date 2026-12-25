@@ -9,7 +9,10 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"oblikovati.org/flow/flow/foamrun"
 )
@@ -20,6 +23,7 @@ type fakeSystem struct {
 	globs               map[string][]string
 	calls               [][]string
 	reads               []string
+	recording           sync.Mutex
 	// during is called while a command with this program runs, for example a cancel.
 	duringProgram string
 	during        func()
@@ -43,7 +47,7 @@ func (s *fakeSystem) ReadFile(file string) ([]byte, error) {
 }
 
 func (s *fakeSystem) Output(ctx context.Context, argv ...string) ([]byte, error) {
-	s.calls = append(s.calls, argv)
+	s.record(argv)
 	if s.during != nil && slices.Contains(argv, s.duringProgram) {
 		s.during()
 	}
@@ -52,6 +56,17 @@ func (s *fakeSystem) Output(ctx context.Context, argv ...string) ([]byte, error)
 		return nil, errors.New("command failed")
 	}
 	return []byte(text), nil
+}
+
+func (s *fakeSystem) record(argv []string) {
+	s.recording.Lock()
+	defer s.recording.Unlock()
+	s.calls = append(s.calls, argv)
+}
+
+// containerRuns gives the starts of a container.
+func (s *fakeSystem) containerRuns() [][]string {
+	return slices.DeleteFunc(slices.Clone(s.calls), func(argv []string) bool { return !slices.Contains(argv, "run") })
 }
 
 // containerName gives the value of --name, or "" without one.
@@ -85,14 +100,18 @@ func (s *fakeSystem) images(engine string, names ...string) {
 	s.outputs[engine+" image ls --format {{.Repository}}:{{.Tag}}"] = strings.Join(names, "\n") + "\n"
 }
 
+// image adds an installation to an image. An image can have more than one.
 func (s *fakeSystem) image(engine, image string, api int) {
 	root := fmt.Sprintf("/usr/lib/openfoam/openfoam%d", api)
-	run := func(program string) string {
-		return engine + " run --rm --pull=never --network none --entrypoint " + program + " " + image + " "
-	}
-	s.outputs[run("ls")+"-1 /usr/lib/openfoam"] += path.Base(root) + "\n"
-	s.outputs[run("cat")+root+"/META-INFO/api-info"] = fmt.Sprintf("api=%d\npatch=0\n", api)
-	s.outputs[run("ls")+root+"/etc/openfoam"] = root + "/etc/openfoam\n"
+	s.imageText(engine, image, fmt.Sprintf("%s/META-INFO/api-info\napi=%d\npatch=0\n\n%s/etc/openfoam\n", root, api, root))
+}
+
+// imageText adds a text to the answer of the search in an image.
+func (s *fakeSystem) imageText(engine, image, text string) {
+	s.outputs[engine+" run --rm --pull=never --network none --entrypoint find "+image+
+		" -L /usr/lib/openfoam -mindepth 3 -maxdepth 3"+
+		" ( -path /usr/lib/openfoam/openfoam*/etc/openfoam -print ) -o"+
+		" ( -path /usr/lib/openfoam/openfoam*/META-INFO/api-info -print -exec cat {} ; -printf \\n )"] += text
 }
 
 func labels(runtimes []foamrun.Runtime) []string {
@@ -234,8 +253,6 @@ func TestDiscoverUsesTheNewestFolderOfAnImage(t *testing.T) {
 	system.user()
 	const image = "opencfd/openfoam-run:latest"
 	system.images("docker", image)
-	list := "docker run --rm --pull=never --network none --entrypoint ls " + image + " -1 /usr/lib/openfoam"
-	system.outputs[list] = "ThirdParty\n"
 	for _, api := range []int{2512, 2612, 2606} {
 		system.image("docker", image, api)
 	}
@@ -243,21 +260,66 @@ func TestDiscoverUsesTheNewestFolderOfAnImage(t *testing.T) {
 	if !slices.Equal(got, []string{"docker 2612 " + image}) {
 		t.Fatalf("got %q, want only the newest", got)
 	}
-	for _, call := range system.calls {
-		if strings.Contains(strings.Join(call, " "), "ThirdParty") {
-			t.Errorf("a folder without the package prefix was examined: %q", call)
+}
+
+// A start of a container takes about a second, and a computer can have many images.
+func TestDiscoverStartsOneContainerForEachImage(t *testing.T) {
+	system := fullSystem()
+	foamrun.Discover(context.Background(), system, "")
+	if runs := system.containerRuns(); len(runs) != 3 {
+		t.Fatalf("got %d containers for 3 images: %q", len(runs), runs)
+	}
+}
+
+func TestDiscoverExaminesTheImagesTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		system := fullSystem()
+		system.duringProgram, system.during = "run", func() { time.Sleep(time.Second) }
+		begin := time.Now()
+		found := foamrun.Discover(context.Background(), system, "")
+		if waited := time.Since(begin); waited != time.Second || len(found) != 6 {
+			t.Fatalf("got %d runtimes after %v, want 6 after 1s", len(found), waited)
+		}
+	})
+}
+
+// Each incomplete installation is refused, and it does not hide a good one.
+func TestDiscoverSkipsAnIncompleteFolderOfAnImage(t *testing.T) {
+	const folder = "/usr/lib/openfoam/openfoam2612"
+	for name, text := range map[string]string{
+		"no launcher":     folder + "/META-INFO/api-info\napi=2612\npatch=0\n\n",
+		"no version":      folder + "/etc/openfoam\n",
+		"a wrong version": folder + "/META-INFO/api-info\napi=x\n\n" + folder + "/etc/openfoam\n",
+		"other text":      "find: no permission\n",
+	} {
+		system := newFakeSystem()
+		system.user()
+		system.images("docker", "opencfd/openfoam-run:x")
+		system.imageText("docker", "opencfd/openfoam-run:x", text)
+		system.image("docker", "opencfd/openfoam-run:x", 2606)
+		got := labels(foamrun.Discover(context.Background(), system, ""))
+		if !slices.Equal(got, []string{"docker 2606 opencfd/openfoam-run:x"}) {
+			t.Errorf("%s: got %q, want only 2606", name, got)
 		}
 	}
+}
+
+func TestPanicOfASearchReachesTheCaller(t *testing.T) {
+	system := fullSystem()
+	system.duringProgram, system.during = "run", func() { panic("search") }
+	defer func() {
+		if recover() == nil {
+			t.Error("got no panic in the goroutine of the caller")
+		}
+	}()
+	foamrun.Discover(context.Background(), system, "")
 }
 
 func TestProbeContainersHaveDifferentNames(t *testing.T) {
 	system := fullSystem()
 	foamrun.Discover(context.Background(), system, "")
 	var names []string
-	for _, call := range system.calls {
-		if !slices.Contains(call, "run") {
-			continue
-		}
+	for _, call := range system.containerRuns() {
 		name := containerName(call)
 		if !strings.HasPrefix(name, "flow-probe-") || slices.Contains(names, name) {
 			t.Errorf("got the name %q in %q, want a new name flow-probe-...", name, call)
@@ -275,7 +337,7 @@ func TestDiscoverEndsTheProbeContainerOnACancel(t *testing.T) {
 	system.images("podman", "opencfd/openfoam-run:2606")
 	system.image("podman", "opencfd/openfoam-run:2606", 2606)
 	ctx, cancel := context.WithCancel(context.Background())
-	system.duringProgram, system.during = "cat", cancel
+	system.duringProgram, system.during = "find", cancel
 	if found := foamrun.Discover(ctx, system, ""); len(found) != 0 {
 		t.Fatalf("got %q after the cancel", labels(found))
 	}
