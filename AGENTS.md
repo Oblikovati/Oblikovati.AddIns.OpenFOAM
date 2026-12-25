@@ -82,8 +82,8 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
    - **Gate:** `make test` and `make lint` pass, coverage is above 80 %, and duplication is below 3 %.
 3. **Prove it with OpenFOAM.** Add or extend a case in `solvertest/`.
    - **Gate:** `make test-solvers` passes on all versions in the window. Do not change a limit to make a test pass.
-4. **Connect the host** (from plan 2) and drive the workflow in the desktop. Add or extend a test in `livetest/`.
-   - **Gate:** `make test-live` passes, and the pictures show no defect.
+4. **Connect the host** (from plan 2) and drive the workflow in the desktop. During the work, add or extend a test in `livetest/`. Before a pull request, drive the workflow one time with `Oblikovati.AddIns.MCPBridge`.
+   - **Gate:** `make test-live` and the run with MCPBridge pass, and the pictures show no defect.
 
 ## Context Pointers
 

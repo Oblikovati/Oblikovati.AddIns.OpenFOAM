@@ -19,29 +19,39 @@ import (
 // answerLimit is the time in which Flow does what a command asks for.
 const answerLimit = 5 * time.Second
 
-// surfaces gives the visible windows and the panes of Flow.
+func (d *Desktop) windows() []wire.DockableWindowSpec {
+	d.t.Helper()
+	listed, err := d.Client().DockableWindows().List()
+	d.check("list the windows", err)
+	return listed.Windows
+}
+
+// surfaces gives the windows and the panes of Flow that exist, also the hidden ones.
 func (d *Desktop) surfaces() []string {
 	d.t.Helper()
-	windows, err := d.Client().DockableWindows().List()
-	d.check("list the windows", err)
 	panes, err := d.Client().Browser().ListPanes()
 	d.check("list the panes", err)
-	var shown []string
-	for _, w := range windows.Windows {
-		if strings.HasPrefix(w.ID, "flow.") && w.Visible {
-			shown = append(shown, w.ID)
+	var present []string
+	for _, w := range d.windows() {
+		if strings.HasPrefix(w.ID, "flow.") {
+			present = append(present, w.ID)
 		}
 	}
 	for _, p := range panes.Panes {
 		if strings.HasPrefix(p.ID, "flow.") {
-			shown = append(shown, p.ID)
+			present = append(present, p.ID)
 		}
 	}
-	return shown
+	return present
 }
 
+// isOpen is true when both surfaces exist and the inspector is visible.
 func (d *Desktop) isOpen() bool {
-	return slices.Equal(d.surfaces(), []string{"flow.inspector", "flow.tree"})
+	d.t.Helper()
+	hidden := slices.ContainsFunc(d.windows(), func(w wire.DockableWindowSpec) bool {
+		return w.ID == "flow.inspector" && !w.Visible
+	})
+	return !hidden && slices.Equal(d.surfaces(), []string{"flow.inspector", "flow.tree"})
 }
 
 func (d *Desktop) isClosed() bool { return len(d.surfaces()) == 0 }
@@ -58,8 +68,8 @@ func TestAddInStartsQuietly(t *testing.T) {
 	if err != nil || !flow.Activated {
 		t.Fatalf("got the add-in %+v, %v, want an active one", flow, err)
 	}
-	if shown := d.surfaces(); len(shown) > 0 {
-		t.Errorf("Flow shows %q at the start, want nothing", shown)
+	if present := d.surfaces(); len(present) > 0 {
+		t.Errorf("Flow made %q at the start, want nothing", present)
 	}
 	d.Picture("start")
 }
@@ -72,6 +82,24 @@ func TestOpenWorkbench(t *testing.T) {
 	d.Picture("workbench")
 	d.execute("Flow.Finish")
 	d.WaitFor("the end of the workbench", answerLimit, d.isClosed)
+}
+
+// The window has a control that hides the inspector. A hidden window is still in the desktop.
+func TestOpenShowsAHiddenInspectorAgain(t *testing.T) {
+	d := Open(t)
+	d.Pipe(10, 16, 100)
+	d.execute("Flow.Open")
+	d.WaitFor("the open workbench", answerLimit, d.isOpen)
+	_, err := d.Client().DockableWindows().SetVisible("flow.inspector", false)
+	d.check("hide the inspector", err)
+	if d.isOpen() {
+		t.Error("the workbench counts as open with a hidden inspector")
+	}
+	if left := d.surfaces(); !slices.Equal(left, []string{"flow.inspector", "flow.tree"}) {
+		t.Errorf("got the surfaces %q with a hidden inspector, want both", left)
+	}
+	d.execute("Flow.Open")
+	d.WaitFor("the inspector", answerLimit, d.isOpen)
 }
 
 // The places are those of the window with 1440 x 900 pixels. A picture shows a wrong place.
@@ -95,8 +123,8 @@ func TestDeactivationRemovesTheWorkbench(t *testing.T) {
 	d.WaitFor("the open workbench", answerLimit, d.isOpen)
 	_, err := d.Client().AddIns().Deactivate(addInID)
 	d.check("deactivate Flow", err)
-	if shown := d.surfaces(); len(shown) > 0 {
-		t.Errorf("%q stay after the deactivation, want nothing", shown)
+	if left := d.surfaces(); len(left) > 0 {
+		t.Errorf("%q stay after the deactivation, want nothing", left)
 	}
 	_, err = d.Client().AddIns().Activate(addInID)
 	d.check("activate Flow again", err)

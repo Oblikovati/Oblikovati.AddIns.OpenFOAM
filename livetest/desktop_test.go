@@ -56,8 +56,9 @@ func TestMouseAndKeysReachTheWindow(t *testing.T) {
 	d := Open(t)
 	_, err := d.Client().Documents().Create(wire.CreateDocumentArgs{Type: "part", Name: "Input"})
 	d.check("create a part", err)
+	const inputWindow = "livetest.input"
 	_, err = d.Client().DockableWindows().Set(wire.DockableWindowSpec{
-		ID: "livetest.input", Title: "Input", Visible: true, Dock: types.DockRight,
+		ID: inputWindow, Title: "Input", Visible: true, Dock: types.DockRight,
 		Controls: []wire.PanelControlSpec{client.PanelTextBox("text", "Text", "")},
 	})
 	d.check("show a text box", err)
@@ -66,9 +67,9 @@ func TestMouseAndKeysReachTheWindow(t *testing.T) {
 	d.Mouse(1288, 212, LeftButton)
 	d.Type(text)
 	d.WaitFor("the typed text", answerLimit, func() bool {
-		listed, err := d.Client().DockableWindows().List()
-		d.check("list the windows", err)
-		return listed.Windows[0].Controls[0].Value == text
+		return slices.ContainsFunc(d.windows(), func(w wire.DockableWindowSpec) bool {
+			return w.ID == inputWindow && len(w.Controls) == 1 && w.Controls[0].Value == text
+		})
 	})
 	d.Picture("typed")
 }
