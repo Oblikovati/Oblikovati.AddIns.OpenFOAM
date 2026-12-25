@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build live && linux
+
+package livetest
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/hostlink"
+	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+func (d *Desktop) book() studybook.Book {
+	d.t.Helper()
+	raw, _, err := hostlink.New(d.line).LoadBook(d.activeDocument())
+	d.check("read the studies", err)
+	book, err := studybook.Decode(raw)
+	d.check("decode the studies", err)
+	return book
+}
+
+// control gives a control of the inspector, and false when it is not there.
+func (d *Desktop) control(id string) (wire.PanelControlSpec, bool) {
+	d.t.Helper()
+	for _, w := range d.windows() {
+		if w.ID == panels.InspectorWindow {
+			return findControl(w.Controls, id)
+		}
+	}
+	return wire.PanelControlSpec{}, false
+}
+
+func findControl(controls []wire.PanelControlSpec, id string) (wire.PanelControlSpec, bool) {
+	for _, c := range controls {
+		if c.ID == id {
+			return c, true
+		}
+		if found, ok := findControl(c.Children, id); ok {
+			return found, true
+		}
+	}
+	return wire.PanelControlSpec{}, false
+}
+
+func (d *Desktop) waitForValue(id, want string) {
+	d.t.Helper()
+	d.WaitFor("the text "+want+" in "+id, answerLimit, func() bool {
+		c, shown := d.control(id)
+		return shown && c.Value == want
+	})
+}
+
+func (d *Desktop) setValue(id, text string) {
+	d.t.Helper()
+	_, err := d.Client().DockableWindows().SetValue(panels.InspectorWindow, id, text)
+	d.check("set "+id, err)
+}
+
+// waterStudy is a complete study on the two ends of the pipe.
+func (d *Desktop) waterStudy(pipe wire.BodyInfo) studybook.Entry {
+	d.t.Helper()
+	link := hostlink.New(d.line)
+	solids, err := link.SolidBodies()
+	d.check("list the solids", err)
+	snap, err := link.ReadShape(study.Study{}, solids[0])
+	d.check("read the pipe", err)
+	s := study.New("SLIVE", "Water at 0.1 l/min")
+	s.Fluid = study.Fluid{Name: "Water", DensityKgM3: 998.2, KinematicViscosityM2S: 1.0034e-6}
+	for _, f := range snap.Faces {
+		if witness, err := domain.Witness(f, 1); err == nil && isEnd(f) {
+			s.SetWitness(s.AddOpening(f.Key, 1), witness)
+		}
+	}
+	s.Conditions = []study.Condition{
+		{ID: "in", Kind: study.ConditionFlowRateInlet, Patch: "L0001", Value: study.Quantity{Value: 0.1, Unit: "l/min"}},
+		{ID: "out", Kind: study.ConditionPressureOutlet, Patch: "L0002", Value: study.Quantity{Unit: "Pa"}},
+	}
+	return studybook.Entry{Study: s, BodyKey: pipe.Key, Fluid: studybook.FluidChoice{Library: "Water", Celsius: 20}}
+}
+
+// isEnd is true for a face at one place of the axis of the pipe.
+func isEnd(f domain.Face) bool {
+	return !slices.ContainsFunc(f.Vertices, func(p domain.Point) bool { return p[0] != f.Vertices[0][0] })
+}
+
+func (d *Desktop) store(entries ...studybook.Entry) {
+	d.t.Helper()
+	raw, err := studybook.Encode(studybook.Book{Format: studybook.Format, Entries: entries})
+	d.check("encode the studies", err)
+	d.check("store the studies", hostlink.New(d.line).SaveBook(d.activeDocument(), raw))
+}
+
+func (d *Desktop) openFlow() {
+	d.t.Helper()
+	d.execute("Flow.Open")
+	d.WaitFor("the open workbench", answerLimit, d.isOpen)
+}
+
+func TestStudyStaysInTheDocument(t *testing.T) {
+	d := Open(t)
+	d.Pipe(10, 16, 100)
+	d.execute("Flow.NewStudy")
+	d.waitForValue("name", "Study 1")
+	d.Picture("new")
+	d.setValue("fluid", "Water")
+	d.setValue("cells", "16")
+	d.setValue("name", "Cold water")
+	d.WaitFor("the saved values", answerLimit, func() bool {
+		s := d.book().Entries[0].Study
+		return s.Name == "Cold water" && s.Mesh.CellsAcrossOpening == 16
+	})
+	d.SaveCloseOpen()
+	d.openFlow()
+	d.waitForValue("name", "Cold water")
+	d.waitForValue("cells", "16")
+	d.waitForValue("fluid", "Water")
+	d.Picture("inspector")
+}
+
+// pipeWithWater opens the workbench on a complete study, and waits for the sizes of its openings.
+func (d *Desktop) pipeWithWater() {
+	d.t.Helper()
+	d.store(d.waterStudy(d.Pipe(10, 16, 100)))
+	d.openFlow()
+	d.WaitFor("the size of the inlet", answerLimit, func() bool {
+		c, shown := d.control("reynolds.L0001")
+		return shown && c.Text != "not known"
+	})
+}
+
+func (d *Desktop) inletValue() float64 { return d.book().Entries[0].Study.Conditions[0].Value.Value }
+
+func TestInspectorOfACompleteStudy(t *testing.T) {
+	d := Open(t)
+	d.pipeWithWater()
+	for id, want := range map[string]string{"diameter.L0001": "10 mm", "speed.L0001": "21.2 mm/s", "reynolds.L0001": "212"} {
+		if c, _ := d.control(id); c.Text != want {
+			t.Errorf("%s: got %q, want %q", id, c.Text, want)
+		}
+	}
+	d.WaitFor("the end of the search for OpenFOAM", startLimit, func() bool {
+		_, isSearching := d.control("noRuntime")
+		return !isSearching
+	})
+	d.Picture("complete")
+	for range 10 {
+		d.Mouse(1200, 460, WheelDown)
+	}
+	d.Picture("end")
+}
+
+// Flow sends the window again after each pause. The field must keep its focus, its cursor, and
+// the text of the user.
+func TestTypeWithRealKeys(t *testing.T) {
+	d := Open(t)
+	d.pipeWithWater()
+	d.Mouse(1400, 618, LeftButton) // behind the text 0.1 of the inlet
+	d.Type("5")
+	d.WaitFor("the saved value", answerLimit, func() bool { return d.inletValue() == 0.15 })
+	d.Type("25")
+	d.WaitFor("the value after the second pause", answerLimit, func() bool { return d.inletValue() == 0.1525 })
+	d.Type(",")
+	d.WaitFor("the message about the comma", answerLimit, func() bool {
+		c, _ := d.control("value:in")
+		return c.Value == "0.1525," && c.ValidationText != ""
+	})
+	d.Picture("draft")
+	if got := d.inletValue(); got != 0.1525 {
+		t.Errorf("got the value %v after a wrong text, want the one before it", got)
+	}
+	// The button also takes the focus from the field. A field with the focus keeps its text, and the
+	// host sends this text as a new edit.
+	for _, want := range []float64{0.15, 0.1} {
+		d.Mouse(143, 19, LeftButton) // the button "Undo"
+		d.WaitFor("the value from before", answerLimit, func() bool { return d.inletValue() == want })
+	}
+	d.waitForValue("value:in", "0.1")
+	d.Picture("undone")
+}
+
+func TestQuestionBeforeADelete(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	entry.Run = &studybook.RunSummary{StudyDigest: entry.Study.Digest(), Outcome: pipeline.Complete}
+	folder := d.path("data", "oblikovati-flow", "cases", entry.Study.ID)
+	d.check("make a case", os.MkdirAll(folder, 0o700))
+	d.check("fill the case", os.WriteFile(filepath.Join(folder, "p"), make([]byte, 2_500_000), 0o600))
+	d.store(entry)
+	d.openFlow()
+	d.execute("Flow.DeleteStudy")
+	time.Sleep(time.Second) // the contract cannot tell that a question is open
+	d.Picture("question")
+	d.Mouse(588, 447, LeftButton) // the button "Keep"
+	if _, err := os.Stat(folder); err != nil || len(d.book().Entries) != 1 {
+		t.Fatalf("got the error %v and %d studies after Keep, want both kept", err, len(d.book().Entries))
+	}
+	d.execute("Flow.DeleteStudy")
+	time.Sleep(time.Second)
+	d.Mouse(534, 447, LeftButton) // the button "Delete"
+	d.WaitFor("the end of the case", answerLimit, func() bool {
+		_, err := os.Stat(folder)
+		return os.IsNotExist(err)
+	})
+	if got := len(d.book().Entries); got != 0 {
+		t.Errorf("got %d studies after Delete, want none", got)
+	}
+	d.Picture("deleted")
+}
+
+func (d *Desktop) badge(row string) string {
+	d.t.Helper()
+	listed, err := d.Client().Browser().ListPanes()
+	d.check("read the tree", err)
+	for _, p := range listed.Panes {
+		if p.ID == panels.TreePane {
+			return badgeIn(p.Nodes, row)
+		}
+	}
+	return ""
+}
+
+func badgeIn(nodes []wire.BrowserNodeSpec, row string) string {
+	for _, n := range nodes {
+		if n.ID == row {
+			return n.BadgeText
+		}
+		if badge := badgeIn(n.Children, row); badge != "" {
+			return badge
+		}
+	}
+	return ""
+}
+
+func (d *Desktop) waitForBadge(want string) {
+	d.t.Helper()
+	d.WaitFor("the badge "+want, answerLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == want })
+}
+
+func (d *Desktop) setLength(name, expression string) {
+	d.t.Helper()
+	_, err := d.Client().Parameters().Set(wire.ParameterSetArgs{Name: name, Expression: expression})
+	d.check("change "+name, err)
+}
+
+// The facets of the live kernel must be equal after a change and its reverse.
+func TestChangedPartMakesTheResultStale(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	snap, err := hostlink.New(d.line).ReadForStudy(entry.Study, entry.BodyKey)
+	d.check("read the pipe", err)
+	entry.Run = &studybook.RunSummary{StudyDigest: entry.Study.Digest(), Fingerprint: snap.Fingerprint(), Outcome: pipeline.Complete}
+	d.store(entry)
+	d.openFlow()
+	d.waitForBadge("Complete")
+	d.setLength(PipeLength, "120 mm")
+	d.waitForBadge("Stale")
+	d.Picture("stale")
+	d.setLength(PipeLength, "100 mm")
+	d.waitForBadge("Complete")
+}

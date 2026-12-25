@@ -32,7 +32,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `flow/guard` | the only start of goroutines in the desktop; a panic is logged and stops only Flow |
 | `flow/panels` | the tree and the inspector as pure functions of a view, the edits of a study, the texts and icons |
-| `flow/session` | mailbox, state of the workbench, events of the host, start and shutdown |
+| `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, stale state, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |

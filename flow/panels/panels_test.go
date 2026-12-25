@@ -144,6 +144,23 @@ func findRow(nodes []wire.BrowserNodeSpec, id string) *wire.BrowserNodeSpec {
 	return nil
 }
 
+// The font of the host has only some signs outside ASCII. It draws a question mark for each other
+// one, for example for a small 2 or 3.
+func TestTextsHaveOnlySignsOfTheHostFont(t *testing.T) {
+	for name, v := range views() {
+		raw, err := json.Marshal(struct {
+			Pane   wire.BrowserPaneSpec
+			Window wire.DockableWindowSpec
+		}{panels.Tree(v), panels.Inspector(v)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := strings.IndexFunc(string(raw), func(r rune) bool { return r > '~' && !strings.ContainsRune("°±×–—…→←", r) }); i >= 0 {
+			t.Errorf("%s: got the text %.40s, want only signs that the host can draw", name, raw[i:])
+		}
+	}
+}
+
 func TestStateOfAStudyIsATextAndAColor(t *testing.T) {
 	running := viewOf(readyStudy())
 	running.Run = panels.RunView{StudyID: "S1", Stage: "Solving"}
@@ -293,9 +310,9 @@ func TestMeasuresNeedTheGeometry(t *testing.T) {
 	s := readyStudy()
 	controls := panels.Inspector(viewOf(s)).Controls
 	for id, want := range map[string]string{
-		"diameter.L0001": "9.99", "speed.L0001": "2", "reynolds.L0001": "20", "reynolds.L0002": "not known", "estimate": "at most 132 456",
+		"diameter.L0001": "9.99 mm", "speed.L0001": "2 mm/s", "reynolds.L0001": "20", "reynolds.L0002": "not known", "estimate": "at most 132 456",
 	} {
-		if got := controlOf(t, controls, id).Value; got != want {
+		if got := controlOf(t, controls, id).Text; got != want {
 			t.Errorf("%s: got %q, want %q", id, got, want)
 		}
 	}
@@ -303,8 +320,8 @@ func TestMeasuresNeedTheGeometry(t *testing.T) {
 	s.Openings[0].Known, s.Openings[0].DiameterM = false, 0
 	controls = panels.Inspector(viewOf(s)).Controls
 	for _, id := range []string{"diameter.L0001", "speed.L0001", "reynolds.L0001", "estimate"} {
-		if got := controlOf(t, controls, id); got.Value != "not known" || got.Unit != "" {
-			t.Errorf("%s: got %q %s, want not known", id, got.Value, got.Unit)
+		if got := controlOf(t, controls, id).Text; got != "not known" {
+			t.Errorf("%s: got %q, want not known", id, got)
 		}
 	}
 }

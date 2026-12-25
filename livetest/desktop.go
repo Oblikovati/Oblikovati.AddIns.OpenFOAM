@@ -44,6 +44,7 @@ type MouseButton int
 const (
 	LeftButton  MouseButton = 1
 	RightButton MouseButton = 3
+	WheelDown   MouseButton = 5
 )
 
 // Desktop is a running desktop with Flow as its only add-in.

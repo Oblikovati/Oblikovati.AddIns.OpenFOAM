@@ -48,30 +48,28 @@ func (f form) opening(o OpeningView, name string) wire.PanelControlSpec {
 		return group
 	}
 	c := o.Condition
-	group.Children = grid("opening."+id, []field{
+	group.Children = grid("opening."+id, append([]field{
 		{"Condition", f.choice(controlKind+c.ID, flowKindNames(), kindText(c.Kind))},
 		{"Value", f.number(controlValue+c.ID, numberText(c.Value.Value, -1))},
 		{"Unit", f.choice(controlUnit+c.ID, study.Units(c.Kind), c.Value.Unit)},
-	})
-	group.Children = append(group.Children, measures(o)...)
+	}, measures(o)...))
 	return group
 }
 
 // measures shows the Reynolds number with the two values that it comes from. The speed in an
 // opening with a pressure is a result, so its number is not known before a run.
-func measures(o OpeningView) []wire.PanelControlSpec {
+func measures(o OpeningView) []field {
 	id := string(o.Patch)
 	diameter, speed, reynolds := notKnown, notKnown, notKnown
-	diameterUnit, speedUnit := "", ""
 	if o.DiameterM > 0 {
-		diameter, diameterUnit = readable(o.DiameterM*mmPerMetre), "mm"
+		diameter = readable(o.DiameterM*mmPerMetre) + " mm"
 	}
 	if o.Known {
-		speed, speedUnit, reynolds = readable(o.SpeedMS*mmPerMetre), "mm/s", readable(o.Reynolds)
+		speed, reynolds = readable(o.SpeedMS*mmPerMetre)+" mm/s", readable(o.Reynolds)
 	}
-	return []wire.PanelControlSpec{
-		readout("diameter."+id, "Diameter", diameter, diameterUnit),
-		readout("speed."+id, "Speed", speed, speedUnit),
-		readout("reynolds."+id, "Reynolds number", reynolds, ""),
+	return []field{
+		readout("diameter."+id, "Diameter", diameter),
+		readout("speed."+id, "Speed", speed),
+		readout("reynolds."+id, "Reynolds number", reynolds),
 	}
 }

@@ -195,12 +195,12 @@ func TestLostBodyIsAFinding(t *testing.T) {
 
 func TestSizesOfTheOpenings(t *testing.T) {
 	inTime(t, func(b bench) {
-		for id, want := range map[string]string{"diameter.L0001": "9.81 mm", "speed.L0001": "2.05 mm/s", "reynolds.L0001": "20.1 ", "reynolds.L0002": "not known "} {
-			if got := b.control(id); got.Value+" "+got.Unit != want {
-				t.Errorf("%s: got %q, want %q", id, got.Value+" "+got.Unit, want)
+		for id, want := range map[string]string{"diameter.L0001": "9.81 mm", "speed.L0001": "2.05 mm/s", "reynolds.L0001": "20.1", "reynolds.L0002": "not known"} {
+			if got := b.control(id).Text; got != want {
+				t.Errorf("%s: got %q, want %q", id, got, want)
 			}
 		}
-		if got := b.control("estimate").Value; !strings.HasPrefix(got, "at most ") {
+		if got := b.control("estimate").Text; !strings.HasPrefix(got, "at most ") {
 			t.Errorf("got the estimate %q, want a number", got)
 		}
 		b.key("value:inlet", "5")
@@ -213,10 +213,10 @@ func TestSizesOfTheOpenings(t *testing.T) {
 
 func TestEstimateFollowsTheMesh(t *testing.T) {
 	inTime(t, func(b bench) {
-		before, readings := b.control("estimate").Value, b.readings()
+		before, readings := b.control("estimate").Text, b.readings()
 		b.key("cells", "20")
 		b.pause(time.Second)
-		if got := b.control("estimate").Value; got == before || got == "not known" || b.readings() != readings {
+		if got := b.control("estimate").Text; got == before || got == "not known" || b.readings() != readings {
 			t.Errorf("got the estimate %q after %q and %d readings, want a new number without a reading", got, before, b.readings()-readings)
 		}
 		b.key("cells", "200")
@@ -274,7 +274,7 @@ func TestFailedReadingIsToldOnce(t *testing.T) {
 		}
 		b.desk.Recolor(1)
 		b.pause(time.Second)
-		if got := b.control("diameter.L0001").Value; got == "not known" {
+		if got := b.control("diameter.L0001").Text; got == "not known" {
 			t.Error("the size is not known after a good reading")
 		}
 	})

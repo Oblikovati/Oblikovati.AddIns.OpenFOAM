@@ -117,7 +117,7 @@
       },
       {
        "id": "label.density",
-       "text": "Density, kg/m³"
+       "text": "Density, kg/m3"
       },
       {
        "kind": 4,
@@ -127,7 +127,7 @@
       },
       {
        "id": "label.viscosity",
-       "text": "Viscosity, mm²/s"
+       "text": "Viscosity, mm2/s"
       },
       {
        "kind": 4,
@@ -203,6 +203,30 @@
           "m3/h",
           "m3/s"
          ]
+        },
+        {
+         "id": "label.diameter.L0001",
+         "text": "Diameter"
+        },
+        {
+         "id": "diameter.L0001",
+         "text": "9.99 mm"
+        },
+        {
+         "id": "label.speed.L0001",
+         "text": "Speed"
+        },
+        {
+         "id": "speed.L0001",
+         "text": "2 mm/s"
+        },
+        {
+         "id": "label.reynolds.L0001",
+         "text": "Reynolds number"
+        },
+        {
+         "id": "reynolds.L0001",
+         "text": "20"
         }
        ],
        "columns": [
@@ -217,26 +241,6 @@
        ],
        "columnGap": 6,
        "rowGap": 4
-      },
-      {
-       "kind": 18,
-       "id": "diameter.L0001",
-       "text": "Diameter",
-       "value": "9.99",
-       "unit": "mm"
-      },
-      {
-       "kind": 18,
-       "id": "speed.L0001",
-       "text": "Speed",
-       "value": "2",
-       "unit": "mm/s"
-      },
-      {
-       "kind": 18,
-       "id": "reynolds.L0001",
-       "text": "Reynolds number",
-       "value": "20"
       }
      ]
     },
@@ -287,6 +291,30 @@
           "bar",
           "psi"
          ]
+        },
+        {
+         "id": "label.diameter.L0002",
+         "text": "Diameter"
+        },
+        {
+         "id": "diameter.L0002",
+         "text": "9.99 mm"
+        },
+        {
+         "id": "label.speed.L0002",
+         "text": "Speed"
+        },
+        {
+         "id": "speed.L0002",
+         "text": "not known"
+        },
+        {
+         "id": "label.reynolds.L0002",
+         "text": "Reynolds number"
+        },
+        {
+         "id": "reynolds.L0002",
+         "text": "not known"
         }
        ],
        "columns": [
@@ -301,25 +329,6 @@
        ],
        "columnGap": 6,
        "rowGap": 4
-      },
-      {
-       "kind": 18,
-       "id": "diameter.L0002",
-       "text": "Diameter",
-       "value": "9.99",
-       "unit": "mm"
-      },
-      {
-       "kind": 18,
-       "id": "speed.L0002",
-       "text": "Speed",
-       "value": "not known"
-      },
-      {
-       "kind": 18,
-       "id": "reynolds.L0002",
-       "text": "Reynolds number",
-       "value": "not known"
       }
      ]
     },
@@ -386,6 +395,14 @@
        "kind": 4,
        "id": "layers",
        "value": "3"
+      },
+      {
+       "id": "label.estimate",
+       "text": "Cells"
+      },
+      {
+       "id": "estimate",
+       "text": "at most 132 456"
       }
      ],
      "columns": [
@@ -400,12 +417,6 @@
      ],
      "columnGap": 6,
      "rowGap": 4
-    },
-    {
-     "kind": 18,
-     "id": "estimate",
-     "text": "Cells",
-     "value": "at most 132 456"
     }
    ]
   },
@@ -437,7 +448,16 @@
        "value": "docker 2606 opencfd/openfoam-run:2606",
        "options": [
         "docker 2606 opencfd/openfoam-run:2606"
-       ]
+       ],
+       "tooltip": "docker 2606 opencfd/openfoam-run:2606"
+      },
+      {
+       "id": "label.lastRun",
+       "text": "Last run"
+      },
+      {
+       "id": "lastRun",
+       "text": "Complete, Stale"
       }
      ],
      "columns": [
@@ -452,12 +472,6 @@
      ],
      "columnGap": 6,
      "rowGap": 4
-    },
-    {
-     "kind": 18,
-     "id": "lastRun",
-     "text": "Last run",
-     "value": "Complete, Stale"
     }
    ]
   }

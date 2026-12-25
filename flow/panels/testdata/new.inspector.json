@@ -193,6 +193,14 @@
        "kind": 4,
        "id": "layers",
        "value": "3"
+      },
+      {
+       "id": "label.estimate",
+       "text": "Cells"
+      },
+      {
+       "id": "estimate",
+       "text": "not known"
       }
      ],
      "columns": [
@@ -207,12 +215,6 @@
      ],
      "columnGap": 6,
      "rowGap": 4
-    },
-    {
-     "kind": 18,
-     "id": "estimate",
-     "text": "Cells",
-     "value": "not known"
     }
    ]
   },
@@ -244,7 +246,8 @@
        "value": "docker 2606 opencfd/openfoam-run:2606",
        "options": [
         "docker 2606 opencfd/openfoam-run:2606"
-       ]
+       ],
+       "tooltip": "docker 2606 opencfd/openfoam-run:2606"
       }
      ],
      "columns": [

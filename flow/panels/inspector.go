@@ -140,9 +140,9 @@ func (f form) choice(id string, options []string, selected string) wire.PanelCon
 	return f.locked(client.PanelDropdown(id, "", options, selected))
 }
 
-func readout(id, name, value, unit string) wire.PanelControlSpec {
-	return wire.PanelControlSpec{Kind: types.PanelReadout, ID: id, Text: name, Value: value, Unit: unit}
-}
+// readout is a row that the user cannot change. The readout control of the host puts its value
+// too far to the right in a section, so the window cuts the value. A label has no such defect.
+func readout(id, name, value string) field { return field{name, client.PanelLabel(id, value)} }
 
 func (f form) general() wire.PanelControlSpec {
 	entry := f.study.Entry
@@ -189,7 +189,7 @@ func (f form) fluid() wire.PanelControlSpec {
 		density.Enabled, viscosity.Enabled = new(false), new(false)
 		fields = append(fields, field{"Temperature, °C", f.number("temperature", numberText(entry.Fluid.Celsius, -1))})
 	}
-	return section("fluid", "Fluid", append(fields, field{"Density, kg/m³", density}, field{"Viscosity, mm²/s", viscosity}))
+	return section("fluid", "Fluid", append(fields, field{"Density, kg/m3", density}, field{"Viscosity, mm2/s", viscosity}))
 }
 
 func (f form) mesh() wire.PanelControlSpec {
@@ -201,7 +201,8 @@ func (f form) mesh() wire.PanelControlSpec {
 	return section("mesh", "Mesh", []field{
 		{"Cells across the opening", f.number("cells", numberText(float64(mesh.CellsAcrossOpening), -1))},
 		{"Layers at the walls", f.number("layers", numberText(float64(mesh.Layers), -1))},
-	}, readout("estimate", "Cells", estimate, ""))
+		readout("estimate", "Cells", estimate),
+	})
 }
 
 func (f form) solve() wire.PanelControlSpec {
@@ -210,14 +211,16 @@ func (f form) solve() wire.PanelControlSpec {
 	switch {
 	case len(f.view.Runtimes) != 0:
 		// The program belongs to the computer, so it can change also for a read-only study.
-		fields = append(fields, field{"OpenFOAM", client.PanelDropdown(ControlRuntime, "", f.view.Runtimes, f.view.Runtime)})
+		programs := client.PanelDropdown(ControlRuntime, "", f.view.Runtimes, f.view.Runtime)
+		programs.Tooltip = f.view.Runtime // the field is too narrow for the name of an image
+		fields = append(fields, field{"OpenFOAM", programs})
 	case f.view.Searching:
 		below = append(below, client.PanelLabel("noRuntime", "Flow looks for OpenFOAM on this computer."))
 	default:
 		below = append(below, client.PanelLabel("noRuntime", cmp.Or(f.view.Problem, textNoRuntime)))
 	}
 	if run := f.study.Entry.Run; run != nil {
-		below = append(below, readout("lastRun", "Last run", lastRunText(*run, f.study.Freshness), ""))
+		fields = append(fields, readout("lastRun", "Last run", lastRunText(*run, f.study.Freshness)))
 	}
 	return section("solve", "Solve", fields, below...)
 }
