@@ -146,8 +146,10 @@ func (d *Desktop) expectFreshAfterAReversedChange() {
 	d.t.Helper()
 	d.setPipeLength("120 mm")
 	d.waitForBadge("Stale")
+	d.waitForPressure("Pressure, Water at 0.1 l/min, Stale")
 	d.setPipeLength("100 mm")
 	d.waitForBadge("Complete")
+	d.waitForPressure("Pressure, Water at 0.1 l/min")
 	d.expectStates("Complete")
 	d.Picture("reversed")
 }

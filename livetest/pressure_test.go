@@ -161,11 +161,17 @@ func TestPressureWithALargeReference(t *testing.T) {
 // title.
 func (d *Desktop) solveInView(title string) {
 	d.t.Helper()
+	d.openInView()
+	d.press(panels.CommandSolve)
+	d.waitForPressure(title)
+}
+
+// openInView opens the workbench on a study that is ready, with the complete pipe in the view.
+func (d *Desktop) openInView() {
+	d.t.Helper()
 	d.openFlow()
 	d.waitForProgram()
 	d.look(types.Point{X: -3, Y: 9, Z: 21}, types.Point{X: 5.5})
-	d.press(panels.CommandSolve)
-	d.waitForPressure(title)
 }
 
 // expectPressureOfTheTable compares the largest pressure on the wall, which is at the inlet, with

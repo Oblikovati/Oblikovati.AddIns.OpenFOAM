@@ -32,26 +32,20 @@ const (
 
 // watchWindow asks the window again and again on a line of its own. The end of the watch gives
 // the longest time without an answer: the thread that draws the window also answers the calls.
-func (d *Desktop) watchWindow() (end func() pause) {
+func (d *Desktop) watchWindow() (end func() time.Duration) {
 	d.t.Helper()
 	line, err := connect(d.address())
 	d.check("open a second automation", err)
-	longest, stop := make(chan pause), make(chan struct{})
+	longest, stop := make(chan time.Duration), make(chan struct{})
 	go func() { longest <- longestAnswer(client.New(line), stop) }()
-	return func() pause {
+	return func() time.Duration {
 		close(stop)
 		defer func() { _ = line.conn.Close() }()
 		return <-longest
 	}
 }
 
-// pause is a time without an answer. Its start tells which work of the window caused it.
-type pause struct {
-	length time.Duration
-	start  time.Time
-}
-
-func longestAnswer(host *client.Client, stop <-chan struct{}) (longest pause) {
+func longestAnswer(host *client.Client, stop <-chan struct{}) (longest time.Duration) {
 	for {
 		select {
 		case <-stop:
@@ -60,11 +54,23 @@ func longestAnswer(host *client.Client, stop <-chan struct{}) (longest pause) {
 		}
 		asked := time.Now()
 		if _, err := host.Documents().List(); err != nil {
-			return pause{callLimit, asked} // no answer at all
+			return callLimit // no answer at all
 		}
-		if took := time.Since(asked); took > longest.length {
-			longest = pause{took, asked}
-		}
+		longest = max(longest, time.Since(asked))
+	}
+}
+
+// expectShortPause measures one part of the workflow. The parts are separate, because each has its
+// own cause of a pause: the first text and the first clear surface of a new desktop stop the
+// window also without Flow (ADR-0016), and the budget has an effect on the drawing only.
+func (d *Desktop) expectShortPause(part string, work func()) {
+	d.t.Helper()
+	watched := d.watchWindow()
+	work()
+	stall := watched()
+	d.t.Logf("%s: the longest answer takes %v", part, stall)
+	if stall > longestStall {
+		d.t.Errorf("%s: the window gave no answer for %v, want %v or less", part, stall, longestStall)
 	}
 }
 
@@ -74,21 +80,19 @@ func TestLargeResultIsReducedAndQuick(t *testing.T) {
 	entry := d.waterStudy(d.Pipe(10, 16, 100))
 	entry.Study.Mesh.CellsAcrossOpening, entry.Study.Mesh.MaxCells = 48, 10_000_000
 	d.store(entry)
-	quiet := d.watchWindow()
-	time.Sleep(viewPause)
-	t.Logf("without a result, the longest answer takes %v", quiet().length)
-	watched := d.watchWindow()
-	d.solveInView("Pressure, Water at 0.1 l/min, reduced")
-	stall, there := watched(), time.Now()
+	d.expectShortPause("nothing", func() { time.Sleep(viewPause) })
+	d.expectShortPause("opening", d.openInView)
+	d.expectShortPause("run", func() {
+		d.press(panels.CommandSolve)
+		d.WaitFor("the end of the run", solveLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Complete" })
+	})
+	d.expectShortPause("drawing", func() { d.waitForPressure("Pressure, Water at 0.1 l/min, reduced") })
 	d.Picture("reduced")
 	walls := d.sampledWalls()
 	inView, _ := picture.Reduce(walls, make([]float64, len(walls.Points)), picture.Budget)
-	t.Logf("%d triangles, %d in the view; the longest answer from Solve to the picture takes %v and starts %v before the picture is there", len(walls.Triangles), len(inView.Triangles), stall.length, there.Sub(stall.start))
+	t.Logf("%d triangles, %d in the view", len(walls.Triangles), len(inView.Triangles))
 	if len(walls.Triangles) <= picture.Budget {
 		t.Errorf("got %d triangles, want more than the budget of %d", len(walls.Triangles), picture.Budget)
-	}
-	if stall.length > longestStall {
-		t.Errorf("the window gave no answer for %v, want %v or less", stall.length, longestStall)
 	}
 }
 
@@ -140,7 +144,7 @@ func TestReadingOfAPartWithManyFaces(t *testing.T) {
 	d.execute(panels.CommandSolve)
 	d.WaitFor("the start of the mesher", solveLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Meshing" })
 	took := time.Since(asked)
-	t.Logf("%d faces: the mesher starts %v after Solve; the longest answer of the window takes %v", len(pipe.FaceKeys), took, watched().length)
+	t.Logf("%d faces: the mesher starts %v after Solve; the longest answer of the window takes %v", len(pipe.FaceKeys), took, watched())
 	d.Picture("manyFaces")
 	if took > readingLimit {
 		t.Errorf("the mesher starts %v after Solve, want %v or less", took, readingLimit)
