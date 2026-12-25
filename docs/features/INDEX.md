@@ -67,6 +67,60 @@ Each feature title has its milestone (M1 to M6). The roadmap describes the miles
 
 ---
 
+## State of the Stories after Plan 1
+
+Plan 1 made the engine and the command `flowcase`. It has no host connection and no panel. A story that needs the host or the panel is thus not done. The solver tests ran only on v2512, which is outside the version window. **No state below is proven for v2606 or v2612.** A state is for the story; its feature can have more acceptance criteria.
+
+### Done in the Engine
+
+| Story | What the engine does |
+|---|---|
+| US-02.04 | A version outside the window is refused before a case is written. The message names the version and the window |
+| US-03.07 | The engine finds and proves the inside point. The user types no coordinates |
+| US-05.03 | Each face without a condition is a wall without slip |
+| US-07.07 | Each run and each reported value has an outcome from evidence, and the exit code shows it |
+| US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` |
+
+### Partly Done
+
+| Story | Has now | Does not have |
+|---|---|---|
+| US-02.01 | `flowcase runtimes` finds installations and local images | a user setting and the display in the add-in |
+| US-02.02 | `-runtime LABEL` for each run; the report has the version | a choice that the study keeps |
+| US-03.01 | the fluid in the holes of a solid, from a snapshot file and the face keys | the selection of the part in the host |
+| US-03.02 | the domain kind `fluidBody`, with unit tests | a solver test and the selection in the host |
+| US-03.04 | a lid for a loop that the study file names | the click on a face |
+| US-03.05 | one patch for each CAD face, with a check of its area | values for each face in the report |
+| US-03.06 | conditions that are bound to face keys | a stable identity of a loop after a change of a dimension |
+| US-03.08 | the outcome `leak` and a file with the leak path | the display and **Add opening** |
+| US-04.02 | the Reynolds number check: above 2000 is refused | the display of the number and a recommendation of a model |
+| US-05.01 | flow rate and pressure in user units in the study file | mass flow rate, flow rate at an outlet, the panel |
+| US-05.04 | slip wall and moving wall, with unit tests | rotating wall, a solver test, the panel |
+| US-05.07 | readiness checks before the run | a check before the mesh run for a condition on a face that is not in the fluid; a solver test for each pair of inlet and outlet kinds |
+| US-06.01 | the cell count across the opening in the study file, and a limit for the estimate | one control, and the display of the estimate |
+| US-07.05 | Ctrl+C stops the solver, and it writes its fields | the button |
+| US-07.08 | the report names the condition or the patch | the step from the report to the face in the panel |
+| US-08.02 | `flowcase sample -plane` without a new solve | the manipulator and the display |
+| US-08.03 | `flowcase sample -streamlines` from an opening | seeds from a line or a point, and the display |
+| US-08.05 | pressure drop, opening pressures, flow rates, mass balance | forces and coefficients in the report |
+| US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model |
+| US-12.01 | OpenFOAM runs in its own processes, and a crash is a report | the proof in the host |
+| US-12.02 | one Go module; a test permits only the standard library | the add-in and `oblikovati.org/api` |
+| US-12.03 | [the verification page](../verification/laminar-pipe.md) | results on the versions of the window |
+
+### Not Done
+
+| Plan | Stories |
+|---|---|
+| 2 | US-01.01 to US-01.07, US-02.03, US-04.01 (there is no fluid library), US-05.02, US-06.02, US-06.04, US-07.01 to US-07.04, US-07.06, US-08.01, US-08.04, US-08.08, US-10.01, US-10.08, US-12.04, US-12.05 |
+| 3 | US-03.03, US-04.03, US-05.05, US-06.03, US-11.02 |
+| 4 | US-03.09, US-06.05, US-08.06, US-08.07, US-09.01 to US-09.04, US-10.02, US-10.05 |
+| 5 | US-04.04, US-05.06, US-10.03, US-10.04, US-10.06 |
+| 6 | US-04.05 to US-04.08, US-09.05, US-11.03, US-11.04 |
+| 7 | US-02.05 |
+
+---
+
 ## Not in Scope
 
 - Changes to OpenFOAM source code, or a copy of OpenFOAM in the add-in package.

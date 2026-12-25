@@ -14,6 +14,41 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 - **License:** GPL-3.0-or-later. Do not copy code from the GPL-2.0-only Elmer and CalculiX add-ins without the permission of the owner (ADR-0002).
 - **Name:** the product is **Oblikovati Flow**. Do not use the OpenFOAM mark as the product name.
 
+## Packages
+
+| Package | Responsibility |
+|---|---|
+| `flow/foamdict` | syntax tree and writer for OpenFOAM dictionaries |
+| `flow/study` | study types, units, JSON envelope, readiness checks |
+| `flow/domain` | facets, loops, lids, closed surface, STL, fingerprint, inside and outside points, snapshot file |
+| `flow/casegen` | study and surface to case files, source map, export, sample requests |
+| `flow/foamrun` | runtimes, version window, process start and stop |
+| `flow/foamlog` | fatal blocks, monitors, mesh tables, convergence |
+| `flow/vtp` | reader for sampled surfaces, streamlines, and leak paths |
+| `flow/pipeline` | case store, stages, evidence, outcomes, samples |
+| `flow/flowtest` | pipe geometry and fake runner for tests |
+| `cmd/flowcase` | command line: runtimes, check, export, run, sample |
+| `boundary` | test that the module imports only the standard library and itself |
+| `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
+
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`.
+
+## Make Targets
+
+| Target | Action |
+|---|---|
+| `make gate` | `spdx`, `lint`, `test`, `cover`, and `docs-lint`. Run it before each commit |
+| `make test` | unit tests: no network, no OpenFOAM, no container |
+| `make lint` | `golangci-lint` (vet, format, duplication) |
+| `make cover` | fails when the coverage of `./flow/...` is below 80 % |
+| `make spdx` | SPDX header of each Go file |
+| `make docs-lint` | markdownlint |
+| `make test-solvers` | tests that start OpenFOAM |
+
+`make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612, and no run on these versions exists yet.
+
+The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand.
+
 ## Implementation Loop
 
 1. **Ground.** Read `GLOSSARY.md`, the feature, its ADRs, and the related OpenFOAM source in `reference/OpenFOAM/` (local, not in git).

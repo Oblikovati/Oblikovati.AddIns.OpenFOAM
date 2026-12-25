@@ -12,6 +12,9 @@ The study belongs to the design and must move with the `.opd` file. The case is 
 ## Consequences
 
 - A document on a different computer has the setup and the numbers but not the fields. The panel says this and offers a new run.
-- A lock file in the case names the process. After a crash of the host, the next start finds the run, stops it or reads it, and never starts a second solver in the same folder.
+- A lock file beside the case folder (`<study ID>.lock`) names the computer, the process, and the program that runs. It is not in the case folder, because each run replaces that folder. After a crash of the host, the next start ends the program that stays (a process or a container) and then makes a new case. It does not read the old run. It never starts a second solver in the same folder, and it refuses a lock of a live process or of a different computer.
+- A crash between the start of a program and the write of the lock leaves a program that the lock does not name.
+- The stop file is only for the solver. The other programs get the end signal at once.
+- The engine of plan 1 has no document, so the path has the study ID only. The document ID comes with the host connection.
 - A settings page shows the size for each study and removes cases after a confirmation.
 - A stop signal to the Docker client does not stop the container. Each container therefore has a name that the add-in knows.

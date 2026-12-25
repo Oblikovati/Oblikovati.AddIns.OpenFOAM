@@ -14,4 +14,6 @@ The value of an integrated CFD tool is that a condition and a result belong to a
 - IDs are given once and are never used again after a deletion. A log from last week still names the correct face.
 - Lids are only in the mesh input. They use the boundary points of the face facets, so no new vertices exist on the edge.
 - Until host issue #4418 is on the main branch, the add-in calls `face.calculateFacets` for each key and does not use the order of `body.calculateFacets`.
-- Parts with many faces make many patches. The plan measures a 1,000-face part. If the cost is high, faces without a condition and without a report request go into one region, and the patch map keeps the list.
+- Parts with many faces make many patches. A pipe with 1,000 faces in the bore needed approximately 26 % more mesh time than with one face (v2512, [verification](../verification/laminar-pipe.md#cost-of-many-faces-input-for-adr-0006)). This cost is not high, so each face keeps its own region. If a later measurement shows a high cost, faces without a condition and without a report request go into one region, and the patch map keeps the list.
+- The mesher moves its points to the edge between two smooth faces only with `multiRegionFeatureSnap true`. Without it, patch areas were up to 17 % wrong. The engine compares each patch area with the CAD area after each mesh run.
+- A face that is not in the fluid gives no patch in the mesh. The report lists such faces.
