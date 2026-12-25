@@ -69,7 +69,7 @@ func (a *addIn) deps(host client.Caller) session.Deps {
 	return session.Deps{
 		Host: host, Probe: foamrun.NewSystemProbe(), Runner: foamrun.NewRunner(), Window: foamrun.TestedWindow,
 		StoreRoot: func() (string, error) { return pipeline.UserStoreRoot(runtime.GOOS, os.Getenv) },
-		Cores:     pipeline.PhysicalCores(), Log: a.log, Every: every,
+		Cores:     pipeline.PhysicalCores, Log: a.log, Every: every,
 	}
 }
 

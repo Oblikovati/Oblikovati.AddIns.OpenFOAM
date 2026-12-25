@@ -148,8 +148,8 @@ func TestOpenShowsTheWorkbench(t *testing.T) {
 			b.expectOpen(true)
 			b.expectSurfaces(true)
 			pane, _ := b.desk.Pane("flow.tree")
-			if pane.Title != "Flow" || len(pane.Nodes) != 1 || pane.Nodes[0].Label != "No study yet" {
-				t.Errorf("got the pane %+v, want one line", pane)
+			if pane.Title != "Flow" || len(pane.Nodes) != 1 || len(pane.Nodes[0].Children) != 1 || pane.Nodes[0].Children[0].Label != "No study yet" {
+				t.Errorf("got the pane %+v, want the row No study yet", pane)
 			}
 			if window, _ := b.desk.Window("flow.inspector"); !window.Visible || !slices.Equal(window.HeaderCommandIDs, []string{"Flow.Finish"}) {
 				t.Errorf("got the inspector %+v, want a visible one with the button to finish", window)

@@ -30,17 +30,14 @@ func New(log *slog.Logger, stop func()) *Guard { return &Guard{log: log, stop: s
 // Do runs work here. A panic becomes an error with the name of the task.
 //
 //	err := keeper.Do("notify", func() { flow.Notify(event) })
-func (g *Guard) Do(task string, work func()) (fault error) {
-	defer func() {
-		if cause := recover(); cause != nil {
-			found := panicFrom(cause)
-			fault = fmt.Errorf("%s: %w, expected no panic", task, found)
-			g.stop()
-			g.report(task, found)
-		}
-	}()
-	work()
-	return nil
+func (g *Guard) Do(task string, work func()) error {
+	found := panicOf(work)
+	if found == nil {
+		return nil
+	}
+	g.stop()
+	g.report(task, *found)
+	return fmt.Errorf("%s: %w, expected no panic", task, *found)
 }
 
 // report never fails: also a broken log must not end the desktop.
@@ -83,22 +80,20 @@ func (g *Guard) After(pause time.Duration, task string, work func()) *time.Timer
 //	wait := guard.Relay(stopSolver, watchIterations)
 func Relay(stop, work func()) (wait func()) {
 	ended := make(chan *caught, 1)
-	go func() {
-		defer func() {
-			var found *caught
-			if cause := recover(); cause != nil {
-				kept := panicFrom(cause)
-				found = &kept
-				stop()
-			}
-			ended <- found
-		}()
-		work()
-	}()
+	go relay(stop, work, ended)
 	return func() {
 		if found := <-ended; found != nil {
 			panic(*found)
 		}
+	}
+}
+
+// relay also answers when the work ends its goroutine, because the caller waits.
+func relay(stop, work func(), ended chan<- *caught) {
+	var found *caught
+	defer func() { ended <- found }()
+	if found = panicOf(work); found != nil {
+		stop()
 	}
 }
 
@@ -107,15 +102,24 @@ type caught struct{ reason, stack string }
 
 func (c caught) Error() string { return "panic: " + c.reason }
 
-// panicFrom must run in the deferred function that recovered, because the stack still has
-// the function that failed there. A stack has no texts of the user, only addresses. The text
-// of a panic can have one, so only the text of the Go runtime is kept.
-func panicFrom(cause interface{}) caught {
-	switch c := cause.(type) {
+// panicOf runs work, and gives its panic or nil.
+func panicOf(work func()) (found *caught) {
+	defer keepPanic(&found)
+	work()
+	return nil
+}
+
+// keepPanic is only for a defer: there the stack still has the function that failed. A stack
+// has no texts of the user, only addresses. The text of a panic can have one, so only the text
+// of the Go runtime is kept.
+func keepPanic(found **caught) {
+	switch cause := recover().(type) {
+	case nil:
 	case caught: // from Relay
-		return c
+		*found = &cause
 	case runtime.Error:
-		return caught{reason: c.Error(), stack: string(debug.Stack())}
+		*found = &caught{reason: cause.Error(), stack: string(debug.Stack())}
+	default:
+		*found = &caught{reason: fmt.Sprintf("a value of the type %T", cause), stack: string(debug.Stack())}
 	}
-	return caught{reason: fmt.Sprintf("a value of the type %T", cause), stack: string(debug.Stack())}
 }

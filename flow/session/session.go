@@ -32,7 +32,7 @@ type Deps struct {
 	Runner    foamrun.Runner
 	Window    foamrun.Window
 	StoreRoot func() (string, error) // the folder of all cases
-	Cores     int                    // the physical cores of the computer
+	Cores     func() int             // the physical cores; it reads files, so only a worker calls it
 	Log       *slog.Logger
 	Every     func(time.Duration) (<-chan time.Time, func()) // a ticker and its stop
 }
@@ -47,7 +47,8 @@ type Session struct {
 	stop     context.CancelFunc
 	patience context.Context // after its end, nobody waits for the host
 	giveUp   context.CancelFunc
-	bench    *workbench // only the goroutine of the mailbox uses it
+	bench    *workbench             // only the goroutine of the mailbox uses it
+	readers  map[string]eventReader // for each type of event
 }
 
 // New makes a session that does nothing yet.
@@ -59,6 +60,7 @@ func New(d Deps) *Session {
 	s := &Session{deps: d, mail: newMailbox(), running: running, stop: stop, patience: patience, giveUp: giveUp}
 	s.guard = guard.New(d.Log, s.Fail)
 	s.bench = &workbench{link: s.linkUntil(running, patience)}
+	s.readers = s.eventReaders()
 	return s
 }
 
@@ -73,7 +75,7 @@ func (s *Session) linkUntil(open, patience context.Context) hostlink.Link {
 func (s *Session) Start() {
 	s.guard.Go("the owner of the state", s.mail.serve)
 	s.guard.Go("the message about a failure", s.tellFailure)
-	s.mail.post(letter{work: s.register})
+	s.mail.post(s.register)
 }
 
 func (s *Session) register() {
@@ -98,7 +100,7 @@ func (s *Session) Notify(raw []byte) {
 		return
 	}
 	if work != nil {
-		s.mail.post(letter{work: work})
+		s.mail.post(work)
 	}
 }
 

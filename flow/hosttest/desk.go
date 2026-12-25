@@ -26,7 +26,8 @@ type Desk struct {
 	failures map[string][]string // the texts for the next calls of a method
 	outbox   outbox
 
-	documents    []*openDocument // the ID is the place + 1
+	documents    []*openDocument // the ID is the place + 1, and a closed one is nil
+	recent       []*openDocument // the open ones, the last active one at the end
 	active       *openDocument   // nil when no document is open
 	commands     []wire.CommandInfo
 	environments map[string]wire.EnvironmentSpec
@@ -160,7 +161,32 @@ func (d *Desk) Activate(document uint64) {
 
 func (d *Desk) bringToFront(part *openDocument) {
 	d.active = part
+	d.recent = append(withoutDocument(d.recent, part), part)
 	announce(d, documentEvent{Type: wire.EventDocumentActivated, Document: part.name, ID: part.id})
+}
+
+// CloseDocument closes a document without a question. The document that was active before it
+// comes to the front. The host sends document.closed, and document.activated only when a
+// document is left. It panics for an unknown document.
+//
+//	desk.CloseDocument(id)
+func (d *Desk) CloseDocument(document uint64) {
+	d.change(func() {
+		closed := d.mustOpen(document)
+		d.documents[document-1], d.recent = nil, withoutDocument(d.recent, closed)
+		announce(d, documentEvent{Type: wire.EventDocumentClosed, Document: closed.name, ID: closed.id})
+		if closed != d.active {
+			return
+		}
+		d.active = nil
+		if len(d.recent) != 0 {
+			d.bringToFront(d.recent[len(d.recent)-1])
+		}
+	})
+}
+
+func withoutDocument(documents []*openDocument, gone *openDocument) []*openDocument {
+	return slices.DeleteFunc(slices.Clone(documents), func(o *openDocument) bool { return o == gone })
 }
 
 // mustOpen is for the calls of a test, where a wrong number is a fault of the test.
@@ -180,7 +206,7 @@ func (d *Desk) open(document uint64) (*openDocument, error) {
 	if document == 0 {
 		return d.active, nil
 	}
-	if document > uint64(len(d.documents)) {
+	if document > uint64(len(d.documents)) || d.documents[document-1] == nil {
 		return nil, fmt.Errorf("document %d: not open", document)
 	}
 	return d.documents[document-1], nil

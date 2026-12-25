@@ -25,7 +25,7 @@ func startedOn(host client.Caller, log *bytes.Buffer) *Session {
 
 func TestSessionStopsAfterAPanic(t *testing.T) {
 	for name, fail := range map[string]func(s *Session){
-		"owner":  func(s *Session) { s.mail.post(letter{work: func() { panic("study Secret Pump") }}) },
+		"owner":  func(s *Session) { s.mail.post(func() { panic("study Secret Pump") }) },
 		"worker": func(s *Session) { s.guard.Go("a run", func() { panic("study Secret Pump") }) },
 		"shell":  func(s *Session) { s.Fail() },
 	} {

@@ -16,7 +16,7 @@ type outbox struct {
 	sending bool
 }
 
-// documentEvent is document.created and document.activated. The contract has no type for
+// documentEvent is document.created, document.activated, and document.closed. The contract has no type for
 // them. The ID is a number, and the document is only the name for the user.
 type documentEvent struct {
 	Type     string `json:"type"`
@@ -32,7 +32,8 @@ type commandEndedEvent struct {
 }
 
 type event interface {
-	documentEvent | commandEndedEvent | wire.CommandStartedEvent | wire.ModelChangedEvent | wire.EnvironmentChangedEvent | wire.DockableWindowChangedEvent | wire.ViewportPickedEvent
+	documentEvent | commandEndedEvent | wire.CommandStartedEvent | wire.ModelChangedEvent | wire.EnvironmentChangedEvent | wire.DockableWindowChangedEvent | wire.ViewportPickedEvent |
+		wire.BrowserNodeEvent
 }
 
 // OnEvent sets the function that gets each event from now on, as the Notify of an add-in.

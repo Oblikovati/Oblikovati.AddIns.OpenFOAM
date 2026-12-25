@@ -16,6 +16,9 @@ const partKind = "part"
 func (d *Desk) listDocuments(noArguments) (wire.ListDocumentsResult, error) {
 	result := wire.ListDocumentsResult{Documents: []wire.DocumentInfo{}}
 	for _, part := range d.documents {
+		if part == nil {
+			continue
+		}
 		result.Documents = append(result.Documents, wire.DocumentInfo{ID: part.id, Name: part.name, Type: part.kind, Visible: true, Active: part == d.active})
 	}
 	return result, nil

@@ -4,6 +4,7 @@ package hosttest
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -49,6 +50,16 @@ func (d *Desk) exitEnvironment(noArguments) error {
 	d.layout = d.layoutBefore
 	d.enter("")
 	return nil
+}
+
+// listEnvironments gives the base environment of the host and then those of the add-ins.
+func (d *Desk) listEnvironments(noArguments) (wire.ListEnvironmentsResult, error) {
+	listed := []wire.EnvironmentInfo{{Name: "Base", Active: d.environment == ""}}
+	for _, id := range slices.Sorted(maps.Keys(d.environments)) {
+		spec := d.environments[id]
+		listed = append(listed, wire.EnvironmentInfo{ID: id, Name: spec.DisplayName, ExitLabel: spec.ExitLabel, Ribbons: spec.Ribbons, Active: id == d.environment})
+	}
+	return wire.ListEnvironmentsResult{Environments: listed}, nil
 }
 
 func (d *Desk) enter(id string) {

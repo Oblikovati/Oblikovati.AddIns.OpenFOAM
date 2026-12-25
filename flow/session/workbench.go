@@ -25,6 +25,9 @@ const (
 	commandOpen   = "Flow.Open"
 	commandFinish = "Flow.Finish"
 
+	firstRow   = "flow"   // of the tree
+	menuFinish = "finish" // in the menu of the first row
+
 	menuKind       = "document"
 	partType       = "part"
 	openLabel      = "Open Flow workbench"
@@ -50,8 +53,10 @@ var flowCommands = []wire.CreateCommandArgs{
 // to the host, because a call that failed or got no answer can also have an effect.
 type workbench struct {
 	link                 hostlink.Link
-	pane, menu, windowed bool // the surfaces that can be in the desktop
-	inside               bool // the environment of Flow is the active one
+	pane, menu, windowed bool   // the surfaces that can be in the desktop
+	inside               bool   // the environment of Flow is the active one
+	shut                 bool   // the user closed the inspector
+	said                 string // the last message of Flow in the status bar
 }
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
@@ -66,7 +71,10 @@ func (w *workbench) registration() []func() error {
 func (w *workbench) showPane() error {
 	_, err := w.link.Client().Browser().SetPane(wire.BrowserPaneSpec{
 		ID: treePane, Title: "Flow",
-		Nodes: []wire.BrowserNodeSpec{{ID: "empty", Label: "No study yet"}},
+		Nodes: []wire.BrowserNodeSpec{{
+			ID: firstRow, Label: "Flow", Expanded: true, Menu: []wire.BrowserMenuItem{{ID: menuFinish, Label: finishLabel}},
+			Children: []wire.BrowserNodeSpec{{ID: "empty", Label: "No study yet"}},
+		}},
 	})
 	w.pane = w.pane || wasSent(err)
 	return err
@@ -120,7 +128,7 @@ func (w *workbench) open() error {
 		return err
 	}
 	if !found || front.Type != partType {
-		return tell(w.link, "Open a part to use Flow.")
+		return w.say("Open a part to use Flow.")
 	}
 	if err := w.enter(); err != nil {
 		return errors.Join(err, w.removeSurfaces())
@@ -154,6 +162,17 @@ func (w *workbench) showInspector() error {
 		Controls: []wire.PanelControlSpec{client.PanelLabel("empty", "No study is selected.")},
 	})
 	w.windowed = w.windowed || wasSent(err)
+	w.shut = err != nil
+	return err
+}
+
+// reopenInspector is for a select in the tree: the user wants to see the selected thing.
+func (w *workbench) reopenInspector() error {
+	if !w.inside || !w.shut {
+		return nil
+	}
+	_, err := w.link.Client().DockableWindows().SetVisible(inspectorWindow, true)
+	w.shut = err != nil
 	return err
 }
 
@@ -170,18 +189,40 @@ func (w *workbench) finish() error {
 	return w.clear()
 }
 
-// follow takes the environment from the event of the host. A different program can also enter
-// or leave the one of Flow.
-func (w *workbench) follow(active string) error {
-	before := w.inside
-	w.inside = active == environmentID
-	if w.inside == before {
+// finishWithoutPart ends the workbench after the last part closed. The host keeps the
+// environment then.
+func (w *workbench) finishWithoutPart() error {
+	if !w.inside {
 		return nil
 	}
-	if w.inside {
+	listed, err := w.link.Client().Documents().List()
+	if err != nil || slices.ContainsFunc(listed.Documents, func(d wire.DocumentInfo) bool { return d.Type == partType }) {
+		return err
+	}
+	return w.finish()
+}
+
+// follow is for a different program, which can also enter or leave the environment of Flow.
+// The event can be older than the last command of Flow, so it is only a reason to ask the
+// host. The host tells each change, so an event that agrees needs no question.
+func (w *workbench) follow(told string) error {
+	if (told == environmentID) == w.inside {
+		return nil
+	}
+	active, err := w.isActive()
+	if err != nil || active == w.inside {
+		return err
+	}
+	w.inside = active
+	if active {
 		return w.showSurfaces()
 	}
 	return w.clear()
+}
+
+func (w *workbench) isActive() (bool, error) {
+	listed, err := w.link.Client().Ribbon().Environments()
+	return slices.ContainsFunc(listed.Environments, func(e wire.EnvironmentInfo) bool { return e.Active && e.ID == environmentID }), err
 }
 
 // clear removes all that belongs to the open workbench.
@@ -219,6 +260,12 @@ func (w *workbench) hideResult() error {
 		_, err = graphics.DeleteLegend(resultLegend)
 	}
 	return errors.Join(deleteErr, err)
+}
+
+// say keeps the text, so that a later success can remove it from the status bar.
+func (w *workbench) say(text string) error {
+	w.said = text
+	return tell(w.link, text)
 }
 
 func tell(link hostlink.Link, text string) error {

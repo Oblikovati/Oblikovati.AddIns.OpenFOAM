@@ -98,7 +98,7 @@ func (l *logText) String() string {
 func newSession(t *testing.T, host client.Caller) (*session.Session, *logText) {
 	computer, log := quietComputer{t}, &logText{}
 	return session.New(session.Deps{
-		Host: host, Probe: computer, Runner: computer, Window: foamrun.TestedWindow, StoreRoot: computer.storeRoot, Cores: 4,
+		Host: host, Probe: computer, Runner: computer, Window: foamrun.TestedWindow, StoreRoot: computer.storeRoot, Cores: func() int { return 4 },
 		Log:   slog.New(slog.NewJSONHandler(log, nil)),
 		Every: func(time.Duration) (<-chan time.Time, func()) { return nil, func() {} },
 	}), log

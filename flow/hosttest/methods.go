@@ -31,6 +31,7 @@ var methods = map[string]answer{
 	wire.MethodUIRegisterParallelEnvironment: does((*Desk).registerEnvironment),
 	wire.MethodUIActivateParallelEnvironment: does((*Desk).activateEnvironment),
 	wire.MethodUIExitParallelEnvironment:     does((*Desk).exitEnvironment),
+	wire.MethodUIListEnvironments:            answers((*Desk).listEnvironments),
 	wire.MethodUISetWorkspaceLayout:          does((*Desk).setLayout),
 	wire.MethodUIGetWorkspaceLayout:          answers((*Desk).getLayout),
 	wire.MethodUISetContextMenu:              does((*Desk).setContextMenu),
@@ -78,7 +79,7 @@ type reply interface {
 	wire.OKResult |
 		wire.ListDocumentsResult | wire.ListDocumentInterestsResult |
 		wire.BodyListResult | wire.BodyRangeBoxResult | wire.FacetSetResult | wire.BodyFaceGeometryResult |
-		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult
+		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.ListEnvironmentsResult | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult
 }
 
 // answers makes an answer from a method of the desk that gives a result.
