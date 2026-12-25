@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"oblikovati.org/api/types"
+
 	"oblikovati.org/flow/flow/picture"
 	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/vtp"
@@ -73,5 +75,24 @@ func TestTitleWithNewStateKeepsTheOtherWords(t *testing.T) {
 	stale.Title = fresh.Title
 	if stale != fresh {
 		t.Errorf("got the legends %+v and %+v, want a difference only in the title", fresh, stale)
+	}
+}
+
+func TestLegendIsThatOfTheSurface(t *testing.T) {
+	shape := bore(t)
+	s := pressures(falling(shape, 5, 1))
+	for budget, reduced := range map[int]bool{picture.Budget: false, 100: true} {
+		_, want, err := picture.ResultSurface(shape, s, budget)
+		if got := picture.Legend(s, reduced); err != nil || got != want {
+			t.Errorf("budget %d: got the legend %+v, want %+v (error %v)", budget, got, want, err)
+		}
+	}
+}
+
+// In the other corner, the card would cover the navigation bar when the monitor makes the view low.
+func TestLegendIsInTheFreeCorner(t *testing.T) {
+	shape := bore(t)
+	if _, legend := shown(t, shape, pressures(falling(shape, 5, 1))); legend.Placement != types.LegendUpperLeft {
+		t.Errorf("got the placement %q, want %q", legend.Placement, types.LegendUpperLeft)
 	}
 }

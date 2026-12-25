@@ -40,7 +40,7 @@ func ResultSurface(p vtp.PolyData, s Shown, budget int) (wire.SetClientGraphicsA
 	if err := checkValues(p, s.Values); err != nil {
 		return wire.SetClientGraphicsArgs{}, wire.ViewportLegendSpec{}, err
 	}
-	legend := legendOf(s, len(p.Triangles) > budget)
+	legend := Legend(s, len(p.Triangles) > budget)
 	shape, values := Reduce(p, s.Values, budget)
 	graphics := wire.SetClientGraphicsArgs{ClientId: ResultClient, Lane: string(types.GraphicsLaneOverlay)}
 	graphics.Nodes = []wire.GraphicsNode{{Primitives: []wire.GraphicsPrimitive{colored(shape, values, legend.MapperName)}}}

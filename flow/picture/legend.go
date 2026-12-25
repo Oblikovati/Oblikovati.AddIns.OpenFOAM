@@ -24,15 +24,20 @@ const (
 	cutMark     = "..."
 )
 
-// legendOf has the colors with two directions only when there are values on both sides of the
-// reference. The two directions then have the same length, so equal distances from the
-// reference have colors of the same strength. An end of these colors can be no value of the
-// result, so the legend also has the largest and the smallest value.
-func legendOf(s Shown, reduced bool) wire.ViewportLegendSpec {
+// Legend is the legend of ResultSurface. After a new name or a new state of the result it is
+// enough by itself, because the colors stay the same.
+//
+// The colors have two directions only when there are values on both sides of the reference. The
+// two directions then have the same length, so equal distances from the reference have colors of
+// the same strength. An end of these colors can be no value of the result, so the legend also has
+// the largest and the smallest value.
+//
+//	legend := picture.Legend(shown, len(walls.Triangles) > picture.Budget)
+func Legend(s Shown, reduced bool) wire.ViewportLegendSpec {
 	low, high := slices.Min(s.Values), slices.Max(s.Values)
 	legend := wire.ViewportLegendSpec{
 		ID: ResultLegend, ClientID: ResultClient, Title: legendTitle(s, reduced), Unit: s.Unit,
-		MapperName: types.ColormapViridis, Min: low, Max: high,
+		MapperName: types.ColormapViridis, Min: low, Max: high, Placement: types.LegendUpperLeft,
 	}
 	if low < s.Reference && s.Reference < high {
 		reach := max(high-s.Reference, s.Reference-low)
