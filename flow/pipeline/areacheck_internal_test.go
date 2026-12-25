@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"slices"
 	"testing"
 
 	"oblikovati.org/flow/flow/domain"
@@ -26,9 +27,12 @@ func TestFaceThroughAnOpeningGivesNoAreaFault(t *testing.T) {
 		rectangle("L0002", [4]domain.Point{{9, -2, -2}, {9, 2, -2}, {9, 2, 2}, {9, -2, 2}}),
 	}
 	areas := map[study.PatchID]float64{"F0001": 4, "F0002": 40, "L0001": 14, "L0002": 13} // F0003 is dry
-	faults := areaFaults(areas, regions)
-	if len(faults) != 2 || faults[0].patch != "L0002" || faults[1].patch != "F0002" {
-		t.Fatalf("got the faults %+v, want L0002 and then F0002", faults)
+	compared := compareAreas(areas, regions)
+	if faults := compared.faults; len(faults) != 2 || faults[0].patch != "L0002" || faults[1].patch != "F0002" {
+		t.Errorf("got the faults %+v, want L0002 and then F0002", faults)
+	}
+	if want := []study.PatchID{"F0001", "L0001"}; !slices.Equal(compared.partial, want) {
+		t.Errorf("got the patches %v without a value to compare with, want %v", compared.partial, want)
 	}
 }
 

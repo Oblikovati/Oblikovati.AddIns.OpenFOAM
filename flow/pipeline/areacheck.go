@@ -9,6 +9,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/study"
@@ -37,7 +38,8 @@ func (f areaFault) difference() float64 { return (f.meshM2 - f.cadM2) / f.cadM2 
 //
 // It compares each opening and each face that is complete at the fluid. A face without
 // mesh faces is dry. A face that goes through an opening, and that opening, have only a
-// part of their area in the mesh, so there is no value to compare with.
+// part of their area in the mesh, so there is no value to compare with, and the report
+// names them.
 func (r *caseRun) checkAreas() StageReport {
 	areas, err := r.meshAreas()
 	if err != nil {
@@ -47,7 +49,9 @@ func (r *caseRun) checkAreas() StageReport {
 	if err != nil {
 		return failure(withFault("the areas of the CAD faces cannot be read", err))
 	}
-	r.warnOfAreas(areaFaults(areas, regions))
+	compared := compareAreas(areas, regions)
+	r.warnOfAreas(compared.faults)
+	r.warnOfPartialPatches(compared.partial)
 	return StageReport{Outcome: Complete}
 }
 
@@ -66,21 +70,44 @@ func (r *caseRun) meshAreas() (areas map[study.PatchID]float64, err error) {
 	return areas, err
 }
 
-// areaFaults has the worst patch first. The test for a face that goes through an
-// opening is only for the patches with a difference, because it is slow.
-func areaFaults(areas map[study.PatchID]float64, regions []domain.Region) []areaFault {
-	var faults []areaFault
+// areaComparison has the patches with a wrong area, the worst first, and the patches
+// that have no value to compare with.
+type areaComparison struct {
+	faults  []areaFault
+	partial []study.PatchID
+}
+
+// compareAreas tests only the patches with a difference for a face that goes through an
+// opening, because the test is slow.
+func compareAreas(areas map[study.PatchID]float64, regions []domain.Region) areaComparison {
+	var compared areaComparison
 	for _, region := range regions {
 		fault := areaFault{region.Patch, areas[region.Patch], region.AreaM2}
-		if fault.meshM2 == 0 || math.Abs(fault.difference()) <= areaTolerance || region.IsCut(regions) {
+		if fault.meshM2 == 0 || math.Abs(fault.difference()) <= areaTolerance {
 			continue
 		}
-		faults = append(faults, fault)
+		if region.IsCut(regions) {
+			compared.partial = append(compared.partial, region.Patch)
+			continue
+		}
+		compared.faults = append(compared.faults, fault)
 	}
-	slices.SortStableFunc(faults, func(a, b areaFault) int {
+	slices.SortStableFunc(compared.faults, func(a, b areaFault) int {
 		return cmp.Compare(math.Abs(b.difference()), math.Abs(a.difference()))
 	})
-	return faults
+	return compared
+}
+
+func (r *caseRun) warnOfPartialPatches(partial []study.PatchID) {
+	if len(partial) == 0 {
+		return
+	}
+	names := make([]string, len(partial))
+	for i, patch := range partial {
+		names[i] = string(patch) + faceOf(r.study, patch)
+	}
+	r.report.Warnings = append(r.report.Warnings, "patch area: "+strings.Join(names, ", ")+" were not compared with the CAD model, "+
+		"because a face goes through an opening: only a part of the face and of the opening is at the fluid")
 }
 
 func (r *caseRun) warnOfAreas(faults []areaFault) {

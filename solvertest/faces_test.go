@@ -97,9 +97,10 @@ func rodCase() flowCase {
 	return c
 }
 
-// TestRodThroughTheOutletGivesNoAreaWarning has two regions that are correct in the mesh
-// and that have a different area in the CAD model: the side of the rod and the outlet.
-func TestRodThroughTheOutletGivesNoAreaWarning(t *testing.T) {
+// TestRodThroughTheOutletIsNotCompared has two regions that are correct in the mesh and
+// that have a different area in the CAD model: the side of the rod and the outlet. The
+// report names them in one line, and it has no fault of an area.
+func TestRodThroughTheOutletIsNotCompared(t *testing.T) {
 	c := rodCase()
 	run := c.run(t)
 	run.mustBe(t, pipeline.Complete)
@@ -114,8 +115,9 @@ func TestRodThroughTheOutletGivesNoAreaWarning(t *testing.T) {
 	if side := areas["F0005"]; !(math.Abs(off(side, 0.5*domain.Area(c.snap.Faces[4]))) < areaLimit) {
 		t.Errorf("the side of the rod has %g m2 in the mesh, want one half of its CAD face", side)
 	}
-	if warnings := areaWarnings(t, run); len(warnings) > 0 {
-		t.Errorf("got the warnings %q, want none", warnings)
+	warnings := areaWarnings(t, run)
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "F0005") || !strings.Contains(warnings[0], "L0002") || !strings.Contains(warnings[0], "not compared") {
+		t.Errorf("got the warnings %q, want one line that says that F0005 and L0002 were not compared", warnings)
 	}
 }
 

@@ -153,7 +153,7 @@ The limit of 5 % is for the case with 200 faces. A face of the second case has o
 
 The engine makes the same comparison after each mesh run, for all openings and all walls. A difference of more than 5 % is a warning in the report, with the patch, its CAD face, and the two areas. The report lists the 10 worst patches and gives the number of all of them. The case with 1,000 faces has these warnings, and the case with 200 faces has none. The comparison needed 0.04 s for 1,000 faces, and the mesh run needed 17.8 s.
 
-A CAD face that goes through an opening is only in part at the fluid, and it takes a part of the opening. The engine does not compare such a face and such an opening. A test has a rod of 3 mm that comes out of the outlet: the side of the rod has 50 % of its CAD area in the mesh, the outlet has 90 %, and there is no warning about an area.
+A CAD face that goes through an opening is only in part at the fluid, and it takes a part of the opening. The engine does not compare such a face and such an opening, and one warning line names them with the reason. A test has a rod of 3 mm that comes out of the outlet: the side of the rod has 50 % of its CAD area in the mesh, the outlet has 90 %, and the report has only this line about areas.
 
 These tests found a defect. The mesher did not move its points to the edge between two smooth faces, and areas were up to 17 % (200 faces) and 27 % (1,000 faces) wrong. The entry `multiRegionFeatureSnap` in `snapControls` is now `true`.
 
