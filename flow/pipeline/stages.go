@@ -94,8 +94,8 @@ func (r *caseRun) nameLeak(report StageReport, logPath string) StageReport {
 		return report
 	}
 	leakFile = foamrun.CaseRelative(leakFile, r.folder)
-	if !inCase(leakFile) {
-		report.Reason = "leak: the path from the fluid to the outside is not in the case"
+	if leakFile != leakPathFile {
+		report.Reason = "leak: the path from the fluid to the outside is not at its place in the case"
 		report.addDetail("leak path file " + leakFile)
 		return report
 	}

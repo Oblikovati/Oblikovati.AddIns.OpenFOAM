@@ -219,5 +219,5 @@ func cancelledBeforeStart(ctx context.Context, end programEnd) bool {
 }
 
 func (r *caseRun) judge(end programEnd) StageReport {
-	return judgeProgram(end, r.folder, r.made.Sources)
+	return judgeProgram(end, r.folder, r.made)
 }

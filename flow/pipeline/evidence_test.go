@@ -50,13 +50,18 @@ func idOf(source *study.Source) string {
 	return source.ID
 }
 
+var judgedCase = casegen.Case{
+	Files:   []casegen.File{{Path: "0/U"}, {Path: "system/controlDict"}},
+	Sources: casegen.SourceMap{"0/U": {Kind: study.SourceCondition, ID: "inlet"}},
+}
+
 func judgeText(t *testing.T, text string, exit foamrun.Exit) StageReport {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "log.program")
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return judgeProgram(programEnd{program: "checkMesh", exit: exit, logPath: path}, "/cases/S1", casegen.SourceMap{"0/U": {Kind: study.SourceCondition, ID: "inlet"}})
+	return judgeProgram(programEnd{program: "checkMesh", exit: exit, logPath: path}, "/cases/S1", judgedCase)
 }
 
 func TestJudgeProgram(t *testing.T) {
@@ -90,7 +95,7 @@ func TestJudgeProgram(t *testing.T) {
 
 func TestJudgeProgramWithoutALog(t *testing.T) {
 	end := programEnd{program: "checkMesh", logPath: filepath.Join(t.TempDir(), "none")}
-	if got := judgeProgram(end, "/cases/S1", nil); got.Outcome != Failed || !strings.Contains(got.Detail, "none") {
+	if got := judgeProgram(end, "/cases/S1", casegen.Case{}); got.Outcome != Failed || !strings.Contains(got.Detail, "none") {
 		t.Fatalf("got %+v, want Failed with the path of the log", got)
 	}
 }

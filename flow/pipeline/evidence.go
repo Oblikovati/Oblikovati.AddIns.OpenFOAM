@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -35,7 +34,7 @@ type programEnd struct {
 
 // judgeProgram is Complete only for a program that wrote its log to the end and
 // has no fatal block. Both are possible with the exit code 0.
-func judgeProgram(end programEnd, folder string, sources casegen.SourceMap) StageReport {
+func judgeProgram(end programEnd, folder string, made casegen.Case) StageReport {
 	if end.exit.StoppedBy != "" {
 		return ofRun(StageReport{Outcome: Stopped, Reason: fmt.Sprintf("%s was stopped (%s)", end.program, end.exit.StoppedBy)}, end.err)
 	}
@@ -51,7 +50,7 @@ func judgeProgram(end programEnd, folder string, sources casegen.SourceMap) Stag
 		return faulted("the log of "+end.program+" cannot be read", err)
 	}
 	if fatal != nil {
-		return fatalReport(end.program, fatal, folder, sources)
+		return fatalReport(end.program, fatal, folder, made)
 	}
 	return judgeLastLines(end)
 }
@@ -87,25 +86,26 @@ func readFile(path string, read func(io.Reader) error) error {
 	return errors.Join(read(file), file.Close())
 }
 
-// fatalReport names the file of the fault in the reason only when it is in the case.
-func fatalReport(program string, fatal *foamlog.Fatal, folder string, sources casegen.SourceMap) StageReport {
+// fatalReport names the file of the fault in the reason only when the case has it. The detail has
+// a place that says more than the name of the file.
+func fatalReport(program string, fatal *foamlog.Fatal, folder string, made casegen.Case) StageReport {
 	message, _, _ := strings.Cut(fatal.Message, "\n")
 	report := failure(program + " ends with " + fatal.Kind)
 	report.Detail, report.Fatal = message, fatal
-	report.Source = nearestSource(fatal.File, folder, sources)
+	report.Source = nearestSource(fatal.File, folder, made.Sources)
 	if fatal.File == "" {
 		return report
 	}
-	if place := foamrun.CaseRelative(fatal.File, folder); inCase(place) {
-		report.Reason += " in " + place
-	} else {
+	place := foamrun.CaseRelative(fatal.File, folder)
+	name := caseFileOf(place, made.Files)
+	if name != "" {
+		report.Reason += " in " + name
+	}
+	if name != place {
 		report.Detail = "in " + place + ": " + message
 	}
 	return report
 }
-
-// inCase tells if a place from a log is a name in the case, and no path of the computer.
-func inCase(place string) bool { return filepath.IsLocal(filepath.FromSlash(place)) }
 
 // judgeLastLines finds a failure without a fatal block. For a container engine
 // that cannot start, for example, the reason is only in the log.

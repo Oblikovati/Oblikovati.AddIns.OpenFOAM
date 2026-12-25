@@ -151,7 +151,7 @@ func (s *sampling) take(ctx context.Context) (Samples, error) {
 	}
 	s.run.progress(StageSample, 0, 0)
 	end := s.run.programWithLog(ctx, casegen.PostProcess(s.file), s.logPath())
-	if verdict := judgeProgram(end, s.run.folder, nil); verdict.Outcome != Complete {
+	if verdict := judgeProgram(end, s.run.folder, casegen.Case{Files: []casegen.File{s.file}}); verdict.Outcome != Complete {
 		return Samples{}, sampleFault(verdict)
 	}
 	return s.read()
