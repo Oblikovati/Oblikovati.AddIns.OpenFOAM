@@ -233,6 +233,32 @@ func TestReadForStudyIsRepeatable(t *testing.T) {
 	}
 }
 
+// The check after each change of a part compares the fingerprint of a run with this one.
+func TestReadShapeHasTheSameFingerprint(t *testing.T) {
+	desk, snap := pipeDesk()
+	link, s := hostlink.New(desk), flowtest.PipeStudy(snap)
+	complete, err := link.ReadForStudy(s, "pipe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	solids, err := link.SolidBodies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := len(desk.Calls())
+	shape, err := link.ReadShape(s, solids[0])
+	if err != nil || shape.Fingerprint() != complete.Fingerprint() {
+		t.Errorf("got the fingerprint %q and the error %v, want %q", shape.Fingerprint(), err, complete.Fingerprint())
+	}
+	if calls := desk.Calls()[from:]; slices.Contains(calls, wire.MethodBodyFaceGeometry) {
+		t.Errorf("got the calls %q, want none for one face", calls)
+	}
+	desk.FailNext(wire.MethodBodyRangeBox, "no answer")
+	if _, err := link.ReadShape(s, solids[0]); err == nil || !strings.Contains(err.Error(), "no answer") {
+		t.Errorf("got the error %v, want the text of the host", err)
+	}
+}
+
 // toleranceLog keeps the tolerance of each request for facets, in centimetres.
 type toleranceLog struct {
 	client.Caller

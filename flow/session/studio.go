@@ -5,10 +5,10 @@ package session
 import (
 	"context"
 	"errors"
+	"time"
 
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/panels"
-	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
 
@@ -30,6 +30,8 @@ type studio struct {
 	books     map[uint64]*openBook // for each document that was in front
 	front     *openBook            // nil when no part is in front, or the workbench is closed
 	typing    *typing              // nil when no key waits for a save
+	partPause *time.Timer          // nil when the part did not change a short time ago
+	reading   bool                 // a worker reads the geometry
 	programs  programs
 	questions map[string]deletion // the open questions to the user
 }
@@ -58,10 +60,8 @@ func (s *studio) open() error {
 	if err := s.bench.open(s.view()); err != nil {
 		return err
 	}
-	if s.searchPrograms() {
-		return s.show()
-	}
-	return nil
+	s.searchPrograms()
+	return s.show()
 }
 
 func (s *studio) finish() error {
@@ -95,6 +95,7 @@ func (s *studio) show() error {
 	if s.typing != nil {
 		return nil
 	}
+	s.measure()
 	return s.bench.show(s.view())
 }
 
@@ -130,29 +131,13 @@ func (s *studio) view() panels.View {
 }
 
 func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
-	shown := panels.StudyView{Entry: e, Findings: study.Check(e.Study), Freshness: freshness(e)}
+	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
 	for _, o := range e.Study.Openings {
-		shown.Openings = append(shown.Openings, openingView(e.Study, o.Patch))
+		shown.Openings = append(shown.Openings, b.openingView(e, o.Patch))
 	}
-	return shown
-}
-
-// freshness does not call a result stale while nobody knows the geometry of the part.
-func freshness(e studybook.Entry) studybook.Freshness {
-	if e.Run == nil {
-		return studybook.NoRun
-	}
-	return e.Freshness(e.Run.Fingerprint)
-}
-
-func openingView(s study.Study, patch study.PatchID) panels.OpeningView {
-	shown := panels.OpeningView{Patch: patch}
-	for _, c := range s.Conditions {
-		if c.Patch == patch {
-			shown.Condition = c
-			break
-		}
+	if r, known := b.readingFor(e); known {
+		shown.EstimatedCells = r.cells(e.Study)
 	}
 	return shown
 }

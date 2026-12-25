@@ -102,18 +102,39 @@ func (l Link) ReadForStudy(s study.Study, bodyKey string) (domain.Snapshot, erro
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	diagonal, err := l.diagonalCM(b)
+	faces, err := l.facesForStudy(s, b)
 	if err != nil {
 		return domain.Snapshot{}, err
+	}
+	return l.withAxes(b, faces)
+}
+
+// ReadShape gives the snapshot of ReadForStudy without the axes, and with the same
+// fingerprint. It needs a small number of calls for each body, and an axis needs one for
+// each face. It is thus for the check after each change of the part.
+//
+//	snap, err := link.ReadShape(s, body)
+func (l Link) ReadShape(s study.Study, b Body) (domain.Snapshot, error) {
+	faces, err := l.facesForStudy(s, b)
+	if err != nil {
+		return domain.Snapshot{}, err
+	}
+	return domain.FromCentimetres(b.Key, faces), nil
+}
+
+func (l Link) facesForStudy(s study.Study, b Body) ([]domain.Face, error) {
+	diagonal, err := l.diagonalCM(b)
+	if err != nil {
+		return nil, err
 	}
 	faces, err := l.facets(b, facetError*diagonal)
 	if err != nil {
-		return domain.Snapshot{}, err
+		return nil, err
 	}
 	if diameterM := smallestOpening(s, domain.FromCentimetres(b.Key, faces)); diameterM > 0 {
-		return l.ReadFacets(b, facetError*diameterM*centimetresPerMetre)
+		return l.facets(b, facetError*diameterM*centimetresPerMetre)
 	}
-	return l.withAxes(b, faces)
+	return faces, nil
 }
 
 // diagonalCM does not come from facets, so it does not depend on an earlier tolerance.

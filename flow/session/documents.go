@@ -23,13 +23,15 @@ const (
 type openBook struct {
 	document hostlink.Document
 	book     studybook.Book
-	raw      string // the text in the document, as Flow last read or wrote it
-	read     bool   // raw is known
-	echoes   int    // own saves whose event did not come yet
-	locked   string // why nothing can change, or ""
-	selected string // study ID
-	row      string // the selected row of the tree
-	bodies   []panels.BodyChoice
+	raw      string                       // the text in the document, as Flow last read or wrote it
+	read     bool                         // raw is known
+	echoes   int                          // own saves whose event did not come yet
+	locked   string                       // why nothing can change, or ""
+	selected string                       // study ID
+	row      string                       // the selected row of the tree
+	bodies   []panels.BodyChoice          // nil while they are not known
+	change   int                          // the number of the last change of the part
+	readings map[string]reading           // for each study that was selected
 	texts    map[string]map[string]string // study ID and control to the text as the user typed it
 }
 
@@ -47,8 +49,9 @@ func (s *studio) look() error {
 		return nil
 	}
 	b := s.bookOf(document)
-	if b != s.front {
-		s.front, b.echoes = b, 0 // the events of the time behind a different document are lost
+	if b != s.front { // the changes of the time behind a different document are not known
+		s.front, b.echoes = b, 0
+		b.change++
 	}
 	return errors.Join(s.readAgain(b), s.readBodies(b))
 }
@@ -56,7 +59,7 @@ func (s *studio) look() error {
 func (s *studio) bookOf(document hostlink.Document) *openBook {
 	b, known := s.books[document.ID]
 	if !known {
-		b = &openBook{row: panels.RootRow}
+		b = &openBook{row: panels.RootRow, readings: map[string]reading{}}
 		s.books[document.ID] = b
 	}
 	b.document = document
@@ -107,7 +110,7 @@ func (s *studio) readBodies(b *openBook) error {
 	if err != nil {
 		return err
 	}
-	b.bodies = nil
+	b.bodies = []panels.BodyChoice{}
 	for _, solid := range solids {
 		b.bodies = append(b.bodies, panels.BodyChoice{Key: solid.Key, Name: solid.Name})
 	}
@@ -180,7 +183,8 @@ func (s *studio) modelChanged() error {
 		b.echoes--
 		return nil
 	}
-	return errors.Join(s.readBodies(b), s.show())
+	s.partChanged(b)
+	return s.show()
 }
 
 func (b *openBook) choose(row string) {

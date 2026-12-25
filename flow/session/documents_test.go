@@ -191,3 +191,30 @@ func TestProgramThatIsNotThereIsSearchedAgain(t *testing.T) {
 		t.Errorf("got the row %+v after an installation, want Ready", row)
 	}
 }
+
+// Without the text of the document, a save could overwrite studies that Flow never saw.
+func TestUnreadStudiesAreNotOverwritten(t *testing.T) {
+	b := newBench(t)
+	b.store(encoded(t, pipeEntry()))
+	b.command("Flow.Open")
+	raw := b.stored()
+	b.desk.FailNext(wire.MethodDocumentsListInterests, "no answer")
+	b.desk.AddPart("Elbow", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16))
+	b.flow.Settle()
+	b.expectStatus("no answer")
+	saves := b.saves()
+	b.command("Flow.NewStudy")
+	if got := b.saves() - saves; got != 0 {
+		t.Errorf("got %d saves in a document that Flow could not read, want none", got)
+	}
+	b.desk.Activate(1)
+	b.flow.Settle()
+	if b.stored() != raw {
+		t.Error("the studies of the other document changed")
+	}
+	b.desk.Activate(2)
+	b.command("Flow.NewStudy")
+	if got := b.saves() - saves; got != 1 {
+		t.Errorf("got %d saves after a good reading, want 1", got)
+	}
+}

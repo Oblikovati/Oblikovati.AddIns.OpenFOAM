@@ -31,11 +31,10 @@ func (p *programs) choose(label string) {
 	}
 }
 
-// searchPrograms tells if a search started. It starts none while one goes on, or after one
-// that found a program. The user can install a program and then open the workbench again.
-func (s *studio) searchPrograms() bool {
+// searchPrograms starts no search while one goes on, or after one that found a program. The user can install a program and then open the workbench again.
+func (s *studio) searchPrograms() {
 	if s.programs.searching || len(s.programs.found) != 0 {
-		return false
+		return
 	}
 	s.programs.searching = true
 	running, probe, window := s.running, s.deps.Probe, s.deps.Window
@@ -46,7 +45,6 @@ func (s *studio) searchPrograms() bool {
 			return s.show()
 		})
 	})
-	return true
 }
 
 // usable chooses the first installation, because Discover has the best one first.
