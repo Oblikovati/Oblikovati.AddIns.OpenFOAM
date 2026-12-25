@@ -19,7 +19,8 @@ const (
 	failedRun    = "the study cannot run"
 	failedResult = "the result cannot be shown"
 
-	sayKept    = "A run came to its end, and its document is closed. Flow keeps the result and offers it when you open the document again."
+	// sayKept is also for a document that was never saved and thus cannot come back.
+	sayKept    = "A run came to its end, and its document is closed. Flow keeps the result on this computer."
 	sayNoCause = "The last run names no part of the study."
 	sayNoFound = "This result is not there any more."
 )

@@ -119,7 +119,7 @@ func TestCloseTellsOfAResultThatWaits(t *testing.T) {
 		release()
 		b.desk.CloseDocument(1)
 		b.rest()
-		b.expectStatus("Flow keeps the result and offers it")
+		b.expectStatus("its document is closed. Flow keeps the result on this computer.")
 		b.expectQuietLog()
 	})
 }
