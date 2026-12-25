@@ -83,3 +83,23 @@ func (d *Desk) setCommandState(args wire.SetCommandStateArgs) error {
 	}
 	return nil
 }
+
+// executeCommand tells the start before it checks the command. The host does the same, so an
+// add-in also hears the start of a disabled command.
+func (d *Desk) executeCommand(args wire.ExecuteCommandArgs) error {
+	announce(d, wire.CommandStartedEvent{Type: wire.EventCommandStarted, Command: args.ID})
+	err := d.checkStart(args.ID)
+	announce(d, commandEndedEvent{Type: wire.EventCommandEnded, Command: args.ID, Failed: err != nil})
+	return err
+}
+
+func (d *Desk) checkStart(id string) error {
+	i := d.commandIndex(id)
+	if i < 0 {
+		return fmt.Errorf("command %q: not found in catalog", id)
+	}
+	if !d.commands[i].Enabled {
+		return fmt.Errorf("command %q: currently disabled", id)
+	}
+	return nil
+}

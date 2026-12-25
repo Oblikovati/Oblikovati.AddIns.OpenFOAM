@@ -24,8 +24,15 @@ type documentEvent struct {
 	ID       uint64 `json:"id"`
 }
 
+// commandEndedEvent is command.ended. The contract has no type for it.
+type commandEndedEvent struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Failed  bool   `json:"failed"`
+}
+
 type event interface {
-	documentEvent | wire.ModelChangedEvent | wire.EnvironmentChangedEvent | wire.DockableWindowChangedEvent | wire.ViewportPickedEvent
+	documentEvent | commandEndedEvent | wire.CommandStartedEvent | wire.ModelChangedEvent | wire.EnvironmentChangedEvent | wire.DockableWindowChangedEvent | wire.ViewportPickedEvent
 }
 
 // OnEvent sets the function that gets each event from now on, as the Notify of an add-in.

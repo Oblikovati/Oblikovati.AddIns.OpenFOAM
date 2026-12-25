@@ -56,6 +56,16 @@ func (d *Desk) enter(id string) {
 	announce(d, wire.EnvironmentChangedEvent{Type: wire.EventEnvironmentChanged, ID: id})
 }
 
+// Environment gives the active environment, and false when the user is in none.
+//
+//	environment, active := desk.Environment()
+func (d *Desk) Environment() (wire.EnvironmentSpec, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	spec, active := d.environments[d.environment]
+	return spec, active
+}
+
 func (d *Desk) getLayout(noArguments) (wire.WorkspaceLayoutSpec, error) { return d.layout, nil }
 
 func (d *Desk) setLayout(args wire.SetWorkspaceLayoutArgs) error {

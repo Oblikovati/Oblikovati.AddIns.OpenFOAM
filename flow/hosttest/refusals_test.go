@@ -52,7 +52,7 @@ type refusal struct {
 }
 
 func TestDeskRefusesWhatTheHostRefuses(t *testing.T) {
-	for _, rules := range [][]refusal{commandRefusals(), panelRefusals(), patchRefusals(), layoutRefusals(), pickRefusals(), graphicsRefusals(), legendRefusals(), documentRefusals()} {
+	for _, rules := range [][]refusal{commandRefusals(), panelRefusals(), patchRefusals(), layoutRefusals(), pickRefusals(), graphicsRefusals(), legendRefusals(), documentRefusals(), shellRefusals()} {
 		for _, r := range rules {
 			_, c := workbenchDesk(t)
 			if err := r.call(c); err == nil || !strings.Contains(err.Error(), r.text) {

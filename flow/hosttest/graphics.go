@@ -119,6 +119,14 @@ func (d *Desk) setLegend(args wire.SetViewportLegendArgs) error {
 	return nil
 }
 
+func (d *Desk) listLegends(noArguments) (wire.ListViewportLegendsResult, error) {
+	part, err := d.view()
+	if err != nil {
+		return wire.ListViewportLegendsResult{}, err
+	}
+	return wire.ListViewportLegendsResult{Legends: part.legends}, nil
+}
+
 func (part *openDocument) legendIndex(id string) int {
 	return slices.IndexFunc(part.legends, func(l wire.ViewportLegendSpec) bool { return l.ID == id })
 }

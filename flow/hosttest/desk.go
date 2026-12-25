@@ -36,6 +36,8 @@ type Desk struct {
 	panes        map[string]wire.BrowserPaneSpec
 	windows      map[string]wire.DockableWindowSpec
 	taskPanels   map[string]wire.TaskPanelSpec
+	menus        map[menuPlace][]wire.ContextMenuItemSpec
+	statusText   string
 	pick         *wire.BeginPickArgs // nil when the user picks nothing
 }
 
@@ -61,6 +63,7 @@ func NewDesk() *Desk {
 		panes:        map[string]wire.BrowserPaneSpec{},
 		windows:      map[string]wire.DockableWindowSpec{},
 		taskPanels:   map[string]wire.TaskPanelSpec{},
+		menus:        map[menuPlace][]wire.ContextMenuItemSpec{},
 	}
 }
 

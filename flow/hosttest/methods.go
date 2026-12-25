@@ -25,6 +25,7 @@ var methods = map[string]answer{
 
 	wire.MethodCommandsList:     answers((*Desk).listCommands),
 	wire.MethodCommandsCreate:   does((*Desk).createCommand),
+	wire.MethodCommandsExecute:  does((*Desk).executeCommand),
 	wire.MethodCommandsSetState: does((*Desk).setCommandState),
 
 	wire.MethodUIRegisterParallelEnvironment: does((*Desk).registerEnvironment),
@@ -32,6 +33,8 @@ var methods = map[string]answer{
 	wire.MethodUIExitParallelEnvironment:     does((*Desk).exitEnvironment),
 	wire.MethodUISetWorkspaceLayout:          does((*Desk).setLayout),
 	wire.MethodUIGetWorkspaceLayout:          answers((*Desk).getLayout),
+	wire.MethodUISetContextMenu:              does((*Desk).setContextMenu),
+	wire.MethodStatusSetText:                 does((*Desk).setStatusText),
 
 	wire.MethodBrowserSetPane:               does((*Desk).setPane),
 	wire.MethodBrowserDeletePane:            does((*Desk).deletePane),
@@ -47,6 +50,7 @@ var methods = map[string]answer{
 	wire.MethodClientGraphicsDelete:       does((*Desk).deleteGraphics),
 	wire.MethodClientGraphicsSetLegend:    does((*Desk).setLegend),
 	wire.MethodClientGraphicsDeleteLegend: does((*Desk).deleteLegend),
+	wire.MethodClientGraphicsListLegends:  answers((*Desk).listLegends),
 
 	wire.MethodInteractionBeginPick:  does((*Desk).beginPick),
 	wire.MethodInteractionCancelPick: does((*Desk).cancelPick),
@@ -59,8 +63,9 @@ type request interface {
 	noArguments |
 		wire.ListDocumentInterestsArgs | wire.AddDocumentInterestArgs | wire.RemoveDocumentInterestArgs |
 		wire.BodyRangeBoxArgs | wire.CalculateFacetsArgs | wire.BodyFaceGeometryArgs |
-		wire.CreateCommandArgs | wire.SetCommandStateArgs |
+		wire.CreateCommandArgs | wire.SetCommandStateArgs | wire.ExecuteCommandArgs |
 		wire.RegisterParallelEnvironmentArgs | wire.ActivateParallelEnvironmentArgs | wire.SetWorkspaceLayoutArgs |
+		wire.SetContextMenuArgs | wire.SetStatusTextArgs |
 		wire.SetBrowserPaneArgs | wire.DeleteBrowserPaneArgs |
 		wire.SetDockableWindowArgs | wire.SetDockableWindowVisibleArgs | wire.PatchDockableWindowControlsArgs | wire.DeleteDockableWindowArgs |
 		wire.ShowTaskPanelArgs | wire.UpdateTaskPanelArgs | wire.CloseTaskPanelArgs |
@@ -73,7 +78,7 @@ type reply interface {
 	wire.OKResult |
 		wire.ListDocumentsResult | wire.ListDocumentInterestsResult |
 		wire.BodyListResult | wire.BodyRangeBoxResult | wire.FacetSetResult | wire.BodyFaceGeometryResult |
-		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.SetClientGraphicsResult
+		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult
 }
 
 // answers makes an answer from a method of the desk that gives a result.
