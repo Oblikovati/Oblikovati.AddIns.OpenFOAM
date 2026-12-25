@@ -74,6 +74,22 @@ func TestEachNumberHasItsOutcome(t *testing.T) {
 	}
 }
 
+// The part or the study of a stale number is a different one, so the word is in each row. Stale is
+// the first word, because the host cuts a long text.
+func TestEachStaleNumberSaysSo(t *testing.T) {
+	for outcome, want := range map[pipeline.Outcome]string{
+		pipeline.Complete: "Stale", pipeline.Stopped: "Stale, Stopped", pipeline.NotConverged: "Stale, Not converged",
+	} {
+		s := solvedPipe(outcome)
+		s.Freshness = studybook.Stale
+		for _, row := range controlOf(t, results(t, s), "values").TableRows {
+			if row.Cells[2] != want {
+				t.Errorf("%s: got the row %q, want the state %q", outcome, row.Cells, want)
+			}
+		}
+	}
+}
+
 func TestOnlyCompleteIsASuccess(t *testing.T) {
 	want := map[pipeline.Outcome]types.CalloutSeverity{
 		pipeline.Complete: types.CalloutSuccess, pipeline.NotConverged: types.CalloutWarning, pipeline.Stopped: types.CalloutWarning,

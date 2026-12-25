@@ -44,7 +44,7 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	if row, found := CauseRow(e); found {
 		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names), CommandShowCause))
 	}
-	if rows := valueRows(e.Run.Values, names); len(rows) != 0 {
+	if rows := valueRows(e.Run.Values, f, names); len(rows) != 0 {
 		controls = append(controls, wire.PanelControlSpec{
 			Kind: types.PanelTable, ID: "values", TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
 		})
@@ -104,7 +104,7 @@ func warningList(warnings []string, names map[study.PatchID]string) []wire.Panel
 
 // valueRows has the pressure drop first, because the user asks for it first. The reference
 // pressure is only for a person who reads the files of the case.
-func valueRows(values []pipeline.ReportedValue, names map[study.PatchID]string) []wire.TableRow {
+func valueRows(values []pipeline.ReportedValue, f studybook.Freshness, names map[study.PatchID]string) []wire.TableRow {
 	shown := slices.DeleteFunc(slices.Clone(values), func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
 	slices.SortStableFunc(shown, func(a, b pipeline.ReportedValue) int { return cmp.Compare(rankOf(a), rankOf(b)) })
 	rows := make([]wire.TableRow, len(shown))
@@ -113,9 +113,20 @@ func valueRows(values []pipeline.ReportedValue, names map[study.PatchID]string) 
 		if unit == "m3/s" {
 			number, unit = math.Abs(number)*litresPerMinute, "l/min"
 		}
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, OutcomeText(v.Outcome)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, stateOf(v.Outcome, f)}}
 	}
 	return rows
+}
+
+// stateOf has the word Stale first, because the host cuts a long text.
+func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
+	if f != studybook.Stale {
+		return OutcomeText(o)
+	}
+	if o == pipeline.Complete {
+		return stale.badge
+	}
+	return stale.badge + ", " + OutcomeText(o)
 }
 
 // smallError is the flow error in % below which its digits say nothing to the user.
