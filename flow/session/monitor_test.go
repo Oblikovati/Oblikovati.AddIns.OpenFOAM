@@ -108,6 +108,20 @@ func TestMonitorShowsTheFirstResiduals(t *testing.T) {
 	})
 }
 
+// The engine and the monitor look at the files at different times.
+func TestIterationAgreesWithTheCurves(t *testing.T) {
+	watching(t, func(b solverBench) {
+		for second := range 5 {
+			b.writeInCase(casegen.ResidualFile, residualRows(100*second+1, 100*second+100))
+			b.pause(time.Second)
+			want := fmt.Sprintf("iteration %d of", 100*second+100)
+			if text := b.monitored("stage").Text; !strings.Contains(text, want) {
+				t.Errorf("got the text %q, want %q as in the curves", text, want)
+			}
+		}
+	})
+}
+
 func TestPlotStaysBelowItsLimit(t *testing.T) {
 	watching(t, func(b solverBench) {
 		for part := range 6 {

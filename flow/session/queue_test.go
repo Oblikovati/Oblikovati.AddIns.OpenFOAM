@@ -5,6 +5,7 @@ package session_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -168,6 +169,45 @@ func TestPartBehindDuringTheReadingDoesNotRun(t *testing.T) {
 		b.rest()
 		b.expectBadge(pipeRow, "Ready")
 	})
+}
+
+// The host keeps the surfaces of an add-in that ended, so Flow must remove each one.
+func TestEachEndRemovesAllSurfaces(t *testing.T) {
+	for name, end := range map[string]func(b solverBench){
+		"finish":   func(b solverBench) { b.press("Flow.Finish") },
+		"shutdown": func(b solverBench) { b.flow.Shutdown() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			solving(t, func(b solverBench) {
+				b.untilStop()
+				b.press("Flow.Solve")
+				b.press("Flow.AddInlet")
+				if shown := b.surfacesOfARun(); !slices.Equal(shown, []string{"flow.monitor", "flow.opening", "flow.marks"}) {
+					b.Fatalf("got only %q before the end", shown)
+				}
+				end(b)
+				b.expectSurfaces(false)
+				if left := b.surfacesOfARun(); len(left) != 0 {
+					b.Errorf("%q stay, want none", left)
+				}
+				b.expectQuietLog()
+			})
+		})
+	}
+}
+
+func (b solverBench) surfacesOfARun() []string {
+	var shown []string
+	if _, found := b.desk.Window("flow.monitor"); found {
+		shown = append(shown, "flow.monitor")
+	}
+	if _, found := b.desk.TaskPanel("flow.opening"); found {
+		shown = append(shown, "flow.opening")
+	}
+	if _, found := b.desk.Graphics("flow.marks"); found {
+		shown = append(shown, "flow.marks")
+	}
+	return shown
 }
 
 func TestShutdownDuringTheReadingStartsNothing(t *testing.T) {

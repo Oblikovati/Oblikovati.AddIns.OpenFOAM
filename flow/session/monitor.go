@@ -143,7 +143,10 @@ func (s *studio) observed(r *flowRun, o observation) {
 }
 
 func (p *progress) add(o observation) {
-	p.stage, p.iteration, p.maximum = o.stage, o.iteration, o.maximum
+	p.stage, p.iteration, p.maximum = o.stage, max(p.iteration, o.iteration), o.maximum
+	if len(o.rows) != 0 { // the engine looks at the same file, but not at the same time
+		p.iteration = max(p.iteration, int(o.rows[len(o.rows)-1].Time))
+	}
 	p.addLines(o.lines)
 	for _, column := range residualColumns(o.names) {
 		p.addPoints(column, o.rows)
