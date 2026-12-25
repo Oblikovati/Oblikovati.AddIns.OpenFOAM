@@ -73,12 +73,14 @@ Standard output has the result as JSON. Standard error has progress and messages
 
 | Code | Meaning |
 |---:|---|
-| 0 | Complete. For `check`: no finding. For `sample`: the samples exist; read `outcome` for the state of the run |
+| 0 | Complete. For `check`: no finding |
 | 2 | Wrong usage, a file that cannot be used, a study that is not ready, or no usable runtime |
 | 3 | Not converged |
 | 4 | Diverged |
 | 5 | Stopped |
 | 6 | Failed |
+
+`sample` gives the code of the last run. With 3 or 5, the samples exist and the JSON has them, but they are not a final result. When `sample` itself is stopped or fails, the JSON has `error` and no samples.
 
 Ctrl+C or SIGTERM stops a run: the engine writes the stop file, then sends the end signal, then kills the program. The solver writes its fields if it ends in time.
 

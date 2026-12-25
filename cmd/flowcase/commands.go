@@ -36,7 +36,8 @@ export writes into a new or empty folder.
 sample makes sections and streamlines from the last run of the study, without a
 new run. X,Y,Z is a point of the plane in m, NX,NY,NZ is its normal, and PATCH is
 an opening such as L0001. A plane must be one cell or more away from an opening
-that is parallel to it. Pressures are in Pa, areas in m2, and speeds in m/s.
+that is parallel to it. The exit code is that of the last run, thus 3 or 5 when the
+samples are not a final result. Pressures are in Pa, areas in m2, and speeds in m/s.
 Standard output has the result as JSON. Standard error has progress and messages.
 Exit codes: 0 complete, 2 usage or readiness, 3 not converged, 4 diverged,
 5 stopped, 6 failed.

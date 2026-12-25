@@ -154,11 +154,15 @@ func TestSampleFaultsHaveTheCodeOfTheirOutcome(t *testing.T) {
 	}
 }
 
-func TestSampleOfARunThatDidNotConvergeSaysSo(t *testing.T) {
+// A script that reads only the exit code must not take these samples as final.
+func TestSampleHasTheCodeOfTheLastRun(t *testing.T) {
 	b := newBench(t)
 	b.solverScript(flowtest.SolverLog(false), nil)
 	b.expect(t, 3, "", "", "run", b.study, b.snapshot)
-	b.expect(t, 0, `"outcome":"NotConverged"`, "the last run is NotConverged", "sample", b.study, "-plane", midPlane)
+	b.expect(t, 3, `"outcome":"NotConverged","planes":[{"name":"mid"`, "the last run is NotConverged", "sample", b.study, "-plane", midPlane)
+	b.interruptSolve()
+	b.expect(t, 5, "", "", "run", b.study, b.snapshot)
+	b.expect(t, 5, `"outcome":"Stopped","planes":[{"name":"mid"`, "the last run is Stopped", "sample", b.study, "-plane", midPlane)
 }
 
 // replaceSamples lets postProcess write a text into its files with a name below
@@ -178,10 +182,11 @@ func (b *bench) replaceSamples(t *testing.T, pattern, text string) {
 	b.runner.Scripts["postProcess"] = script
 }
 
-// A finite pressure can be too large for a number in Pa, which then has no JSON form.
+// A finite pressure can be too large for a number in Pa. The code of the last run would
+// then tell that the samples exist.
 func TestSampleWithAnEndlessPressureIsAFault(t *testing.T) {
 	half := flowtest.PipeInletPressure / 2
-	for pressures, message := range map[string]string{"inf 0 0": "finite", "1e307 1e307 1e307": "no JSON form"} {
+	for pressures, message := range map[string]string{"inf 0 0": "finite", "1e307 1e307 1e307": "mean pressure +Inf Pa"} {
 		b := newSolvedBench(t)
 		b.replaceSamples(t, "flowSample_*/87/*.vtp", strings.Replace(flowtest.PlaneFile(), fmt.Sprint(half, half, half), pressures, 1))
 		b.expect(t, 6, `"error":`, message, "sample", b.study, "-plane", midPlane)

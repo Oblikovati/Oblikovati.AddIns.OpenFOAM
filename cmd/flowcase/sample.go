@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -32,7 +33,8 @@ func (t tool) sample(ctx context.Context, args arguments) verdict {
 	return t.sampleVerdict(s, req, samples, folder)
 }
 
-// sampleVerdict also tells what makes the samples less than a final result.
+// sampleVerdict has the exit code of the last run, and it tells what makes the samples
+// less than a final result.
 func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pipeline.Samples, folder string) verdict {
 	body, err := sampleValues(s, req, samples)
 	if err != nil {
@@ -45,7 +47,7 @@ func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pi
 	for _, warning := range samples.Warnings {
 		fmt.Fprintf(t.stderr, "warning: %s\n", warning)
 	}
-	return verdict{code: exitComplete, body: body}
+	return verdict{code: outcomeCode(samples.Outcome), body: body}
 }
 
 func sampleFaultVerdict(err error) verdict {
@@ -90,6 +92,9 @@ func planeValues(s study.Study, shape vtp.PolyData) (planeResult, error) {
 	}
 	plane := planeResult{AreaM2: shape.Area(), MeanSpeedMS: meanSpeed, MaxSpeedMS: slices.Max(speed.Values),
 		MeanPressurePa: casegen.StudyPressurePa(pressure, s.Fluid.DensityKgM3, reference)}
+	if math.IsInf(plane.MeanPressurePa, 0) {
+		return planeResult{}, fmt.Errorf("mean pressure %g Pa: expected a finite number", plane.MeanPressurePa)
+	}
 	return plane, nil
 }
 
