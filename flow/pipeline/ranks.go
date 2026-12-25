@@ -22,9 +22,11 @@ func DefaultRanks(physicalCores, estimatedCells int) int {
 	return max(1, min(physicalCores-freeCores, estimatedCells/minCellsPerRank))
 }
 
-// PhysicalCores is the number of physical cores that this process can use. It reads
-// the CPU topology of Linux. Other systems have no such files, and there it is
-// runtime.NumCPU(), which counts logical CPUs.
+// PhysicalCores is the number of physical cores of the computer, but not more than the
+// number of logical CPUs of this process. It reads the CPU topology of Linux. With an
+// affinity mask on a computer with SMT, the result can thus count logical processors:
+// 4 logical CPUs on 2 cores give 4. Other systems have no topology files, and there it
+// is runtime.NumCPU(), which counts logical CPUs.
 //
 //	cores := pipeline.PhysicalCores()
 func PhysicalCores() int {

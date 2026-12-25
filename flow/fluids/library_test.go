@@ -76,33 +76,64 @@ func TestOilDensityFollowsTable54D(t *testing.T) {
 	}
 }
 
+// ASTM D341 between two data points: y = log10(log10(v + 0.7)) is linear in
+// x = log10(T in K), and v = 10^(10^y) - 0.7 in mm2/s. By hand:
+//
+//	20 C, between 0 C (580) and 40 C (46):
+//	  x0, x, x1 = 2.436401, 2.467090, 2.495752    y0, y1 = 0.441530, 0.222539
+//	  y = 0.441530 + (0.030689/0.059351)*(-0.218992) = 0.328297
+//	  v = 10^(10^0.328297) - 0.7 = 134.07 mm2/s   (a straight line gives 313)
+//	70 C, between 40 C (46) and 100 C (6.7):
+//	  x0, x, x1 = 2.495752, 2.535484, 2.571883    y0, y1 = 0.222539, -0.060864
+//	  y = 0.222539 + (0.039732/0.076131)*(-0.283403) = 0.074635
+//	  v = 10^(10^0.074635) - 0.7 = 14.699 mm2/s   (a straight line gives 26.35)
+func TestOilViscosityFollowsD341BetweenThePoints(t *testing.T) {
+	for celsius, want := range map[float64]float64{20: 134.07e-6, 70: 14.699e-6} {
+		f, err := fluids.At("Oil ISO VG 46", celsius)
+		if err != nil || !near(f.KinematicViscosityM2S, want, 1e-4) {
+			t.Errorf("viscosity at %v: got %v (%v), want %v", celsius, f.KinematicViscosityM2S, err, want)
+		}
+	}
+}
+
 func TestEachFluidIsValidOnItsWholeRange(t *testing.T) {
 	for _, name := range fluids.Names() {
-		entry, err := fluids.Describe(name)
-		if err != nil {
-			t.Fatal(err)
+		assertValidOnRange(t, name)
+	}
+}
+
+// assertValidOnRange samples each 0.5 K. The viscosity of a liquid falls with the temperature.
+func assertValidOnRange(t *testing.T, name string) {
+	t.Helper()
+	entry, err := fluids.Describe(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := math.Inf(1)
+	for c := entry.MinimumC; c <= entry.MaximumC; c += 0.5 {
+		f, err := fluids.At(name, c)
+		if err != nil || !(f.DensityKgM3 > 0) || !(f.KinematicViscosityM2S > 0) {
+			t.Fatalf("%s at %v: %+v, %v", name, c, f, err)
 		}
-		previous := math.Inf(1)
-		for c := entry.MinimumC; c <= entry.MaximumC; c += 0.5 {
-			f, err := fluids.At(name, c)
-			if err != nil || !(f.DensityKgM3 > 0) || !(f.KinematicViscosityM2S > 0) {
-				t.Fatalf("%s at %v: %+v, %v", name, c, f, err)
-			}
-			if name != "Air" && f.KinematicViscosityM2S >= previous {
-				t.Fatalf("%s at %v: viscosity %v does not fall", name, c, f.KinematicViscosityM2S)
-			}
-			previous = f.KinematicViscosityM2S // the viscosity of a liquid falls with the temperature
+		if name != "Air" && f.KinematicViscosityM2S >= previous {
+			t.Fatalf("%s at %v: viscosity %v does not fall", name, c, f.KinematicViscosityM2S)
 		}
+		previous = f.KinematicViscosityM2S
 	}
 }
 
 func TestAtDoesNotExtrapolate(t *testing.T) {
 	for _, name := range fluids.Names() {
-		entry, _ := fluids.Describe(name)
-		for _, c := range []float64{entry.MinimumC - 0.001, entry.MaximumC + 0.001, math.NaN(), math.Inf(1)} {
-			if f, err := fluids.At(name, c); err == nil {
-				t.Errorf("%s at %v: got %+v, want an error", name, c, f)
-			}
+		assertRefusedOutOfRange(t, name)
+	}
+}
+
+func assertRefusedOutOfRange(t *testing.T, name string) {
+	t.Helper()
+	entry, _ := fluids.Describe(name)
+	for _, c := range []float64{entry.MinimumC - 0.001, entry.MaximumC + 0.001, math.NaN(), math.Inf(1)} {
+		if f, err := fluids.At(name, c); err == nil {
+			t.Errorf("%s at %v: got %+v, want an error", name, c, f)
 		}
 	}
 }
