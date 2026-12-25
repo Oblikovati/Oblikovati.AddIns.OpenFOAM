@@ -89,6 +89,23 @@ func TestDigestHasNoName(t *testing.T) {
 	}
 }
 
+// Flow gives an ID to each wall when a run starts. The IDs change neither the flow nor the walls.
+func TestDigestHasNoNamesOfDefaultWalls(t *testing.T) {
+	s := study.New("S1", "Pipe")
+	before := s.Digest()
+	s.BindFace("bore")
+	slip := s.BindFace("outer")
+	if got := s.Digest(); got != before {
+		t.Error("the digest changed with the ID of a wall without a condition")
+	}
+	s.Conditions = []study.Condition{{ID: "slip", Kind: study.ConditionSlipWall, Patch: slip}}
+	moved := s
+	moved.Faces = []study.PatchBinding{{Patch: "F0001", FaceKey: "outer"}, {Patch: slip, FaceKey: "bore"}}
+	if s.Digest() == before || s.Digest() == moved.Digest() {
+		t.Error("the digest is the same for a different condition or a different face")
+	}
+}
+
 func TestDigestFollowsTheStudy(t *testing.T) {
 	s, same, other := pipeStudy(), pipeStudy(), pipeStudy()
 	other.Conditions[0].Value.Value *= 2

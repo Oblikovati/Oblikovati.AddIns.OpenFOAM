@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -123,13 +124,19 @@ func checkCounter(s Study, id PatchID, prefix byte, number int) error {
 	return nil
 }
 
-// Digest returns the SHA-256 of the encoded study without its name in hex. A
-// name does not change the flow, so a result stays valid after a new name. A
-// study that cannot be encoded has no digest and gives "".
+func isPatchOf(conditions []Condition, patch PatchID) bool {
+	return slices.ContainsFunc(conditions, func(c Condition) bool { return c.Patch == patch })
+}
+
+// Digest returns the SHA-256 in hex of the encoded study without its name and without the
+// patch IDs of the default walls. They do not change the flow, so a result stays valid after a
+// new name, and after a run gave the walls their IDs. A study that cannot be encoded has no
+// digest and gives "".
 //
 //	stale := s.Digest() != reportDigest
 func (s Study) Digest() string {
-	s.Name = ""
+	s.Name, s.NextFace = "", 0
+	s.Faces = slices.DeleteFunc(slices.Clone(s.Faces), func(b PatchBinding) bool { return !isPatchOf(s.Conditions, b.Patch) })
 	raw, err := Encode(s)
 	if err != nil {
 		return ""
