@@ -75,6 +75,21 @@ func TestBumpNeedsOneCompatibilityInTheManifest(t *testing.T) {
 	}
 }
 
+// Only a token that can write sees a draft, and the job of the branch has one. It runs before
+// the long tests.
+func TestBranchFindsADraftBeforeTheTests(t *testing.T) {
+	for _, wanted := range []string{"v0.172.0", "v0.173.0"} {
+		s := newStage(t)
+		s.takesNewAPI(t, wanted)
+		s.answer("gh release list", `[{"tagName":"api-`+wanted+`","isDraft":true}]`)
+		_, err := s.pipeline.Branch(context.Background(), api(t, wanted))
+		expectError(t, err, "draft", "gh release delete api-"+wanted+" --repo "+own)
+		if len(s.changes()) > 0 {
+			t.Errorf("%s: got the changes %q, want none", wanted, s.changes())
+		}
+	}
+}
+
 func TestVersionsHaveAnOrder(t *testing.T) {
 	ordered := []string{"v0.9.10", "v0.10.0", "v0.10.2", "v1.0.0"}
 	for i, text := range ordered {

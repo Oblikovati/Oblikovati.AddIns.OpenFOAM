@@ -31,6 +31,8 @@ func newReleaseOffice(t *testing.T) *office {
 		"git rev-parse HEAD":                 revision + "\n",
 		"git status":                         "",
 		"gh release list":                    "[]",
+		"git ls-tree":                        "",
+		"gh api repos/Oblikovati/Oblikovati.AddIns.OpenFOAM/git/trees/":         `{"tree":[]}`,
 		"gh api repos/Oblikovati/Oblikovati.API/releases/":                      `{"tag_name":"v0.172.0","published_at":"2026-12-25T17:50:39Z"}`,
 		"gh api repos/Oblikovati/Oblikovati.AddIns.OpenFOAM/git/matching-refs/": "[]",
 	} {
@@ -106,8 +108,11 @@ func TestReleaseTasksNeedTheirArguments(t *testing.T) {
 
 func TestPreflightTellsWhatItAccepted(t *testing.T) {
 	o := newReleaseOffice(t)
-	if code := o.call("release", "preflight", "--revision", strings.Repeat("a1", 32)); code != 0 || !strings.Contains(o.stderr.String(), "api-v0.172.0") {
+	if code := o.call("release", "preflight", "--revision", strings.Repeat("a1", 32), "--api", "v0.172.0"); code != 0 || !strings.Contains(o.stderr.String(), "api-v0.172.0") {
 		t.Errorf("got the code %d and %q", code, o.stderr.String())
+	}
+	if code := o.call("release", "preflight", "--revision", strings.Repeat("a1", 32), "--api", "v0.173.0"); code != 1 || !strings.Contains(o.stderr.String(), "v0.173.0") {
+		t.Errorf("got the code %d and %q, want a refusal of the different API", code, o.stderr.String())
 	}
 }
 
@@ -136,7 +141,7 @@ func TestRehearsalNeedsThePermissionForChangedFiles(t *testing.T) {
 	if code := o.call("release", "rehearse"); code != 1 || !strings.Contains(o.stderr.String(), "main.go") {
 		t.Errorf("got the code %d and %q, want the changed file", code, o.stderr.String())
 	}
-	if code := o.call("release", "rehearse", "--allow-dirty"); code != 1 || !strings.Contains(o.stderr.String(), "the build started") {
+	if code := o.call("release", "rehearse", "--allow-differences"); code != 1 || !strings.Contains(o.stderr.String(), "the build started") {
 		t.Errorf("got the code %d and %q, want a build", code, o.stderr.String())
 	}
 }

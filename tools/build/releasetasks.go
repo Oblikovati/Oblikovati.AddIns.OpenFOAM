@@ -103,10 +103,11 @@ func (b buildTool) releaseBranch(ctx context.Context, arguments []string) error 
 func (b buildTool) releasePreflight(ctx context.Context, arguments []string) error {
 	flags := flagsOf("release preflight")
 	revision := flags.String("revision", "", "")
+	api := flags.String("api", "", "")
 	if err := parse(flags, arguments); err != nil {
 		return err
 	}
-	source, err := b.pipeline().Preflight(ctx, *revision, false)
+	source, err := b.pipeline().Preflight(ctx, release.Check{Revision: *revision, API: *api})
 	if err == nil {
 		b.say(b.stderr, fmt.Sprintf("the commit %s can become the release %s\n", source.Revision, source.API.Tag()))
 	}
@@ -155,11 +156,11 @@ func (b buildTool) releaseCatalogue(ctx context.Context, arguments []string) err
 
 func (b buildTool) releaseRehearse(ctx context.Context, arguments []string) error {
 	flags := flagsOf("release rehearse")
-	dirty := flags.Bool("allow-dirty", false, "")
+	differences := flags.Bool("allow-differences", false, "")
 	if err := parse(flags, arguments); err != nil {
 		return err
 	}
-	text, err := b.pipeline().Rehearse(ctx, release.RehearsalOptions{Platforms: platform.BuiltOn(b.system, b.chip), AllowDirty: *dirty})
+	text, err := b.pipeline().Rehearse(ctx, release.RehearsalOptions{Platforms: platform.BuiltOn(b.system, b.chip), AllowDifferences: *differences})
 	if err == nil {
 		b.say(b.stdout, text)
 	}

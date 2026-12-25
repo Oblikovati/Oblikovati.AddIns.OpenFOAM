@@ -83,7 +83,7 @@ jobs:
 
   preflight:
     name: Preflight
-    needs: bump
+    needs: [request, bump]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -102,8 +102,9 @@ jobs:
       - name: Check the commit before the long tests
         env:
           GH_TOKEN: ${{ github.token }}
+          API: ${{ needs.request.outputs.api }}
           REVISION: ${{ needs.bump.outputs.revision }}
-        run: go run ./tools/build release preflight --revision "$REVISION"
+        run: go run ./tools/build release preflight --api "$API" --revision "$REVISION"
       - id: matrix
         run: |
           matrix=$(go run ./tools/build matrix)

@@ -66,6 +66,8 @@ func newStage(t *testing.T) *stage {
 	s.apiRelease("latest", "v0.172.0", "")
 	s.apiRelease("tags/v0.172.0", "v0.172.0", "")
 	s.answer("gh release list", "[]")
+	s.workflows("aa")
+	s.answer("git ls-tree", "100644 blob aa\t.github/workflows/ci.yml\n")
 	s.answer("go mod download", "")
 	s.answer("go list -m", s.folderWith(t, "Apache"))
 	s.answer("go env GOROOT", s.folderWith(t, "BSD"))
@@ -158,6 +160,12 @@ func (s *stage) folderWith(t *testing.T, license string) string {
 		t.Fatal(err)
 	}
 	return folder
+}
+
+// workflows sets the ID of ci.yml on main.
+func (s *stage) workflows(id string) {
+	s.answer(ownPath+"/git/trees/main", `{"truncated":false,"tree":[{"path":"README.md","type":"blob","sha":"ee"},{"path":".github/workflows","type":"tree","sha":"ff"},
+{"path":".github/workflows/ci.yml","type":"blob","sha":"`+id+`"}]}`)
 }
 
 // expectError fails without an error that has each of the parts.

@@ -72,13 +72,21 @@ func (p Pipeline) manifestWith(api APIVersion) (string, error) {
 //	revision, err := p.Branch(ctx, api)
 func (p Pipeline) Branch(ctx context.Context, api APIVersion) (string, error) {
 	source, err := p.requirement(ctx)
-	if err == nil && source.api == api {
-		return p.head(ctx)
-	}
 	repository, otherErr := p.repository()
 	if err := errors.Join(err, otherErr); err != nil {
 		return "", err
 	}
+	// Only a token that can write sees a draft, and this is the first job that has one.
+	if err := p.releaseFault(ctx, repository, api.Tag()); err != nil {
+		return "", err
+	}
+	if source.api == api {
+		return p.head(ctx)
+	}
+	return p.bumpedCommit(ctx, repository, api)
+}
+
+func (p Pipeline) bumpedCommit(ctx context.Context, repository string, api APIVersion) (string, error) {
 	existing, err := p.commitOf(ctx, repository, "heads/"+api.Branch())
 	if err != nil {
 		return "", err

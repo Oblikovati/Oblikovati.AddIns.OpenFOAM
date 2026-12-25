@@ -24,7 +24,7 @@ const sumsFile = "SHA256SUMS"
 //
 //	address, err := p.Publish(ctx, revision, "dist")
 func (p Pipeline) Publish(ctx context.Context, revision, dist string) (string, error) {
-	source, err := p.Preflight(ctx, revision, false)
+	source, err := p.Preflight(ctx, Check{Revision: revision})
 	if err != nil {
 		return "", err
 	}
