@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"oblikovati.org/api/client"
+
+	"oblikovati.org/flow/flow/hostlink"
+)
+
+// hostLine passes calls to the host until the session ends. The host answers from the thread
+// of its window and cancels a call that waits 10 s in its queue, but it waits without a limit
+// for a call that runs. A shutdown must also end when no answer comes.
+type hostLine struct {
+	host     client.Caller
+	open     context.Context // after its end, no new call goes to the host
+	patience context.Context // after its end, nobody waits for an answer
+}
+
+// errNotSent marks a call that the host never saw, so it has no effect.
+var errNotSent = errors.New("not sent to the host")
+
+type hostAnswer struct {
+	reply []byte
+	err   error
+}
+
+// newLink gives the functions of the host over a line. A call that the host cancelled is
+// repeated only while the line is open.
+func newLink(line hostLine) hostlink.Link {
+	return hostlink.New(hostlink.Patient(line, func(pause time.Duration) {
+		select {
+		case <-line.open.Done():
+		case <-time.After(pause):
+		}
+	}))
+}
+
+// Call implements client.Caller. A call without an answer can still have an effect. Its
+// goroutine stays until the host answers, which does no harm: the host never unloads the
+// library, and the answer goes nowhere.
+func (l hostLine) Call(method string, req []byte) ([]byte, error) {
+	if err := l.open.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w: %w, expected a session that runs", method, errNotSent, err)
+	}
+	answered := make(chan hostAnswer, 1)
+	go func() {
+		reply, err := l.host.Call(method, req)
+		answered <- hostAnswer{reply, err}
+	}()
+	select {
+	case answer := <-answered:
+		return answer.reply, answer.err
+	case <-l.patience.Done():
+		return nil, fmt.Errorf("%s: no answer of the host before the end of the session", method)
+	}
+}
