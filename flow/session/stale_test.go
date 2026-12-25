@@ -129,6 +129,22 @@ func TestOneEventForAnOwnSaveAndAChangeIsStale(t *testing.T) {
 	})
 }
 
+// The studies and the part are two answers of the host. When only the studies cannot be read,
+// the part still tells if the result is stale.
+func TestChangedPartIsStaleWithoutTheStudies(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t)
+		b.store(encoded(t, freshRun(t, b.desk, pipeEntry())))
+		b.command("Flow.Open")
+		b.desk.FailNext(wire.MethodDocumentsListInterests, "no answer")
+		b.desk.ReplaceGeometry(1, widerPipe())
+		b.flow.Settle()
+		b.expectStatus("no answer")
+		b.pause(time.Second)
+		b.expectBadge(panels.StudyRow("S1"), "Stale")
+	})
+}
+
 // loseEvents drops the next events about a change of a document on their way to Flow.
 func (b bench) loseEvents(number int) {
 	b.desk.OnEvent(func(raw []byte) {

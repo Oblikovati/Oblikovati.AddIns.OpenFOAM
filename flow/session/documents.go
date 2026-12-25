@@ -168,17 +168,16 @@ func (s *studio) closed(document uint64) error {
 
 // modelChanged comes after each change of a document, also after a save of Flow. The event has
 // only the name of the document, and one event can be for two changes. Thus Flow reads the
-// studies and later the part after each one, and their contents tell what changed.
+// studies and later the part after each one, and their contents tell what changed. The part can
+// be a different one also when the studies cannot be read.
 func (s *studio) modelChanged() error {
 	b := s.front
 	if !s.bench.inside || b == nil {
 		return nil
 	}
-	if err := s.readAgain(b); err != nil {
-		return err
-	}
+	err := s.readAgain(b)
 	s.partChanged(b)
-	return s.show()
+	return errors.Join(err, s.show())
 }
 
 // choose is false, and changes nothing, for a study or an opening that is not there any more.

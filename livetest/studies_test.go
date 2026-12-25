@@ -191,7 +191,9 @@ func TestTypeWithRealKeys(t *testing.T) {
 }
 
 // The host writes the file before Flow gets the event of the command. The last value is thus not
-// in the file, but the document counts as changed, and the host does not close it silently.
+// in the file. This test waits until Flow has saved the value: the document then counts as
+// changed, and the host does not close it silently. A close in the same moment as the save is
+// different: the host accepts it without a question, and the last value is lost (ADR-0013).
 func TestSaveDirectlyAfterAKey(t *testing.T) {
 	d := Open(t)
 	d.pipeWithWater()
