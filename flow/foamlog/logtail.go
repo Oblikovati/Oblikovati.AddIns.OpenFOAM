@@ -45,6 +45,9 @@ func (t *LogTail) Next() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read log: %w", err)
 	}
+	if info.IsDir() { // Windows opens a folder and gives it the size 0
+		return nil, fmt.Errorf("read log: %s is a folder, expected a file", t.path)
+	}
 	return t.read(file, info.Size())
 }
 

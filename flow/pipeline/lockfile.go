@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"time"
 
 	"oblikovati.org/flow/flow/foamrun"
 )
@@ -75,10 +76,24 @@ func replaceLock(path string, owner lockOwner) error {
 	if err := writeOwner(made, owner, os.O_CREATE|os.O_TRUNC|os.O_WRONLY); err != nil {
 		return err
 	}
-	if err := os.Rename(made, path); err != nil {
+	if err := renameSoon(made, path); err != nil {
 		return errors.Join(fmt.Errorf("lock file: %w", err), os.Remove(made))
 	}
 	return nil
+}
+
+// renameSoon tries again, because Windows refuses to replace a file while a different
+// program reads it.
+func renameSoon(from, to string) error {
+	err := os.Rename(from, to)
+	for range lockAttempts {
+		if err == nil {
+			return nil
+		}
+		time.Sleep(lockPause)
+		err = os.Rename(from, to)
+	}
+	return err
 }
 
 // asideName is a name that only this process uses.

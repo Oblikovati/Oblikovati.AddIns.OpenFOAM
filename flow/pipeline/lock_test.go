@@ -140,6 +140,24 @@ func TestRemoveDeadLockKeepsANewLock(t *testing.T) {
 }
 
 // The process ID of a different computer says nothing about the processes here.
+// Windows does not replace a file that a different program has open, for example a second
+// Flow that reads the owner of the lock.
+func TestALockThatIsReadIsReplaced(t *testing.T) {
+	path := leaveLockText(t, testStore(t), "old")
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(2*lockPause, func() { _ = reader.Close() })
+	if err := replaceLock(path, lockOwner{Host: "here", Process: 7}); err != nil {
+		t.Fatalf("got the error %v while a program reads the lock, want a new lock", err)
+	}
+	raw, err := os.ReadFile(path)
+	if owner, fault := parseOwner(path, raw); err != nil || fault != nil || owner.Process != 7 {
+		t.Errorf("got the lock %q (%v, %v), want the process 7", raw, err, fault)
+	}
+}
+
 func TestLockOfADifferentComputerIsRefused(t *testing.T) {
 	store := testStore(t)
 	leaveLock(t, store, lockOwner{Host: "workstation-7", Process: os.Getppid(), Start: "an older process"})

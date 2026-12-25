@@ -56,6 +56,9 @@ func (r runner) Run(ctx context.Context, spec ProcessSpec, logPath string, ladde
 	if err != nil {
 		return notStarted, fmt.Errorf("log file of the program %q: %w", spec.Argv, err)
 	}
+	// After a panic in a hook nobody else closes the file, and Windows then keeps it from a
+	// removal. A second close has no effect.
+	defer func() { _ = log.Close() }()
 	started, err := startLogged(spec, log)
 	if err != nil {
 		return notStarted, errors.Join(err, log.Close())
