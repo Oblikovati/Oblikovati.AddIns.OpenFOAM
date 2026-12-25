@@ -380,9 +380,6 @@ func TestWarningsAreVisible(t *testing.T) {
 	})
 }
 
-// The user can stop a run before the worker read the part.
-// The host reads only the part in front, so the facets would be those of the wrong part.
-// The part can change a moment before the Solve, and the session did not read it yet.
 func TestResultWaitsForTheEndOfTheTyping(t *testing.T) {
 	solving(t, func(b solverBench) {
 		release := b.hold()

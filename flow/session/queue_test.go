@@ -114,6 +114,7 @@ func TestNoRuntimeKeepsSetupAvailable(t *testing.T) {
 	})
 }
 
+// The user can stop a run before the worker read the part.
 func TestQuickSolveStopSolve(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
@@ -149,6 +150,7 @@ func TestStopRemovesARunThatWaits(t *testing.T) {
 	}, pipeEntry(), named(pipeEntry(), "S2", "Second"))
 }
 
+// The host reads only the part in front, so the facets would be those of the wrong part.
 func TestPartBehindDuringTheReadingDoesNotRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
@@ -241,6 +243,7 @@ func TestFailedReadingOfTheFacetsIsTold(t *testing.T) {
 	})
 }
 
+// The part can change a moment before the Solve, and the session did not read it yet.
 func TestSolveLooksAtThePartAgain(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.desk.ReplaceGeometry(1, withKeys(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16), "bore", "outer", "new", "end-1"))
