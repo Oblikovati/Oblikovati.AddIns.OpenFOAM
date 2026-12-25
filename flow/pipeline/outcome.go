@@ -26,6 +26,12 @@ const (
 	Failed       Outcome = "Failed"
 )
 
+// CanSample tells if a run with this outcome gives fields that a display can show. A run that
+// was stopped early can still have none.
+//
+//	offer := report.Outcome.CanSample()
+func (o Outcome) CanSample() bool { return o == Complete || o == NotConverged || o == Stopped }
+
 const (
 	// divergenceFactor is far above each pressure of a correct flow. A narrow place
 	// inside the part can increase the pressure drop by approximately 1e4.

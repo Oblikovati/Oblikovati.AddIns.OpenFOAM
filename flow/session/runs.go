@@ -82,15 +82,19 @@ func (w *runWorker) execute(ctx context.Context, cancel context.CancelFunc) (pip
 }
 
 func (w *runWorker) openStore() (store pipeline.Store, folder string, err error) {
-	root, err := w.deps.StoreRoot()
-	if err != nil {
-		return store, "", err
-	}
-	if store, err = pipeline.OpenStore(root); err != nil {
+	if store, err = openStore(w.deps.StoreRoot); err != nil {
 		return store, "", err
 	}
 	folder, err = store.CaseFolder(w.run.Study.ID)
 	return store, folder, err
+}
+
+func openStore(storeRoot func() (string, error)) (pipeline.Store, error) {
+	root, err := storeRoot()
+	if err != nil {
+		return pipeline.Store{}, err
+	}
+	return pipeline.OpenStore(root)
 }
 
 // runEngine closes ended after the end of the engine, also after a panic.
@@ -112,7 +116,7 @@ func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	s.startNext()
 	var told error
 	if err == nil && len(report.Stages) != 0 {
-		told = s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study})
+		told = errors.Join(s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study}), s.openPressure(r, report))
 	}
 	s.request(failedShow, s.showRun)() // its fault is not one of the run
 	return errors.Join(err, told)

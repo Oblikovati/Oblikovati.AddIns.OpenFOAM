@@ -33,6 +33,12 @@
      "text": "The study or the part changed after this run. Solve again.",
      "title": "Complete, Stale",
      "calloutSeverity": 2
+    },
+    {
+     "kind": 1,
+     "id": "showPressure",
+     "text": "Show pressure",
+     "commandId": "Flow.ShowPressure"
     }
    ]
   },

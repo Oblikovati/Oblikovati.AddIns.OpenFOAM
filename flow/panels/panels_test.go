@@ -71,9 +71,11 @@ func views() map[string]panels.View {
 	waiting.Run = panels.RunView{Waiting: []string{"S1"}}
 	blocked := viewOf(readyStudy())
 	blocked.Run = panels.RunView{Waiting: []string{"S1"}, ClosedRun: true}
+	comes, shown := viewOf(solvedPipe(pipeline.Complete)), viewOf(solvedPipe(pipeline.Stopped))
+	comes.Pressure, shown.Pressure = panels.PressureComes, panels.PressureShown
 	found.Found = &studybook.RunSummary{Outcome: pipeline.Complete}
 	return map[string]panels.View{
-		"running": running, "waiting": waiting, "blocked": blocked, "found": viewOf(found),
+		"running": running, "waiting": waiting, "blocked": blocked, "found": viewOf(found), "comes": comes, "shown": shown,
 		"complete": viewOf(solvedPipe(pipeline.Complete)), "failed": viewOf(failedPipe()),
 		"empty": emptyView(), "nopart": {Row: panels.RootRow}, "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
 		"stale": viewOf(withRun(pipeline.Complete, studybook.Stale)), "readonly": readOnly,

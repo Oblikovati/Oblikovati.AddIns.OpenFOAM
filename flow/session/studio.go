@@ -36,6 +36,7 @@ type studio struct {
 	programs  programs
 	runs      runQueue
 	held      heldResults
+	display   *display            // nil when the user wants no picture of a result
 	questions map[string]deletion // the open questions to the user
 
 	opening    *openingTool // nil when the user adds no opening
@@ -83,6 +84,7 @@ func (s *studio) leave() error {
 		return nil
 	}
 	s.front = nil
+	s.endDisplay()
 	return s.endOpening()
 }
 
@@ -104,6 +106,7 @@ func (s *studio) show() error {
 	}
 	s.takeResults()
 	s.measure()
+	s.reviewDisplay()
 	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
@@ -148,7 +151,7 @@ func (s *studio) view() panels.View {
 		return v
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
-	v.Run = s.runView()
+	v.Run, v.Pressure = s.runView(), s.pressureState()
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
 		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer

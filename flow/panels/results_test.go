@@ -231,3 +231,23 @@ func TestRowsOfTheRun(t *testing.T) {
 		}
 	}
 }
+
+func TestPressureHasOneButton(t *testing.T) {
+	for state, want := range map[panels.PressureState]string{
+		panels.PressureHidden: panels.CommandShow, panels.PressureComes: panels.CommandHide, panels.PressureShown: panels.CommandHide,
+	} {
+		v := viewOf(solvedPipe(pipeline.NotConverged))
+		v.Pressure = state
+		section := controlOf(t, panels.Inspector(v).Controls, "section.results").Children
+		if section[0].ID != "outcome" || section[1].CommandID != want && section[2].CommandID != want {
+			t.Errorf("%d: got the controls %+v, want %s below the outcome", state, section[:3], want)
+		}
+		if told := findControl(section, "pressureComes") != nil; told != (state == panels.PressureComes) {
+			t.Errorf("%d: got a text about a picture on its way: %v", state, told)
+		}
+	}
+	diverged := panels.Inspector(viewOf(solvedPipe(pipeline.Diverged))).Controls
+	if findControl(diverged, "showPressure") != nil || findControl(diverged, "hidePressure") != nil {
+		t.Error("got a button for the pressure of a run that has none")
+	}
+}

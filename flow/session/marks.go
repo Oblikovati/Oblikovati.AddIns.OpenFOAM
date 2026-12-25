@@ -48,7 +48,7 @@ func (s *studio) showDrawings() error {
 	if s.front == nil {
 		return outlineErr
 	}
-	return errors.Join(outlineErr, s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}))
+	return errors.Join(outlineErr, s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}), s.showPicture())
 }
 
 func (s *studio) marks() wire.SetClientGraphicsArgs {

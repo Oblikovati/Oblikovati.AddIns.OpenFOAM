@@ -27,7 +27,7 @@ const (
 	sayNoRun      = "No run of this study goes on."
 	sayNoOther    = "No run of a closed document goes on."
 	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."
-	saySearching  = "Flow looks for OpenFOAM on this computer. Solve again in a moment."
+	saySearching  = "Flow looks for OpenFOAM on this computer. Try again in a moment."
 	sayNoProgram  = "No OpenFOAM is on this computer. Install it, then open Flow again."
 )
 
@@ -147,6 +147,7 @@ func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Run
 	if r.entry.Study, err = ownCopy(entry.Study); err != nil {
 		return err
 	}
+	s.endSampleOf(r.key)
 	s.runs.add(r)
 	s.bench.reopenMonitor()
 	s.readFacets(r)

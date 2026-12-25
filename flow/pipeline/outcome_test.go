@@ -145,3 +145,14 @@ func TestTheStartOfAShortRunIsNotInTheWindow(t *testing.T) {
 		t.Errorf("got %s (%s), want Complete for 50 stable iterations", got, reason)
 	}
 }
+
+func TestOnlyAUsableRunCanSample(t *testing.T) {
+	for outcome, want := range map[pipeline.Outcome]bool{
+		pipeline.Complete: true, pipeline.NotConverged: true, pipeline.Stopped: true,
+		pipeline.Diverged: false, pipeline.Failed: false, "": false,
+	} {
+		if got := outcome.CanSample(); got != want {
+			t.Errorf("%q: got %v, want %v", outcome, got, want)
+		}
+	}
+}

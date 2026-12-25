@@ -4,6 +4,7 @@ package panels
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -85,6 +86,9 @@ type form struct {
 // that goes on replaces both, so Flow offers nothing then.
 func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
+	if len(controls) != 0 {
+		controls = slices.Insert(controls, 1, f.pressure()...) // below the outcome, where nobody must scroll
+	}
 	if found := f.study.Found; found != nil {
 		controls = append(controls,
 			callout("found", "A result is on this computer", "Outcome: "+OutcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
@@ -94,6 +98,21 @@ func (f form) results() []wire.PanelControlSpec {
 		return nil
 	}
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
+}
+
+// pressure has the button for the picture of the last run.
+func (f form) pressure() []wire.PanelControlSpec {
+	if !f.study.Entry.Run.Outcome.CanSample() {
+		return nil
+	}
+	hide := client.PanelButton("hidePressure", "Hide pressure", CommandHide)
+	switch f.view.Pressure {
+	case PressureShown:
+		return []wire.PanelControlSpec{hide}
+	case PressureComes:
+		return []wire.PanelControlSpec{client.PanelLabel("pressureComes", textPressureComes), hide}
+	}
+	return []wire.PanelControlSpec{client.PanelButton("showPressure", "Show pressure", CommandShow)}
 }
 
 // state is the first thing of the window: the run that goes on, what is missing, or that the

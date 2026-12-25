@@ -141,11 +141,7 @@ func (s *studio) removeResults(studyID string) {
 }
 
 func removeCase(storeRoot func() (string, error), studyID string) error {
-	root, err := storeRoot()
-	if err != nil {
-		return err
-	}
-	store, err := pipeline.OpenStore(root)
+	store, err := openStore(storeRoot)
 	if err != nil {
 		return err
 	}

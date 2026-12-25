@@ -76,3 +76,18 @@ func TestQuantityNamesTheWrongValueAndTheExpectedForm(t *testing.T) {
 		}
 	}
 }
+
+func TestPressureUnitIsThatOfTheFirstPressure(t *testing.T) {
+	var s study.Study
+	if got := s.PressureUnit(); got != "Pa" {
+		t.Errorf("got the unit %q for a study without a condition, want Pa", got)
+	}
+	s.Conditions = []study.Condition{
+		{Kind: study.ConditionFlowRateInlet, Value: study.Quantity{Value: 1, Unit: "l/min"}}, {Kind: study.ConditionSlipWall},
+		{Kind: study.ConditionPressureOutlet, Value: study.Quantity{Value: 2, Unit: "bar"}},
+		{Kind: study.ConditionTotalPressureInlet, Value: study.Quantity{Value: 2, Unit: "psi"}},
+	}
+	if got := s.PressureUnit(); got != "bar" {
+		t.Errorf("got the unit %q, want bar", got)
+	}
+}

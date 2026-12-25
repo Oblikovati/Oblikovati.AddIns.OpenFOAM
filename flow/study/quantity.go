@@ -63,6 +63,19 @@ func Units(kind ConditionKind) []string {
 	return unitTables[dimension].names()
 }
 
+// PressureUnit is the unit of the first condition with a pressure. The results of the study use
+// it too. It is Pa for a study without such a condition.
+//
+//	unit := s.PressureUnit() // "bar"
+func (s Study) PressureUnit() string {
+	for _, c := range s.Conditions {
+		if dimension, hasValue := conditionDimensions[c.Kind]; hasValue && dimension == Pressure {
+			return c.Value.Unit
+		}
+	}
+	return unitTables[Pressure].units[0].name
+}
+
 // In returns the value in the SI unit of the dimension.
 //
 //	si, err := study.Quantity{Value: 2, Unit: "bar"}.In(study.Pressure) // 2e5 Pa

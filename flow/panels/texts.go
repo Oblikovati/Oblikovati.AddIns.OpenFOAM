@@ -30,7 +30,10 @@ const (
 	textWaiting    = "Flow reads the part, or waits for the end of a different run."
 	textClosedRun  = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
 	notKnown       = "not known"
-	otherFinding   = "One entry of this study is not correct."
+
+	textPressureComes = "Flow makes the picture of the pressure."
+
+	otherFinding = "One entry of this study is not correct."
 )
 
 // findingTexts tells the user what to do. The messages of the engine name internal IDs.

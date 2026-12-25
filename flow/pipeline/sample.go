@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/study"
@@ -136,7 +135,7 @@ func solvedResult(folder string) (solved Report, time string, err error) {
 	if err != nil {
 		return Report{}, "", err
 	}
-	if !slices.Contains([]Outcome{Complete, NotConverged, Stopped}, solved.Outcome) {
+	if !solved.Outcome.CanSample() {
 		return Report{}, "", fmt.Errorf("the last run is %s, expected %s, %s, or %s", solved.Outcome, Complete, NotConverged, Stopped)
 	}
 	if fields := checkFields(folder); fields.Outcome != Complete {

@@ -32,15 +32,15 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `flow/guard` | the only start of goroutines in the desktop; a panic is logged and stops only Flow |
 | `flow/panels` | the tree, the inspector with the results, the monitor, and the panel for a new opening as pure functions of a view, the edits of a study, the texts and icons |
-| `flow/picture` | graphics for the view of the desktop as pure functions, in centimetres: lids and arrows |
-| `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, stale state, the queue of the runs and their results, new openings by a pick, marks in the view, events of the host, start and shutdown |
+| `flow/picture` | graphics for the view of the desktop as pure functions, in centimetres: lids and arrows, and the colors of a result with their legend and the triangle budget |
+| `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, stale state, the queue of the runs and their results, new openings by a pick, marks in the view, the pressure on the walls with its samples, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
-| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs with real OpenFOAM |
+| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs and the pressure on the walls with real OpenFOAM |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls, `picture` makes graphics from the geometry of `domain`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 

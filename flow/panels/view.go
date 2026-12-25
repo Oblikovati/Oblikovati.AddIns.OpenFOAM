@@ -31,6 +31,8 @@ const (
 	CommandStopOther = "Flow.StopOther"      // ends the run of RunView.ClosedRun
 	CommandShowCause = "Flow.ShowCause"      // selects what the user must repair after a run
 	CommandUseFound  = "Flow.UseFoundResult" // takes the result of StudyView.Found
+	CommandShow      = "Flow.ShowPressure"
+	CommandHide      = "Flow.HideResult"
 )
 
 // The items of the menus in the tree.
@@ -73,7 +75,18 @@ type View struct {
 	Runtime   string
 	Problem   string // why there is no runtime, or "" when none is installed
 	Run       RunView
+	Pressure  PressureState // of the selected study
 }
+
+// PressureState tells if the pressure on the walls is in the view of the desktop.
+type PressureState int
+
+// The states of the pressure.
+const (
+	PressureHidden PressureState = iota
+	PressureComes                // a program makes it, and an older one can be in the view
+	PressureShown
+)
 
 // StudyView is one study with all that the session knows about it.
 type StudyView struct {
