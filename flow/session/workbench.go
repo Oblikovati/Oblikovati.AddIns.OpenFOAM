@@ -17,9 +17,6 @@ import (
 
 // The names of the parts of Flow in the desktop that no panel names.
 const (
-	resultGraphics = "flow.result"
-	resultLegend   = "flow.legend"
-
 	menuKind    = "document"
 	partType    = "part"
 	openLabel   = "Open Flow workbench"
@@ -42,6 +39,10 @@ type workbench struct {
 
 	drawings
 	monitorWindow
+}
+
+func newWorkbench(link hostlink.Link) *workbench {
+	return &workbench{link: link, drawings: newDrawings()}
 }
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
@@ -231,7 +232,7 @@ func (w *workbench) clear() error {
 	if !w.pane && !w.windowed && !w.watched {
 		return nil
 	}
-	return errors.Join(w.clearDrawings(), w.hideResult(), w.removeSurfaces())
+	return errors.Join(w.clearDrawings(), w.removeSurfaces())
 }
 
 func (w *workbench) removeSurfaces() error {
@@ -245,22 +246,6 @@ func (w *workbench) removeSurfaces() error {
 		w.pane = !wasSent(paneErr)
 	}
 	return errors.Join(windowErr, paneErr, w.removeMonitor())
-}
-
-// hideResult removes the colors and their legend from the active document. The host refuses
-// both the graphics of no document and an unknown legend.
-func (w *workbench) hideResult() error {
-	_, found, err := w.link.ActiveDocument()
-	if err != nil || !found {
-		return err
-	}
-	graphics := w.link.Client().Graphics()
-	deleteErr := graphics.Delete(resultGraphics)
-	listed, err := graphics.Legends()
-	if slices.ContainsFunc(listed.Legends, func(l wire.ViewportLegendSpec) bool { return l.ID == resultLegend }) {
-		_, err = graphics.DeleteLegend(resultLegend)
-	}
-	return errors.Join(deleteErr, err)
 }
 
 // say keeps the text, so that a later success can remove it from the status bar.

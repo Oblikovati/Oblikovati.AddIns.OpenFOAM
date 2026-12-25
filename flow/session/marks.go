@@ -5,7 +5,6 @@ package session
 import (
 	"errors"
 	"maps"
-	"reflect"
 	"slices"
 
 	"oblikovati.org/api/wire"
@@ -24,12 +23,20 @@ const (
 	outlineColor     = "#38bdf8" // the blue of a selection in the design system
 )
 
-// drawings is what Flow has in the view of the desktop. The marks belong to a document, and the
-// host changes only those of the document in front. The outline belongs to the window.
+// drawings is what Flow has in the view of the desktop. The layers belong to a document, and the
+// outline belongs to the window.
 type drawings struct {
-	marked   map[uint64]wire.SetClientGraphicsArgs // for each document that can have marks; empty when they are not known
-	outlined []string                              // the references of the faces
-	outline  bool                                  // the set can be in the window
+	marks    layer
+	result   layer
+	outlined []string // the references of the faces
+	outline  bool     // the set can be in the window
+}
+
+func newDrawings() drawings {
+	return drawings{
+		marks:  layer{group: picture.MarksClient},
+		result: layer{group: picture.ResultClient, legend: picture.ResultLegend},
+	}
 }
 
 // showDrawings makes the view agree with the selected study and the selected row.
@@ -41,7 +48,7 @@ func (s *studio) showDrawings() error {
 	if s.front == nil {
 		return outlineErr
 	}
-	return errors.Join(outlineErr, s.bench.showMarks(s.front.document.ID, s.marks()))
+	return errors.Join(outlineErr, s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}))
 }
 
 func (s *studio) marks() wire.SetClientGraphicsArgs {
@@ -141,64 +148,6 @@ func (r reading) defaultWalls(s study.Study) []string {
 	return slices.Sorted(maps.Keys(walls))
 }
 
-// showMarks sends only a difference.
-func (w *workbench) showMarks(document uint64, marks wire.SetClientGraphicsArgs) error {
-	before, drawn := w.marked[document]
-	if len(marks.Nodes) == 0 && drawn {
-		return w.hideMarks()
-	}
-	if len(marks.Nodes) == 0 || drawn && reflect.DeepEqual(before, marks) {
-		return nil
-	}
-	return w.sendMarks(document, marks)
-}
-
-// sendMarks looks after the call which document is in front, because the user can change it
-// while the marks are on their way. They are then in the wrong document and go away. The
-// event of the change draws the correct marks.
-func (w *workbench) sendMarks(document uint64, marks wire.SetClientGraphicsArgs) error {
-	_, err := w.link.Client().Graphics().Set(marks)
-	if !wasSent(err) {
-		return err
-	}
-	front, found, frontErr := w.link.ActiveDocument()
-	if w.marked == nil {
-		w.marked = map[uint64]wire.SetClientGraphicsArgs{}
-	}
-	w.marked[document] = wire.SetClientGraphicsArgs{}
-	if found {
-		w.marked[front.ID] = wire.SetClientGraphicsArgs{}
-	}
-	if err = errors.Join(err, frontErr); err != nil {
-		return err
-	}
-	if front.ID != document {
-		return w.hideMarks()
-	}
-	w.marked[document] = marks
-	return nil
-}
-
-// hideMarks removes the marks of the document in front. Those of a document behind it go when
-// it comes to the front, because the host has no call for them.
-func (w *workbench) hideMarks() error {
-	if len(w.marked) == 0 {
-		return nil
-	}
-	front, found, err := w.link.ActiveDocument()
-	if err != nil || !found {
-		return err
-	}
-	if _, drawn := w.marked[front.ID]; !drawn {
-		return nil
-	}
-	if err := w.link.Client().Graphics().Delete(picture.MarksClient); err != nil {
-		return err
-	}
-	delete(w.marked, front.ID)
-	return nil
-}
-
 func (w *workbench) showOutline(faces []string) error {
 	if slices.Equal(faces, w.outlined) {
 		return nil
@@ -235,11 +184,22 @@ func (w *workbench) dropOutline() error {
 	return err
 }
 
+// hideLayers is for a document that was behind a different one at the end of the workbench.
+func (w *workbench) hideLayers() error {
+	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link))
+}
+
+// forgetLayers is for a closed document.
+func (w *workbench) forgetLayers(document uint64) {
+	delete(w.marks.drawn, document)
+	delete(w.result.drawn, document)
+}
+
 // clearDrawings is for the end of the workbench.
 func (w *workbench) clearDrawings() error {
 	var outlineErr error
 	if w.outline {
 		outlineErr = w.dropOutline()
 	}
-	return errors.Join(outlineErr, w.hideMarks())
+	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link))
 }
