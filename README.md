@@ -25,7 +25,7 @@ A fatal error in the solver ends a study and not the calling program. An expert 
 
 ## Limits of This Release
 
-- **Laminar, internal, steady** flow of one incompressible fluid. An inlet with a Reynolds number above 2000 is refused.
+- **Laminar, internal, steady** flow of one incompressible fluid. A Reynolds number above 2000 is not laminar. An inlet with a flow rate or a velocity is refused before the run. For a total pressure inlet, the flow is known only after the solve, and the outcome is then Failed. **The check looks at the openings only**: a narrow place inside the part can be turbulent without a message.
 - **No host connection.** No tool makes a snapshot from a CAD model yet. The example below uses a pipe from the test code.
 - **Linux only is tested.** `runtimes`, `run`, and `sample` are not tested on macOS. **Windows containers are not supported**, and a solve on Windows is not supported.
 - Each condition kind and the two domain kinds have a solver test, but only on v2512 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
@@ -82,7 +82,7 @@ Standard output has the result as JSON. Standard error has progress and messages
 
 `sample` gives the code of the last run. With 3 or 5, the samples exist and the JSON has them, but they are not a final result. When `sample` itself is stopped or fails, the JSON has `error` and no samples.
 
-Ctrl+C or SIGTERM stops a run: the engine writes the stop file, then sends the end signal, then kills the program. The solver writes its fields if it ends in time.
+Ctrl+C or SIGTERM stops a run. For the solver, the engine writes the stop file, then sends the end signal, then kills the program. The solver writes its fields if it ends in time. All other programs, for example the mesher, get no stop file: the engine sends the end signal and then kills them.
 
 ## Example
 
@@ -162,6 +162,9 @@ A face without a condition is a wall without slip. The value of a `flowRateInlet
 ## The Case Store
 
 `run` keeps one folder for each study ID. **A new run of the same ID replaces the folder.** The folder has the case, the logs, `postProcessing/`, and `flowReport.json`. A lock file `<study ID>.lock` beside it keeps a second run out.
+
+- **Two documents with the same study ID share one case folder**, and the run of the second document replaces the results of the first. Give each study its own `id`, also after you copy a study file, or use a different folder with `-store`.
+- **After a crash of `flowcase`, or after a kill, the solver continues** and uses the processor. The next `run` or `sample` of the same study in the same store ends it before it starts. Without this next command, it runs until its own end.
 
 | System | Default folder |
 |---|---|

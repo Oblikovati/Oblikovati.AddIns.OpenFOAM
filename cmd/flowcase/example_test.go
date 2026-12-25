@@ -52,8 +52,8 @@ func matchExample(t *testing.T, name string, want []byte) {
 
 func TestExampleFilesPassTheCheckAndTheExport(t *testing.T) {
 	b := newBench(t)
-	study := filepath.Join(exampleFolder, "study.json")
-	b.expect(t, 0, `{"findings":[]}`, "", "check", study)
+	studyFile := filepath.Join(exampleFolder, "study.json")
+	b.expect(t, 0, `{"findings":[]}`, "", "check", studyFile)
 	out := filepath.Join(b.directory, "case")
-	b.expect(t, 0, `"folder":`, "", "export", study, filepath.Join(exampleFolder, "snapshot.json"), out)
+	b.expect(t, 0, `"folder":`, "", "export", studyFile, filepath.Join(exampleFolder, "snapshot.json"), out)
 }

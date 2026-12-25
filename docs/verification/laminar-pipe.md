@@ -115,7 +115,7 @@ The mesh is the default mesh with 23,124 cells. All runs are Complete.
 
 ## Other Conditions
 
-These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse (8 cells across, 8,960 cells), because these tests check the entries of a condition and not the accuracy of the mesh. The case with the moving wall has the default mesh. **The numbers are a development check with v2512**, as all numbers on this page.
+These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse (8 cells across: 8,960 cells, and 8,763 for the fluid body), because these tests check the entries of a condition and not the accuracy of the mesh. The case with the moving wall has the default mesh. **The numbers are a development check with v2512**, as all numbers on this page.
 
 | Case | Quantity | Expected | Obtained | Difference |
 |---|---|---:|---:|---:|

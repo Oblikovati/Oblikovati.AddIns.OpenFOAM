@@ -31,7 +31,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `boundary` | test that the module imports only the standard library and itself |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 
