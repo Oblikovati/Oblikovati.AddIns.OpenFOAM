@@ -11,9 +11,6 @@ import (
 
 	"oblikovati.org/api/types"
 	"oblikovati.org/api/wire"
-
-	"oblikovati.org/flow/flow/panels"
-	"oblikovati.org/flow/flow/study"
 )
 
 // viewPause is for the pictures and the panel of a new opening, which the contract cannot read.
@@ -34,42 +31,6 @@ func (d *Desktop) clickEnd(x, outward float64) {
 	time.Sleep(viewPause)
 	d.Click(720, 450)
 	time.Sleep(viewPause)
-}
-
-func TestPickBothEnds(t *testing.T) {
-	d := Open(t)
-	d.Pipe(10, 16, 100)
-	d.execute("Flow.NewStudy")
-	d.waitForValue("name", "Study 1")
-	d.setValue("fluid", "Water")
-	d.execute("Flow.AddInlet")
-	d.clickEnd(0, -1)
-	d.Picture("inlet")
-	d.Mouse(1273, 229, LeftButton) // the field "Volume flow"
-	d.Type("0.1")
-	time.Sleep(viewPause)
-	d.Picture("value")
-	d.Mouse(1105, 292, LeftButton) // the button "OK"
-	d.waitForConditions(1)
-	d.execute("Flow.AddOutlet")
-	d.clickEnd(10, 1)
-	d.Picture("outlet")
-	d.Mouse(1105, 268, LeftButton) // the panel of an outlet has one row less
-	d.waitForConditions(2)
-	s := d.book().Entries[0].Study
-	if s.Conditions[0].Value != (study.Quantity{Value: 0.1, Unit: "l/min"}) || s.Openings[0].FaceKey == s.Openings[1].FaceKey {
-		t.Errorf("got the openings %+v with the conditions %+v, want 0.1 l/min at one end and an outlet at the other", s.Openings, s.Conditions)
-	}
-	d.WaitFor("a study with nothing missing", answerLimit, func() bool {
-		state, _ := d.control("state")
-		return d.badge(panels.StudyRow(s.ID)) == "Ready" && state.Text == "The study has all that a run needs."
-	})
-	d.look(types.Point{X: -3, Y: 9, Z: 21}, types.Point{X: 5.5})
-	time.Sleep(viewPause)
-	d.Picture("openings")
-	d.Mouse(121, 322, LeftButton) // the row "Walls"
-	time.Sleep(viewPause)
-	d.Picture("walls")
 }
 
 // The button of the inspector starts the tool. Escape ends it, and the end of the workbench

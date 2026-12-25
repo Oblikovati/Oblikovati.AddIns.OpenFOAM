@@ -52,10 +52,10 @@ type Desktop struct {
 	t        *testing.T
 	folder   string // of this desktop: settings, add-ins, cases, documents
 	pictures string
-	process  *exec.Cmd
+	process  *exec.Cmd     // nil after Kill
 	ended    chan struct{} // closed when the process has ended
-	line     *automation
-	window   string // the X11 ID, or "" before the first input
+	line     *automation   // nil after Kill
+	window   string        // the X11 ID, or "" before the first input
 	saves    int
 }
 
@@ -65,22 +65,33 @@ type Desktop struct {
 //	d := livetest.Open(t)
 func Open(t *testing.T) *Desktop {
 	t.Helper()
-	program := absolutePath(t, "FLOW_DESKTOP")
-	if program == "" {
-		t.Fatal("FLOW_DESKTOP is empty, expected the desktop program: make test-live FLOW_DESKTOP=<program> FLOW_RUNTIME=\"<label>\"")
-	}
-	d := &Desktop{t: t, folder: t.TempDir(), pictures: absolutePath(t, "FLOW_LIVE_OUT"), ended: make(chan struct{})}
+	d := &Desktop{t: t, folder: t.TempDir(), pictures: absolutePath(t, "FLOW_LIVE_OUT")}
 	if d.pictures == "" {
 		d.pictures = t.TempDir()
 	}
 	d.installFlow()
-	d.start(program)
+	t.Cleanup(d.end)
+	d.Start()
+	return d
+}
+
+// Start is for a desktop that Kill has ended. The settings, the case store, and the documents of
+// the test are still there.
+//
+//	d.Kill()
+//	d.Start()
+func (d *Desktop) Start() {
+	d.t.Helper()
+	program := absolutePath(d.t, "FLOW_DESKTOP")
+	if program == "" {
+		d.t.Fatal("FLOW_DESKTOP is empty, expected the desktop program: make test-live FLOW_DESKTOP=<program> FLOW_RUNTIME=\"<label>\"")
+	}
+	d.launch(program)
 	d.WaitFor("the address of the desktop", startLimit, func() bool { return d.address() != "" })
 	line, err := connect(d.address())
 	d.check("open the automation", err)
-	d.line = line
+	d.line, d.window = line, ""
 	d.WaitFor("the start of Flow", startLimit, d.hasEnvironment)
-	return d
 }
 
 func absolutePath(t *testing.T, variable string) string {
@@ -105,19 +116,19 @@ func (d *Desktop) path(names ...string) string {
 	return filepath.Join(append([]string{d.folder}, names...)...)
 }
 
-func (d *Desktop) start(program string) {
+func (d *Desktop) launch(program string) {
 	d.t.Helper()
-	d.process = exec.Command(program, "--automation-listen", "127.0.0.1:0")
-	d.process.Env = d.environment()
-	d.process.Stdout, d.process.Stderr = d.create("stdout"), d.create("stderr")
+	process, ended := exec.Command(program, "--automation-listen", "127.0.0.1:0"), make(chan struct{})
+	process.Env = d.environment()
+	process.Stdout, process.Stderr = d.create("stdout"), d.create("stderr")
 	// No cleanup runs after the time limit of go test or a kill, so the kernel ends the desktop.
-	d.process.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	d.check("start FLOW_DESKTOP", d.process.Start())
+	process.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	d.check("start FLOW_DESKTOP", process.Start())
+	d.process, d.ended = process, ended
 	go func() {
-		_ = d.process.Wait() // the end after a kill is always an error
-		close(d.ended)
+		_ = process.Wait() // the end after a kill is always an error
+		close(ended)
 	}()
-	d.t.Cleanup(d.end)
 }
 
 // create makes an output file for the desktop. A file needs no reader, unlike a pipe.
@@ -172,10 +183,23 @@ func (d *Desktop) end() {
 		if _, err := d.Client().AddIns().Deactivate(addInID); err != nil {
 			d.t.Errorf("deactivate Flow: %v", err)
 		}
-		_ = d.line.conn.Close()
 	}
+	if d.process != nil {
+		d.Kill()
+	}
+}
+
+// Kill ends the desktop as a crash does: Flow gets no deactivation, and its programs go on. The
+// messages of this desktop go to the test.
+//
+//	d.Kill()
+func (d *Desktop) Kill() {
 	_ = d.process.Process.Kill() // an error means that it ended before
 	<-d.ended
+	if d.line != nil {
+		_ = d.line.conn.Close()
+	}
+	d.process, d.line = nil, nil
 	messages := d.text("stderr")
 	for _, fault := range faultLines(messages) {
 		d.t.Errorf("the desktop wrote a fault: %s", fault)

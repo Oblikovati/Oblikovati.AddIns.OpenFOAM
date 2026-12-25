@@ -164,6 +164,8 @@ func TestDefaultMeshIsAccurate(t *testing.T) {
 	got := run.pipeValues(t, 0.100)
 	checkNear(t, "pressure drop in Pa", got.dropPa, wantDropPa, accuracy)
 	checkNear(t, "center velocity in m/s", got.centerMS, wantCenterMS, accuracy)
+	// The live tests of the desktop compare their pipe with this value.
+	checkNear(t, "pressure drop from the inlet to the outlet in Pa", run.value(t, "pressureDrop"), flowtest.PipeInletPressure*run.study.Fluid.DensityKgM3, accuracy)
 }
 
 // TestFineCoreOfTheDefaultMesh has 12 cells of the surface size on the diameter. It

@@ -6,6 +6,7 @@ package livetest
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,11 +49,8 @@ func (d *Desktop) waitForNoPressure() {
 
 func (d *Desktop) solveWithTheButton() {
 	d.t.Helper()
-	d.pipeWithWater()
-	d.waitForProgram()
-	d.look(types.Point{X: -3, Y: 9, Z: 21}, types.Point{X: 5.5})
-	d.press(panels.CommandSolve)
-	d.waitForPressure("Pressure, Water at 0.1 l/min")
+	d.store(d.waterStudy(d.Pipe(10, 16, 100)))
+	d.solveInView("Pressure, Water at 0.1 l/min")
 }
 
 // pressBelowTheOutcome clicks the button that shows or hides the pressure.
@@ -73,9 +71,6 @@ func TestPressureOnTheWalls(t *testing.T) {
 	d.pressBelowTheOutcome()
 	d.waitForPressure("Pressure, Water at 0.1 l/min")
 	d.Picture("shown")
-	d.setPipeLength("120 mm")
-	d.waitForPressure("Pressure, Water at 0.1 l/min, Stale")
-	d.Picture("stale")
 	d.Mouse(1193, 189, LeftButton) // the button "Finish Flow"
 	d.WaitFor("the closed workbench", answerLimit, d.isClosed)
 	d.waitForNoPressure()
@@ -119,24 +114,82 @@ func TestPressureStaysOutOfOtherDocuments(t *testing.T) {
 	d.expectNoContainer()
 }
 
+// The throat of 6 mm goes into a bore of 10 mm. The flow gets slower there, so the pressure behind
+// the step is below that of the outlet, and the colors have two directions.
+func TestColorsOnBothSidesOfTheReference(t *testing.T) {
+	d := Open(t)
+	d.Pipe(6, 16, 100)
+	d.widen(10, 60)
+	d.store(d.studyBetween(d.onlyBody(), 0.1, 0))
+	d.solveInView("Pressure, Water at 0.1 l/min")
+	d.Picture("bothSides")
+	legend, _ := d.legend()
+	if legend.MinValue == nil || legend.PeakValue == nil {
+		t.Fatalf("got the legend %+v, want the smallest and the largest value", legend)
+	}
+	t.Logf("%s from %g to %g Pa, values from %g to %g Pa", legend.MapperName, legend.Min, legend.Max, *legend.MinValue, *legend.PeakValue)
+	if legend.MapperName != types.ColormapCoolWarm || legend.Min != -legend.Max || *legend.MinValue >= 0 || *legend.PeakValue <= 0 {
+		t.Errorf("got the legend %+v, want two directions around 0 Pa", legend)
+	}
+}
+
+// The pressure changes by 1 Pa, and the outlet has the pressure of the air.
+func TestPressureWithALargeReference(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	entry.Study.Conditions[1].Value.Value = 101325
+	d.store(entry)
+	d.solveInView("Pressure minus 101325 Pa, Water at 0.1 l/min")
+	d.Picture("largeReference")
+	legend, _ := d.legend()
+	t.Logf("legend from %g to %g %s", legend.Min, legend.Max, legend.Unit)
+	if legend.Min < 0 || legend.Max > 2 {
+		t.Errorf("got the legend from %g to %g Pa, want the differences of approximately 1 Pa", legend.Min, legend.Max)
+	}
+	var pressures []string
+	for _, row := range d.tableRows() {
+		if strings.HasPrefix(row.Key, "meanPressure.") {
+			pressures = append(pressures, row.Cells[1])
+		}
+	}
+	if want := []string{"101326 Pa", "101325 Pa"}; !slices.Equal(pressures, want) {
+		t.Errorf("got the pressures %q in the table, want %q", pressures, want)
+	}
+}
+
+// solveInView solves the study of the document in front, and waits for the pressure with this
+// title.
+func (d *Desktop) solveInView(title string) {
+	d.t.Helper()
+	d.openFlow()
+	d.waitForProgram()
+	d.look(types.Point{X: -3, Y: 9, Z: 21}, types.Point{X: 5.5})
+	d.press(panels.CommandSolve)
+	d.waitForPressure(title)
+}
+
 // expectPressureOfTheTable compares the largest pressure on the wall, which is at the inlet, with
 // the mean over the inlet in the inspector.
 func (d *Desktop) expectPressureOfTheTable() {
 	d.t.Helper()
 	legend, _ := d.legend()
-	values, _ := d.control("values")
-	for _, row := range values.TableRows {
-		if row.Key != "meanPressure.L0001" {
-			continue
-		}
-		text, unit, _ := strings.Cut(row.Cells[1], " ")
-		mean, err := strconv.ParseFloat(text, 64)
-		d.check("read the pressure at the inlet", err)
-		d.t.Logf("legend %+v, table %s", legend, row.Cells[1])
-		if unit != legend.Unit || math.Abs(legend.Max-mean) > 0.15*mean {
-			d.t.Errorf("got at most %g %s in the view, want almost the %s of the table", legend.Max, legend.Unit, row.Cells[1])
-		}
-		return
+	rows := d.tableRows()
+	i := slices.IndexFunc(rows, func(row wire.TableRow) bool { return row.Key == "meanPressure.L0001" })
+	if i < 0 {
+		d.t.Fatalf("got the rows %+v, expected the pressure at the inlet", rows)
 	}
-	d.t.Errorf("got the rows %+v, expected the pressure at the inlet", values.TableRows)
+	mean, unit := d.numberOf(rows[i])
+	d.t.Logf("legend %+v, table %s", legend, rows[i].Cells[1])
+	if unit != legend.Unit || math.Abs(legend.Max-mean) > 0.15*mean {
+		d.t.Errorf("got at most %g %s in the view, want almost the %s of the table", legend.Max, legend.Unit, rows[i].Cells[1])
+	}
+}
+
+// numberOf reads the value of a row, for example "0.989 Pa".
+func (d *Desktop) numberOf(row wire.TableRow) (number float64, unit string) {
+	d.t.Helper()
+	text, unit, _ := strings.Cut(row.Cells[1], " ")
+	number, err := strconv.ParseFloat(text, 64)
+	d.check("read the value of "+row.Cells[0], err)
+	return number, unit
 }

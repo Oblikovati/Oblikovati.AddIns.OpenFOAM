@@ -21,6 +21,9 @@ const (
 	PipeBore   = "pipe_bore"
 	PipeOuter  = "pipe_outer"
 	PipeLength = "pipe_length"
+
+	wideBore  = "wide_bore"
+	wideDepth = "wide_depth"
 )
 
 // Pipe makes a new part with a pipe along X that starts at the origin. The two diameters and the
@@ -34,11 +37,29 @@ func (d *Desktop) Pipe(boreMM, outerMM, lengthMM float64) wire.BodyInfo {
 	d.addLength(PipeBore, boreMM)
 	d.addLength(PipeOuter, outerMM)
 	d.addLength(PipeLength, lengthMM)
-	sketch := d.ringSketch()
-	d.extrudeRing(sketch)
-	_, err = d.Client().Sketch().SetVisible(sketch, false) // its dimensions would cover the pipe
-	d.check("hide the sketch", err)
+	sketch := d.circleSketch(PipeBore, PipeOuter)
+	d.extrude(sketch, 1, PipeLength, "new")
+	d.hideSketch(sketch)
 	return d.onlyBody()
+}
+
+// widen cuts a larger bore into the pipe, from the origin to a depth.
+//
+//	d.widen(10, 60)
+func (d *Desktop) widen(boreMM, depthMM float64) {
+	d.t.Helper()
+	d.addLength(wideBore, boreMM)
+	d.addLength(wideDepth, depthMM)
+	sketch := d.circleSketch(wideBore)
+	d.extrude(sketch, 0, wideDepth, "cut")
+	d.hideSketch(sketch)
+}
+
+// hideSketch is for the pictures: the dimensions would cover the part.
+func (d *Desktop) hideSketch(sketch int) {
+	d.t.Helper()
+	_, err := d.Client().Sketch().SetVisible(sketch, false)
+	d.check("hide the sketch", err)
 }
 
 func (d *Desktop) addLength(name string, mm float64) {
@@ -47,14 +68,14 @@ func (d *Desktop) addLength(name string, mm float64) {
 	d.check("add the parameter "+name, err)
 }
 
-// ringSketch makes two circles around the origin. The host makes a dimension from the text of a
-// radius, so the circles follow the parameters.
-func (d *Desktop) ringSketch() int {
+// circleSketch makes circles around the origin. The host makes a dimension from the text of a
+// radius, so the circles follow the parameters with their diameters.
+func (d *Desktop) circleSketch(diameters ...string) int {
 	d.t.Helper()
 	made, err := d.Client().Sketch().Create(wire.CreateSketchArgs{Plane: "YZ"})
 	d.check("create a sketch", err)
 	origin := d.originPoint(made.SketchIndex)
-	for _, diameter := range []string{PipeBore, PipeOuter} {
+	for _, diameter := range diameters {
 		circle, err := d.Client().Sketch().AddCircleByCenterRadius(made.SketchIndex, []float64{0, 0}, diameter+" / 2", false)
 		d.check("draw the circle "+diameter, err)
 		_, err = d.Client().Sketch().Constrain(made.SketchIndex).Coincident(circle.PointIDs[0], origin)
@@ -73,18 +94,19 @@ func (d *Desktop) originPoint(sketch int) uint64 {
 	return listed.Entities[0].ID
 }
 
-func (d *Desktop) extrudeRing(sketch int) {
+// extrude takes the profile with this number of holes.
+func (d *Desktop) extrude(sketch, holes int, distance, operation string) {
 	d.t.Helper()
 	listed, err := d.Client().Sketch().Profiles(sketch)
 	d.check("list the profiles", err)
-	ring := slices.IndexFunc(listed.Profiles, func(p wire.ProfileInfo) bool { return p.Holes == 1 })
-	if ring < 0 {
-		d.t.Fatalf("got the profiles %+v, expected one with a hole", listed.Profiles)
+	profile := slices.IndexFunc(listed.Profiles, func(p wire.ProfileInfo) bool { return p.Holes == holes })
+	if profile < 0 {
+		d.t.Fatalf("got the profiles %+v, expected one with %d holes", listed.Profiles, holes)
 	}
-	arguments, err := json.Marshal(extrusion{Sketch: sketch, Profile: listed.Profiles[ring].Index, Distance: PipeLength, Operation: "new"})
+	arguments, err := json.Marshal(extrusion{Sketch: sketch, Profile: listed.Profiles[profile].Index, Distance: distance, Operation: operation})
 	d.check("write the extrusion", err)
 	_, err = d.Client().Features().Add(wire.AddFeatureArgs{Kind: "extrude", Args: arguments})
-	d.check("extrude the ring", err)
+	d.check("extrude the profile", err)
 }
 
 type extrusion struct {

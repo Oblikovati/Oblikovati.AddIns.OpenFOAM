@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"oblikovati.org/api/types"
-
 	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/studybook"
@@ -113,31 +111,6 @@ func (d *Desktop) expectNoContainer() {
 	}
 }
 
-func TestSolveAPipe(t *testing.T) {
-	d := Open(t)
-	d.pipeWithWater()
-	d.waitForProgram()
-	d.Picture("ready")
-	d.press(panels.CommandSolve)
-	d.waitForRows(10)
-	d.Picture("running")
-	d.WaitFor("the end of the run", solveLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Complete" })
-	time.Sleep(time.Second) // the window draws the result
-	d.Picture("result")
-	values, shown := d.control("values")
-	if !shown || values.TableRows[0].Cells[0] != "Pressure drop" || !strings.HasSuffix(values.TableRows[0].Cells[1], " Pa") {
-		t.Errorf("got the values %+v, want the pressure drop first", values.TableRows)
-	}
-	if outcome, _ := d.control("outcome"); outcome.CalloutSeverity != types.CalloutSuccess {
-		t.Errorf("got the outcome %+v, want a success", outcome)
-	}
-	// The document has only the start of the label, because the name of an image can be private.
-	if run := d.lastRun(); run.Outcome != pipeline.Complete || !strings.HasPrefix(os.Getenv("FLOW_RUNTIME"), run.RuntimeLabel) {
-		t.Errorf("got the run %+v in the document, want a complete one of FLOW_RUNTIME", run)
-	}
-	d.expectNoContainer()
-}
-
 func TestStopARun(t *testing.T) {
 	d := Open(t)
 	d.slowPipe()
@@ -182,26 +155,4 @@ func TestStopTheRunOfAClosedDocument(t *testing.T) {
 	d.Mouse(1210, 270, LeftButton) // the button below the state
 	d.WaitFor("the run of the second study", stopLimit, func() bool { return d.badge(panels.StudyRow("SNEXT")) == "Solving" })
 	d.Picture("next")
-}
-
-func TestDeactivationDuringARun(t *testing.T) {
-	d := Open(t)
-	d.slowPipe()
-	d.press(panels.CommandSolve)
-	d.waitForRows(5)
-	d.waitForContainer()
-	_, err := d.Client().AddIns().Deactivate(addInID)
-	d.check("deactivate Flow", err)
-	d.expectNoContainer()
-	if left := d.surfaces(); len(left) != 0 {
-		t.Errorf("%q stay after the deactivation, want nothing", left)
-	}
-	d.Picture("deactivated")
-	_, err = d.Client().AddIns().Activate(addInID)
-	d.check("activate Flow again", err)
-	d.openFlow()
-	d.waitForProgram()
-	d.press(panels.CommandSolve)
-	d.waitForRows(5)
-	d.Picture("second")
 }

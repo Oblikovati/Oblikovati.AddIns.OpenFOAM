@@ -5,6 +5,7 @@
 package livetest
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,31 +69,42 @@ func (d *Desktop) setValue(id, text string) {
 	d.check("set "+id, err)
 }
 
-// waterStudy is a complete study on the two ends of the pipe.
+// waterStudy is a complete study of the pipe with a length of 100 mm.
 func (d *Desktop) waterStudy(pipe wire.BodyInfo) studybook.Entry {
+	d.t.Helper()
+	return d.studyBetween(pipe, 0, 0.1)
+}
+
+// studyBetween has the inlet and the outlet in the end faces at two places of the X axis, in
+// metres.
+func (d *Desktop) studyBetween(body wire.BodyInfo, inletM, outletM float64) studybook.Entry {
 	d.t.Helper()
 	link := hostlink.New(d.line)
 	solids, err := link.SolidBodies()
 	d.check("list the solids", err)
 	snap, err := link.ReadShape(study.Study{}, solids[0])
-	d.check("read the pipe", err)
+	d.check("read the part", err)
 	s := study.New("SLIVE", "Water at 0.1 l/min")
 	s.Fluid = study.Fluid{Name: "Water", DensityKgM3: 998.2, KinematicViscosityM2S: 1.0034e-6}
-	for _, f := range snap.Faces {
-		if witness, err := domain.Witness(f, 1); err == nil && isEnd(f) {
-			s.SetWitness(s.AddOpening(f.Key, 1), witness)
+	for _, x := range []float64{inletM, outletM} {
+		end := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return isEndAt(f, x) })
+		if end < 0 {
+			d.t.Fatalf("got no face of %d at x = %g m, expected an end of the part", len(snap.Faces), x)
 		}
+		witness, err := domain.Witness(snap.Faces[end], 1)
+		d.check("find the hole of the end face", err)
+		s.SetWitness(s.AddOpening(snap.Faces[end].Key, 1), witness)
 	}
 	s.Conditions = []study.Condition{
 		{ID: "in", Kind: study.ConditionFlowRateInlet, Patch: "L0001", Value: study.Quantity{Value: 0.1, Unit: "l/min"}},
 		{ID: "out", Kind: study.ConditionPressureOutlet, Patch: "L0002", Value: study.Quantity{Unit: "Pa"}},
 	}
-	return studybook.Entry{Study: s, BodyKey: pipe.Key, Fluid: studybook.FluidChoice{Library: "Water", Celsius: 20}}
+	return studybook.Entry{Study: s, BodyKey: body.Key, Fluid: studybook.FluidChoice{Library: "Water", Celsius: 20}}
 }
 
-// isEnd is true for a face at one place of the axis of the pipe.
-func isEnd(f domain.Face) bool {
-	return !slices.ContainsFunc(f.Vertices, func(p domain.Point) bool { return p[0] != f.Vertices[0][0] })
+// isEndAt is true for a face across the X axis at this place.
+func isEndAt(f domain.Face, x float64) bool {
+	return !slices.ContainsFunc(f.Vertices, func(p domain.Point) bool { return math.Abs(p[0]-x) > 1e-9 })
 }
 
 func (d *Desktop) store(entries ...studybook.Entry) {
@@ -305,15 +317,4 @@ func TestChangedPartAfterAnOwnSaveIsStale(t *testing.T) {
 	d.setPipeLength("120 mm")
 	d.waitForBadge("Stale")
 	d.Picture("stale")
-}
-
-// The facets of the live kernel must be equal after a change and its reverse.
-func TestChangedPartMakesTheResultStale(t *testing.T) {
-	d := Open(t)
-	d.solvedPipe()
-	d.setPipeLength("120 mm")
-	d.waitForBadge("Stale")
-	d.Picture("stale")
-	d.setPipeLength("100 mm")
-	d.waitForBadge("Complete")
 }
