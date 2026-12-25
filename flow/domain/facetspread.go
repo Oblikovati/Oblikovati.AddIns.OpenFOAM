@@ -10,8 +10,9 @@ const (
 	// 9 % of its speed through a part of its face.
 	axisLimit = 5 * math.Pi / 180
 	// knownAxis is the largest mean square of the tilt, as a part of the mean square for a
-	// motion across the axis. With more, the facets do not show the axis: without this
-	// limit, directions up to 30 degrees away from it passed on irregular facets.
+	// motion across the axis. With more, the best direction of the facets tells little
+	// about the axis. The value is a choice and not a proof: it also refuses some faces
+	// whose best direction is good.
 	knownAxis = 0.1
 )
 

@@ -31,7 +31,21 @@
 ### Functional Requirements and Acceptance Criteria
 
 - Kinds: no slip (default), slip, moving, and rotating. Roughness is available with turbulence from M2.
-- A moving wall moves on itself: its direction is in each part of its face, for example along the axis of a cylinder. A different direction pushes fluid through the wall, and it is refused before the run with the code `condition.notTangent`, the face, and the largest angle. A wall with a speed of 0 can have each direction. The facets of a curved face are approximate. When they have sides along the axis, only the axis passes. With irregular facets, the direction must be 5° or less from the best direction of the facets, and the pattern of the facets must explain the tilt. Then a wrong direction can pass: the largest measured angle was 7° with 9 or more points around a bore, and 17° with 5 to 8 points. Facets that do not show the axis are refused, and the message asks for finer facets. A wall that turns around an axis needs the rotating kind.
+- A moving wall moves on itself: its direction is in each part of its face, for example along the axis of a cylinder. A different direction pushes fluid through the wall, and it is refused before the run with the code `condition.notTangent`, the face, and the largest angle. A wall with a speed of 0 can have each direction. The facets of a curved face are approximate. When they have sides along the axis, only the axis passes. With irregular facets, the direction must be 5° or less from the best direction of the facets, and the pattern of the facets must explain the tilt. Then a wrong direction can pass, and a correct axis can be refused (see the table). Facets that do not show the axis are refused, and the message asks for finer facets. A wall that turns around an axis needs the rotating kind.
+
+  The table is measured with random facets, not proved. The facets go from one end of the face to the other. The lengths are 0.5 to 20 times the radius, with 40,000 faces for each of 9 lengths (10,000 for 21 to 30 points). The angles are rounded up.
+
+  | Irregular facets | Largest wrong angle that passed | Correct axis refused |
+  |---|---:|---|
+  | Bore, 3 or 4 points around | 31° | 37 % to 100 % |
+  | Bore, 5 to 8 points | 24° (14° from length 2, 8° from length 5) | 81 % at length 0.5, 23 % at 1, 1.3 % at 2, below 0.1 % from 3 |
+  | Bore, 9 to 20 points | 11° (5° from length 2) | below 0.1 % |
+  | Bore, 21 to 30 points | 2° | 0 % |
+  | Rounding of 90°, 2 facets | 28° (7° from length 5) | 12 % to 81 % |
+  | Rounding of 90°, 3 facets | 13° (3° from length 5) | 15 % at length 0.5, 1 % at 0.75, 0 % from 1 |
+  | Rounding of 90°, 8 facets | 1° | 0 % |
+
+  Rows of random points between the two ends make a refusal of the correct axis more frequent. A bore with 12 points around and 20 rows was refused in all of 300 cases for each length up to 2, and in none from length 5. A rounding with a different number of facets (3 to 8) at each end was refused in 2 % to 20 % of the cases.
 - The tree shows the number of default walls, and a click highlights them.
 
 ---

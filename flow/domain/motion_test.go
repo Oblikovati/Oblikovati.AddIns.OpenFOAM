@@ -3,6 +3,7 @@
 package domain_test
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -102,24 +103,81 @@ func irregularBand(random *rand.Rand, fewest, most int, lengthM float64) domain.
 	return band(irregular(), irregular(), 1, lengthM)
 }
 
-// The limits are the measured worst case of the comment at MotionTilt, rounded up.
+// irregularRound is a quarter of a cylinder with the radius 1. Its two ends have the same
+// number of facets, with random points between the first and the last one.
+func irregularRound(random *rand.Rand, facets int, lengthM float64) domain.Face {
+	irregular := func() []float64 {
+		angles := make([]float64, facets+1)
+		for i := range angles {
+			angles[i] = float64(i)
+			if i > 0 && i < facets {
+				angles[i] += 0.8 * (random.Float64() - 0.5)
+			}
+			angles[i] *= math.Pi / 2 / float64(facets)
+		}
+		return angles
+	}
+	low, high := irregular(), irregular()
+	face := domain.Face{Key: "round", Vertices: append(circle(1, 0, low), circle(1, lengthM, high)...)}
+	for a := range facets {
+		b := a + facets + 1
+		if low[a+1] <= high[a+1] {
+			face.Triangles = append(face.Triangles, [3]int{a, a + 1, b}, [3]int{a + 1, b + 1, b})
+			continue
+		}
+		face.Triangles = append(face.Triangles, [3]int{a, a + 1, b + 1}, [3]int{a, b + 1, b})
+	}
+	return face
+}
+
+// The limits are those of the comment at MotionTilt, which come from many more faces. This
+// test has 40 faces for each length and a fixed seed. It does not prove the limits: it
+// finds a change of the rule that lets clearly larger angles pass.
 func TestIrregularFacetsShowTheAxisApproximately(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
+	bore := func(fewest, most int) func(float64) domain.Face {
+		return func(lengthM float64) domain.Face { return irregularBand(random, fewest, most, lengthM) }
+	}
+	quarter := func(facets int) func(float64) domain.Face {
+		return func(lengthM float64) domain.Face { return irregularRound(random, facets, lengthM) }
+	}
+	never := math.Inf(1)
 	for _, c := range []struct {
-		fewest, most    int
-		shortest, limit float64 // the length, and the smallest wrong angle in degrees that never passes
-	}{{5, 8, 5, 10}, {9, 20, 1, 10}, {21, 45, 0.5, 2}} {
-		for range 200 {
-			face := irregularBand(random, c.fewest, c.most, c.shortest+20*random.Float64())
-			if got := domain.MotionTilt(face, alongX); got != 0 {
-				t.Errorf("%d to %d points: got %.3g degrees along the axis, want 0", c.fewest, c.most, degrees(got))
-			}
-			for _, angle := range wrongAngles {
-				for _, direction := range offAxis(angle) {
-					if angle >= c.limit && domain.MotionTilt(face, direction) == 0 {
-						t.Errorf("%d to %d points: %g degrees off the axis passes, want a refusal", c.fewest, c.most, angle)
-					}
+		name  string
+		face  func(lengthM float64) domain.Face
+		limit float64 // degrees
+		known float64 // from this length, each face of this test accepts its axis
+	}{
+		{"3 or 4 points", bore(3, 4), 31, never},
+		{"5 to 8 points", bore(5, 8), 24, 5},
+		{"9 to 20 points", bore(9, 20), 11, 1},
+		{"21 to 30 points", bore(21, 30), 2, 0.5},
+		{"quarter, 2 facets", quarter(2), 28, never},
+		{"quarter, 3 facets", quarter(3), 13, 1},
+		{"quarter, 8 facets", quarter(8), 1, 0.5},
+	} {
+		for _, lengthM := range []float64{0.5, 1, 1.5, 2, 5, 20} {
+			for range 40 {
+				face := c.face(lengthM)
+				if got := domain.MotionTilt(face, alongX); got != 0 && lengthM >= c.known {
+					t.Errorf("%s, length %g: got %.3g degrees along the axis, want 0", c.name, lengthM, degrees(got))
 				}
+				expectRefusalFrom(t, fmt.Sprintf("%s, length %g", c.name, lengthM), face, c.limit)
+			}
+		}
+	}
+}
+
+// expectRefusalFrom tries directions on all sides of the axis, with the angle of the limit
+// and with larger ones.
+func expectRefusalFrom(t *testing.T, name string, face domain.Face, limit float64) {
+	t.Helper()
+	for _, angle := range []float64{limit, limit + 2, limit + 5, 45, 90} {
+		sin, cos := math.Sincos(angle * math.Pi / 180)
+		for _, side := range evenAngles(8, 0) {
+			direction := domain.Point{cos, sin * math.Cos(side), sin * math.Sin(side)}
+			if domain.MotionTilt(face, direction) == 0 {
+				t.Errorf("%s: %g degrees off the axis passes along %.3v, want a refusal", name, angle, direction)
 			}
 		}
 	}

@@ -28,11 +28,20 @@ type facetView struct {
 // coarse to show the axis.
 //
 // With regular facets, which have sides along the axis, only the axis passes. Irregular
-// facets show the axis less exactly, and a wrong direction can pass. The largest wrong
-// angle for 10,000 random cylinders of each size was 14 degrees with 3 or 4 points around
-// the bore, 17 degrees with 5 to 8 points, 7 degrees with 9 to 20 points, and 1 degree with
-// 21 to 30 points and a length of one half of the radius or more. A cone of 1 degree can
-// also pass when its irregular facets are tilted by more than that.
+// facets show the axis less exactly: a wrong direction can pass, and the correct axis can
+// be refused. These are the largest wrong angles that passed, rounded up. They are measured
+// with random facets between the two ends of a face, not proved. The lengths were 0.5 to 20
+// times the radius, with 40,000 faces for each of 9 lengths (10,000 for 21 to 30 points):
+//
+//	points around a bore    3 or 4: 31°   5 to 8: 24°   9 to 20: 11°   21 to 30: 2°
+//	facets on a quarter     2: 28°        3: 13°        8: 1°
+//
+// The axis itself was refused for 37 % or more of the bores with 3 or 4 points and for 12 %
+// or more of the quarters with 2 facets. With 5 to 8 points it was 81 % at the length 0.5,
+// 23 % at 1, and less than 0.1 % from 3. With 9 or more points it was less than 0.1 %. More
+// rows of random points between the ends make it worse: 12 points around and 20 rows were
+// refused in all cases up to the length 2. A cone of 1 degree can also pass when its
+// irregular facets are tilted by more than that.
 //
 //	tilt := domain.MotionTilt(bore, domain.Point{1, 0, 0}) // 0 for a bore along x
 func MotionTilt(f Face, direction Point) float64 {
