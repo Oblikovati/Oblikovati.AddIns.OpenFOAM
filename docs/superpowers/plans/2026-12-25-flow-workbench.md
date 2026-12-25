@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- Module `oblikovati.org/flow`, `go 1.27.0`. The only dependency is `oblikovati.org/api v0.171.0`. Only `flow/hostlink`, `flow/hosttest`, `flow/panels`, `flow/picture`, `flow/session`, and the root package import it.
+- Module `oblikovati.org/flow`, `go 1.27.0`. The only dependency is `oblikovati.org/api v0.171.0`. Only `flow/hostlink`, `flow/hosttest`, `flow/panels`, `flow/picture`, `flow/session`, `livetest`, and the root package import it.
 - Each `.go` file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`. Copy no code from Elmer or CalculiX (GPL-2.0-only). Copy no code from Generative or OpenVSP; use their patterns only.
 - Functions 4–20 lines, files below 500 lines, at most 2 indentation levels, no `any`. A public function has a comment with one example. An error names the wrong value and the expected form.
 - No panel, no window, no dialog, no process, and no download at activation. Only the `Flow` browser pane appears.
@@ -96,7 +96,9 @@ type SourceMap map[string]study.Source
 //	Source *study.Source `json:"source"` // nil when no part of the study is the cause
 ```
 
-- [ ] **Step 1:** Failing tests: `TestSourceOfAConditionNamedMesh` (a condition with the ID `mesh` gives `{condition mesh}` for its patch, and `system/snappyHexMeshDict` gives `{field mesh}`), and `TestReportHasATypedSource` (JSON `"source":{"kind":"condition","id":"inlet"}`, and `null` without a source).
+- `pipeline.Report` gets `Format int` with the JSON name `format` and the value 1. A stored report without this number, or with another one, gives an error that names both numbers and says "run the study again".
+
+- [ ] **Step 1:** Failing tests: `TestReportOfAnOldFormatAsksForANewRun`, `TestSourceOfAConditionNamedMesh` (a condition with the ID `mesh` gives `{condition mesh}` for its patch, and `system/snappyHexMeshDict` gives `{field mesh}`), and `TestReportHasATypedSource` (JSON `"source":{"kind":"condition","id":"inlet"}`, and `null` without a source).
 - [ ] **Step 2:** Run `make test`. Expected: FAIL (types missing).
 - [ ] **Step 3:** Change the types and all uses. No text of the old form stays (`grep -rn SourceID` gives nothing).
 - [ ] **Step 4:** `make gate`. Expected: PASS. Commit.
@@ -291,6 +293,7 @@ func (s *Session) Settle()            // for tests: waits until the mailbox is e
 - The user store root moves from `cmd/flowcase` to `pipeline.UserStoreRoot(goos string, env func(string) string) (string, error)`, so that both use one rule.
 - Manifest: `id com.oblikovati.flow`, `displayName Flow`, `version 0.1.0`, `license GPL-3.0-or-later`, `apiCompat 0.171`, `uiTier workbench`, and only the capabilities that the add-in uses. Icon: SVG 1.1, view box 32, no text element.
 - `Makefile`: `build` (header copied from the API module each time, `CGO_ENABLED=1 go build -buildmode=c-shared -o build/oblikovati-flow.so .`), `build-wasm`, `install ADDINS_DIR=<folder>` (no default folder), `test-race`. `gate` also runs `build` and `build-wasm`.
+- `flow/foamrun` does not compile for `js/wasm` today, because the process functions exist only for Unix and Windows. Add a file with the build tag for all other systems whose functions refuse with "A solve needs the desktop". `make gate` then also compiles `./flow/...` for `js/wasm` and for `windows`.
 - The browser build has the same session with a runner that refuses each program with "A solve needs the desktop".
 - [ ] **Step 1:** Failing tests: `TestStartShowsOnlyThePane` (no window, no dialog, no environment active, no probe call), `TestSecondStartRegistersNothingTwice`, `TestOpenAndFinish`, `TestNotifyNeverCallsTheHostOnItsThread` (the desk blocks each call; `Notify` returns in 50 ms), `TestShutdownRemovesEachSurface`, `TestShutdownWaitsForTheStart`, `TestAutomationWithoutASession`, manifest test (JSON is valid, ID equal to the constant).
 - [ ] **Step 2:** FAIL. **Step 3:** Implement.
