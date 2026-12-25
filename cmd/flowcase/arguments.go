@@ -9,6 +9,8 @@ import (
 	"io"
 	"slices"
 	"strconv"
+
+	"oblikovati.org/flow/flow/casegen"
 )
 
 // arguments are the files and flags of one command line.
@@ -16,6 +18,8 @@ type arguments struct {
 	files          []string
 	ranks          int
 	runtime, store string // empty without the flag
+	planes         []casegen.PlaneSample
+	streamlines    []casegen.StreamlineSample
 }
 
 // onceFlag refuses a second value and an empty one, which would have no effect.
@@ -45,7 +49,7 @@ func parseLine(line []string) (command, arguments, error) {
 	}
 	chosen, known := commandNamed(line[0])
 	if !known {
-		return command{}, arguments{}, fmt.Errorf("command %q: expected runtimes, check, export, or run", line[0])
+		return command{}, arguments{}, fmt.Errorf("command %q: expected runtimes, check, export, run, or sample", line[0])
 	}
 	args, err := parseArguments(chosen, line[1:])
 	if err == nil && len(args.files) != chosen.files {
@@ -56,7 +60,10 @@ func parseLine(line []string) (command, arguments, error) {
 
 // parseArguments accepts only the flags of the command, at each place.
 func parseArguments(chosen command, line []string) (arguments, error) {
-	values := map[string]*onceFlag{"ranks": {}, "runtime": {}, "store": {}}
+	var ranksFlag, runtime, store onceFlag
+	var planes planeFlag
+	var streamlines streamlineFlag
+	values := map[string]flag.Value{"ranks": &ranksFlag, "runtime": &runtime, "store": &store, "plane": &planes, "streamlines": &streamlines}
 	set := flag.NewFlagSet("flowcase", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	for _, name := range chosen.flags {
@@ -66,8 +73,8 @@ func parseArguments(chosen command, line []string) (arguments, error) {
 	if err != nil {
 		return arguments{}, err
 	}
-	ranks, err := parseRanks(values["ranks"].value)
-	return arguments{files: files, ranks: ranks, runtime: values["runtime"].value, store: values["store"].value}, err
+	ranks, err := parseRanks(ranksFlag.value)
+	return arguments{files: files, ranks: ranks, runtime: runtime.value, store: store.value, planes: planes.planes, streamlines: streamlines.sets}, err
 }
 
 // parseMixed goes on after each file, because package flag stops there. After

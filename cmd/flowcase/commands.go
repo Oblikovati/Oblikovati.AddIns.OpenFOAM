@@ -28,9 +28,14 @@ const usage = `usage:
   flowcase check <study.json>
   flowcase export <study.json> <snapshot.json> <folder> [-ranks N]
   flowcase run <study.json> <snapshot.json> [-ranks N] [-runtime LABEL] [-store FOLDER]
+  flowcase sample <study.json> [-plane NAME:X,Y,Z:NX,NY,NZ]... [-streamlines NAME:PATCH:COUNT]...
+                  [-runtime LABEL] [-store FOLDER]
 
 Flags can stand before, between, or after the files.
 export writes into a new or empty folder.
+sample makes sections and streamlines from the last run of the study, without a
+new run. X,Y,Z is a point of the plane in m, NX,NY,NZ is its normal, and PATCH is
+an opening such as L0001. Pressures are in Pa, areas in m2, and speeds in m/s.
 Standard output has the result as JSON. Standard error has progress and messages.
 Exit codes: 0 complete, 2 usage or readiness, 3 not converged, 4 diverged,
 5 stopped, 6 failed.
@@ -60,6 +65,7 @@ func commandNamed(name string) (command, bool) {
 		"check":    {files: 1, run: tool.check},
 		"export":   {files: 3, flags: []string{"ranks"}, run: tool.export},
 		"run":      {files: 2, flags: []string{"ranks", "runtime", "store"}, stops: true, run: tool.run},
+		"sample":   {files: 1, flags: []string{"plane", "streamlines", "runtime", "store"}, stops: true, run: tool.sample},
 	}[name]
 	return found, known
 }

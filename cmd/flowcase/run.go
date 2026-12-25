@@ -38,18 +38,28 @@ func (t tool) run(ctx context.Context, args arguments) verdict {
 	if refusal != nil {
 		return *refusal
 	}
-	store, folder, err := t.openStore(args.store, s.ID)
-	if err != nil {
-		return refused(exitRefused, err)
-	}
-	chosen, refusal := t.selectRuntime(ctx, args.runtime)
+	engine, _, refusal := t.engineFor(ctx, args, s.ID)
 	if refusal != nil {
 		return *refusal
 	}
-	fmt.Fprintf(t.stderr, "runtime: %s\ncase folder: %s\n", chosen.Label(), folder)
-	engine := pipeline.Engine{Runtime: chosen, Window: t.window, Runner: t.runner, Store: store, Progress: t.progress}
 	report, err := engine.Run(ctx, s, snap, args.ranks)
 	return runVerdict(report, err)
+}
+
+// engineFor gives the engine for the flags of a command, and the folder of the case
+// of the study.
+func (t tool) engineFor(ctx context.Context, args arguments, studyID string) (engine pipeline.Engine, folder string, refusal *verdict) {
+	store, folder, err := t.openStore(args.store, studyID)
+	if err != nil {
+		v := refused(exitRefused, err)
+		return pipeline.Engine{}, "", &v
+	}
+	chosen, refusal := t.selectRuntime(ctx, args.runtime)
+	if refusal != nil {
+		return pipeline.Engine{}, "", refusal
+	}
+	fmt.Fprintf(t.stderr, "runtime: %s\ncase folder: %s\n", chosen.Label(), folder)
+	return pipeline.Engine{Runtime: chosen, Window: t.window, Runner: t.runner, Store: store, Progress: t.progress}, folder, nil
 }
 
 // openStore gives the store and the folder of the case of the study in it.
@@ -147,14 +157,18 @@ func runVerdict(report pipeline.Report, err error) verdict {
 	if err != nil {
 		return refused(exitFailed, err)
 	}
-	code, known := outcomeCodes[report.Outcome]
-	if !known {
-		code = exitFailed
-	}
 	for _, stage := range report.Stages {
 		if stage.Reason != "" {
 			err = fmt.Errorf("%s: %s: %s", stage.Stage, stage.Outcome, stage.Reason)
 		}
 	}
-	return verdict{code: code, body: reportResult{report}, err: err}
+	return verdict{code: outcomeCode(report.Outcome), body: reportResult{report}, err: err}
+}
+
+func outcomeCode(outcome pipeline.Outcome) int {
+	code, known := outcomeCodes[outcome]
+	if !known {
+		return exitFailed
+	}
+	return code
 }

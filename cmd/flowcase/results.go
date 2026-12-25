@@ -36,11 +36,38 @@ type runtimesResult struct {
 // reportResult gives the report in the form of its fields.
 type reportResult struct{ pipeline.Report }
 
+// planeResult has the values of a section. The pressure is that of the study, with
+// its reference pressure.
+type planeResult struct {
+	Name           string  `json:"name"`
+	File           string  `json:"file"`
+	AreaM2         float64 `json:"areaM2"`
+	MeanPressurePa float64 `json:"meanPressurePa"` // area mean
+	MeanSpeedMS    float64 `json:"meanSpeedMS"`    // area mean
+	MaxSpeedMS     float64 `json:"maxSpeedMS"`
+}
+
+type streamlineResult struct {
+	Name     string  `json:"name"`
+	File     string  `json:"file"`
+	Lines    int     `json:"lines"` // with a length
+	LongestM float64 `json:"longestM"`
+}
+
+// sampleResult has the outcome of the solve. The files are relative to the case folder.
+type sampleResult struct {
+	CaseFolder  string             `json:"caseFolder"`
+	Outcome     pipeline.Outcome   `json:"outcome"`
+	Planes      []planeResult      `json:"planes"`
+	Streamlines []streamlineResult `json:"streamlines"`
+}
+
 func (errorResult) isResult()    {}
 func (findingsResult) isResult() {}
 func (exportResult) isResult()   {}
 func (runtimesResult) isResult() {}
 func (reportResult) isResult()   {}
+func (sampleResult) isResult()   {}
 
 // verdict is the end of a command: its exit code, its JSON, and the message of
 // an error.

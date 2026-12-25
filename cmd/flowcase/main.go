@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command flowcase checks, exports, and runs a flow study without the CAD host.
+// Command flowcase checks, exports, runs, and samples a flow study without the CAD host.
 package main
 
 import (

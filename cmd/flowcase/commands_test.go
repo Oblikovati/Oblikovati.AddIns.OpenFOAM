@@ -39,20 +39,20 @@ func TestCheckPrintsFindingsAsJSON(t *testing.T) {
 func TestUsageErrorsPrintNothingOnStandardOutput(t *testing.T) {
 	b := newBench(t)
 	cases := map[string][]string{
-		"expected a command":  {},
-		"launch":              {"launch"},
-		"expected 1 file":     {"check"},
-		"got 2":               {"check", b.study, b.study},
-		"expected 3":          {"export", b.study},
-		"-ranks":              {"check", b.study, "-ranks", "2"},
-		"-store":              {"export", "-store", "x", b.study, b.snapshot, "out"},
-		"ranks is 0":          {"run", b.study, b.snapshot, "-ranks", "0"},
-		"ranks is two":        {"run", b.study, b.snapshot, "-ranks", "two"},
-		"given two times":     {"run", "-ranks", "1", b.study, b.snapshot, "-ranks", "2"},
-		"expected a value":    {"run", b.study, b.snapshot, "-runtime", ""},
-		"needs an argument":   {"run", b.study, b.snapshot, "-store"},
-		"expected 0 files":    {"runtimes", "x"},
-		"not defined: -force": {"run", b.study, "--force", b.snapshot},
+		"expected a command":     {},
+		"export, run, or sample": {"launch"},
+		"expected 1 file":        {"check"},
+		"got 2":                  {"check", b.study, b.study},
+		"expected 3":             {"export", b.study},
+		"-ranks":                 {"check", b.study, "-ranks", "2"},
+		"-store":                 {"export", "-store", "x", b.study, b.snapshot, "out"},
+		"ranks is 0":             {"run", b.study, b.snapshot, "-ranks", "0"},
+		"ranks is two":           {"run", b.study, b.snapshot, "-ranks", "two"},
+		"given two times":        {"run", "-ranks", "1", b.study, b.snapshot, "-ranks", "2"},
+		"expected a value":       {"run", b.study, b.snapshot, "-runtime", ""},
+		"needs an argument":      {"run", b.study, b.snapshot, "-store"},
+		"expected 0 files":       {"runtimes", "x"},
+		"not defined: -force":    {"run", b.study, "--force", b.snapshot},
 	}
 	for message, args := range cases {
 		b.expect(t, 2, "", message, args...)
