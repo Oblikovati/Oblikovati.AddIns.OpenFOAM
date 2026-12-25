@@ -71,7 +71,8 @@ func Marks(arrows []Arrow, lids []domain.Face) wire.SetClientGraphicsArgs {
 }
 
 func lidShape(lid domain.Face) wire.GraphicsPrimitive {
-	shape := wire.GraphicsPrimitive{Kind: "triangles", ColorRole: types.OverlayRoleStock, Opacity: lidOpacity}
+	// The blue is different from the part, from both arrows, and is that of the outline of a face.
+	shape := wire.GraphicsPrimitive{Kind: "triangles", ColorRole: types.OverlayRoleToolpathLead, Opacity: lidOpacity}
 	for _, v := range lid.Vertices {
 		shape.Coordinates = append(shape.Coordinates, centimetres(v)...)
 	}
