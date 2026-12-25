@@ -131,7 +131,8 @@ func TestSolveAPipe(t *testing.T) {
 	if outcome, _ := d.control("outcome"); outcome.CalloutSeverity != types.CalloutSuccess {
 		t.Errorf("got the outcome %+v, want a success", outcome)
 	}
-	if run := d.lastRun(); run.Outcome != pipeline.Complete || run.RuntimeLabel != os.Getenv("FLOW_RUNTIME") {
+	// The document has only the start of the label, because the name of an image can be private.
+	if run := d.lastRun(); run.Outcome != pipeline.Complete || !strings.HasPrefix(os.Getenv("FLOW_RUNTIME"), run.RuntimeLabel) {
 		t.Errorf("got the run %+v in the document, want a complete one of FLOW_RUNTIME", run)
 	}
 	d.expectNoContainer()
