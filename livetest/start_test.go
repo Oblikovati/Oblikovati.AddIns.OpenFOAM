@@ -71,6 +71,10 @@ func TestAddInStartsQuietly(t *testing.T) {
 	if present := d.surfaces(); len(present) > 0 {
 		t.Errorf("Flow made %q at the start, want nothing", present)
 	}
+	offered, err := d.Client().AddIns().DescribeAutomation(addInID)
+	if err != nil || len(offered.Methods) > 0 {
+		t.Errorf("got the automation methods %+v and the error %v, want an empty list", offered.Methods, err)
+	}
 	d.Picture("start")
 }
 
