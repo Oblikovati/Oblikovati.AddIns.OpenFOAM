@@ -1,13 +1,16 @@
 # Oblikovati Flow
 
-Flow and heat-transfer studies on [Oblikovati](https://github.com/Oblikovati) CAD models. The add-in uses an unmodified OpenFOAM® installation from openfoam.com as its solver.
+Flow studies on [Oblikovati](https://github.com/Oblikovati) CAD models. The add-in uses an unmodified OpenFOAM® installation from openfoam.com as its solver.
 
-**Status:** the repository has the engine and the command `flowcase`. There is no connection to the CAD host yet, thus there is no panel and no display in the viewport. The solver tests pass on the two versions of the version window (see [Versions](#versions)).
+You open a part, select where a fluid enters and leaves, and press **Solve**. Flow gives the pressure drop, says if you can trust it, and shows the pressure on the walls of the part.
 
+**Status:** the add-in works in the desktop for laminar, steady flow through one part. Turbulent flow and heat transfer are planned. The desktop must have API 0.172 or later, and on 2026-12-25 no published desktop has it ([what you need](#what-you-need)). The repository also has `flowcase`, a command that solves a study without the desktop.
+
+- [Install the add-in](#install-the-add-in) and [solve your first study](#your-first-study)
 - [Features and user stories](docs/features/INDEX.md), with the state of each story
 - [Architecture decisions](docs/adr/)
 - [Roadmap](docs/superpowers/plans/2026-12-24-roadmap.md)
-- [Verification: laminar pipe](docs/verification/laminar-pipe.md)
+- Verification: [laminar pipe](docs/verification/laminar-pipe.md) and [workbench in the desktop](docs/verification/workbench.md)
 - [Glossary](GLOSSARY.md)
 
 ## Design in Short
@@ -16,39 +19,98 @@ Flow and heat-transfer studies on [Oblikovati](https://github.com/Oblikovati) CA
 CAD faces ──► Flow Study ──► Case files ──► OpenFOAM processes
    ▲          (in .opd)      (generated)     native, container
    │                                              │
-   └── colors, sections, reported values ◄── monitors, sampled surfaces
+   └── pressure colors, reported values ◄── monitors, sampled surfaces
 ```
 
-This is the design of the complete add-in. Today the CAD faces and the study come from two files, and the results are JSON and files in the case folder.
+In the desktop, the CAD faces come from the open part, and the study is in the document. `flowcase` takes the faces and the study from two files. Both use the same engine.
 
-A fatal error in the solver ends a study and not the calling program. An expert can export a normal OpenFOAM case at any time.
-
-## Limits of This Release
-
-- **Laminar, internal, steady** flow of one incompressible fluid. A Reynolds number above 2000 is not laminar. An inlet with a flow rate or a velocity is refused before the run. For a total pressure inlet, the flow is known only after the solve, and the outcome is then Failed. **The check looks at the openings only**: a narrow place inside the part can be turbulent without a message.
-- **No host connection.** No tool makes a snapshot from a CAD model yet. The example below uses a pipe from the test code.
-- **Linux only is tested.** `runtimes`, `run`, and `sample` are not tested on macOS. **Windows containers are not supported**, and a solve on Windows is not supported.
-- Each condition kind and the two domain kinds have a solver test, which passes on v2606 and v2612 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
-- There is no fluid library: the study gives the density and the viscosity.
-
-## Versions
-
-The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 26 solver tests passed on both ([verification](docs/verification/laminar-pipe.md)). v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
-
-`flowcase run` and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
+A fatal error in the solver ends a study and not the desktop. The case of each run is a normal OpenFOAM case in the [case store](#the-case-store).
 
 ## What You Need
 
-To build: Go 1.27.
+- **The desktop with API 0.172 or later.** A desktop with an older API refuses the add-in and writes the reason on its standard error. On 2026-12-25, no published build of the desktop and no branch on GitHub has API 0.172. The [host prerequisites](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites) give the state of each branch.
+- **OpenFOAM v2606 or v2612** from openfoam.com, **already installed**. Flow downloads and installs nothing. One of these is sufficient:
+  - An openfoam.com installation: the environment of `WM_PROJECT_DIR`, or a package in `/usr/lib/openfoam/`. More than one rank also needs `mpirun`.
+  - Docker or Podman with a local image `opencfd/openfoam-run`, `opencfd/openfoam-dev`, or `opencfd/openfoam-default`.
+- **To build the add-in:** Go 1.27, `make`, and a C compiler. There is no package to download. The first build needs the network for the module `oblikovati.org/api`.
 
-To use `run` and `sample`, one of these, **already installed**. The program downloads and installs nothing.
+You can prepare a study without OpenFOAM, but you cannot solve it.
 
-- An openfoam.com installation: the environment of `WM_PROJECT_DIR`, or a package in `/usr/lib/openfoam/`. More than one rank also needs `mpirun`.
-- Docker or Podman with a local image `opencfd/openfoam-run`, `opencfd/openfoam-dev`, or `opencfd/openfoam-default`.
+## Install the Add-In
 
-`runtimes`, `check`, and `export` need no OpenFOAM installation.
+The desktop loads the add-ins from the folder `addins` beside its program. When the variable `OBK_ADDINS_DIR` has a folder, the desktop uses that folder and not `addins`. Give the same folder to `make install`:
 
-## Build
+```sh
+make install ADDINS_DIR=<folder of the desktop program>/addins
+```
+
+This command builds the library and copies `oblikovati-flow.so`, `manifest.json`, and `icon.svg` into the folder. Then start the desktop again. A start with the add-in opens no window and no panel: the only sign is a new row in the menu of a part.
+
+## Your First Study
+
+This study gives the pressure drop of water in a pipe.
+
+1. **Make the part:** a pipe with an outer diameter of 16 mm, a bore of 10 mm, and a length of 100 mm.
+2. **Open Flow.** Right-click the part, which is the top row of the **Model** browser, and select **Open Flow workbench**. The tree **Flow** comes at the left and the inspector at the right. The ribbon has no entry for Flow, because the desktop does not draw the commands of an add-in there ([ADR-0014](docs/adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)).
+3. **Make a study.** Right-click **Flow** in the tree and select **New study**. A badge in the tree tells how many entries are missing.
+4. **Select the fluid.** In the section **Fluid** of the inspector, select **Water**. It has a temperature of 20 °C.
+5. **Add the inlet.** Click **Add inlet**, and click the flat ring at one end of the pipe. Flow closes the opening in this face with a lid and shows an arrow. In the panel, select **Inlet, volume flow**, give the value 0.00942 with the unit l/min, and click **OK**. The decimal sign is a point.
+6. **Add the outlet.** Click **Add outlet**, click the ring at the other end, keep the pressure of 0 Pa, and click **OK**.
+7. **Solve.** Click **Solve** at the top of the inspector. The panel **Flow run** at the bottom shows the residuals and the log. You can continue to model. When an entry is missing, **Solve** starts nothing and goes to this entry.
+8. **Read the result.** The inspector shows **Complete** and a pressure drop of approximately 0.069 Pa. The view shows the pressure on the wall of the bore, with a legend. **Hide pressure** removes the colors.
+9. **Save the part.** The study and its reported values are in the document. Click **Finish Flow** to leave the workbench.
+
+### What the Words Mean
+
+| Word | Meaning |
+|---|---|
+| Complete | The run came to its end, and its values are stable |
+| Not converged | The run came to its largest number of iterations, and its values are not final |
+| Diverged | The numbers of the solver grew without a limit. Do not use the values |
+| Stopped | You stopped the run. Its values are not final |
+| Failed | The run gave no usable result. The inspector tells the reason |
+| Stale | The study or the part changed after the run. Solve again |
+
+- **A closed panel** comes back when you select **Open Flow workbench** again.
+- **One run at a time.** More runs wait in the order of their start.
+- **More than one OpenFOAM installation:** the section **Solve** of the inspector has a list. Flow does not keep the choice after the desktop closes.
+
+## Limits of This Release
+
+### Physics
+
+- **Laminar, internal, steady** flow of one incompressible fluid. A Reynolds number above 2000 is not laminar. An inlet with a flow rate or a velocity is refused before the run. For a total pressure inlet, the flow is known only after the solve, and the outcome is then Failed. **The check looks at the openings only**: a narrow place inside the part can be turbulent without a message.
+- Each condition kind and the two domain kinds have a solver test, which passes on v2606 and v2612 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
+- The fluid library has water, air, and one typical oil (ISO VG 46). For a different fluid, select **Own values** and give the density and the viscosity.
+
+### Workbench
+
+- **One part.** Flow does not work on an assembly.
+- **The view shows only the pressure on the walls.** Velocity, sections, streamlines, and forces are not in the workbench. `flowcase sample` makes sections and streamlines.
+- A slip wall and a moving wall are only in the study file of `flowcase`. The workbench has no control for them.
+- **A narrow channel that goes into a wider chamber:** Flow also offers the rim between them as an opening, because the space opens there in the same way as outside the part. You see its lid and its arrow. Do not select it.
+- An opening needs one CAD face that has its complete rim: the face around it, or the wall in it. When both have two or more parts, Flow cannot close the opening.
+- **An exchanged hole can pass without a message.** When you remove the selected hole and add a different one, and the number of holes in the face stays equal, Flow can use the wrong hole. Examine the lids after such a change. The section [The Two Input Files](#the-two-input-files) has all rules of this check.
+- **Wait a moment before you save.** Flow puts a typed value into the document 0.4 s after the last key. A save before that does not have the last value. When you also close the document in this time, the value is lost without a message.
+- **After a crash of the desktop, the solver continues** and uses the processor, and the window does not show this. It runs until its own end, or until the next **Solve** of the same study. A normal close of the desktop ends the solver.
+- **Two copies of one document file have the same study IDs**, and thus share one case folder. The run of one replaces the result files of the other. A study that you copy in the workbench gets its own ID.
+
+### Systems
+
+- **Only Linux is tested**, for the desktop and for `flowcase`. **Windows containers are not supported**, and a solve on Windows is not supported.
+- In the browser, a solve is refused with "A solve needs the desktop". The browser build was not tested in a browser.
+
+## Versions
+
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 34 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
+
+The workbench, `flowcase run`, and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
+
+## The Command flowcase
+
+`flowcase` solves a study from two files. No tool makes these files from a CAD model yet. `runtimes`, `check`, and `export` need no OpenFOAM installation.
+
+### Build the Command
 
 ```sh
 GOWORK=off go build -o build/flowcase ./cmd/flowcase
@@ -56,7 +118,7 @@ GOWORK=off go build -o build/flowcase ./cmd/flowcase
 
 `GOWORK=off` is necessary when a `go.work` file above the repository does not list this module.
 
-## Commands
+### Commands
 
 ```text
 flowcase runtimes
@@ -69,7 +131,7 @@ flowcase sample <study.json> [-plane NAME:X,Y,Z:NX,NY,NZ]... [-streamlines NAME:
 
 Standard output has the result as JSON. Standard error has progress and messages. `flowcase help` gives the usage text. Without `-ranks`, the run uses 1 rank. Without `-runtime`, the engine takes the first installation in the version window.
 
-### Exit Codes
+#### Exit Codes
 
 | Code | Meaning |
 |---:|---|
@@ -84,11 +146,11 @@ Standard output has the result as JSON. Standard error has progress and messages
 
 Ctrl+C or SIGTERM stops a run. For the solver, the engine writes the stop file, then sends the end signal, then kills the program. The solver writes its fields if it ends in time. All other programs, for example the mesher, get no stop file: the engine sends the end signal and then kills them.
 
-## Example
+### Example
 
 The files [`study.json`](docs/examples/pipe/study.json) and [`snapshot.json`](docs/examples/pipe/snapshot.json) describe water in a pipe with a bore of 10 mm and a length of 100 mm. The inlet has a flow rate of 0.00942 l/min (2 mm/s, Reynolds number 20), and the outlet has 0 Pa. A test makes these files from the pipe of the test code.
 
-### Check and Export
+#### Check and Export
 
 ```sh
 build/flowcase check docs/examples/pipe/study.json
@@ -103,7 +165,7 @@ cd build/pipe-case && sh Allrun
 
 The folder also has `README.txt` (units and the pressure rule) and `patches.txt` (patch ID, area, and face key).
 
-### Run and Sample
+#### Run and Sample
 
 ```sh
 build/flowcase runtimes
@@ -155,7 +217,7 @@ The number of a hole comes from the sizes of all holes in the face, so a change 
 
 This check has limits. A wrong hole can pass after these changes. Examine the opening, or select it again:
 
-- A hole is removed and a different one is added.
+- A hole is removed and a different one is added, and the face has the same number of holes as before.
 - A cylinder side turns, or its selected end becomes larger while the side is short or wide.
 
 The correct hole can also be refused. Select the opening again. For a face with one hole this can occur when the hole moves far along a narrow face, when a cylinder side moves far along its axis or becomes more than two times as long, or when the outline gets the size that the hole had, for example in a thin ring.
@@ -164,10 +226,10 @@ The correct hole can also be refused. Select the opening again. For a face with 
 
 ## The Case Store
 
-`run` keeps one folder for each study ID. **A new run of the same ID replaces the folder.** The folder has the case, the logs, `postProcessing/`, and `flowReport.json`. The report has the member `format`, at present 1. `sample` refuses a report with a different format: run the study again. In each stage, `source` is `null` or has the `kind` (`condition`, `patch`, or `field`) and the `id` of the part of the study that is the cause. In each stage, `reason` has only sentences of Flow, and `detail` has the text of the program, of its log, or of the system, which can have paths of this computer. A lock file `<study ID>.lock` beside it keeps a second run out.
+The workbench and `flowcase` use the same case store. Each run keeps one folder for each study ID. **A new run of the same ID replaces the folder.** The folder has the case, the logs, `postProcessing/`, and `flowReport.json`. The report has the member `format`, at present 1. `sample` refuses a report with a different format: run the study again. In each stage, `source` is `null` or has the `kind` (`condition`, `patch`, or `field`) and the `id` of the part of the study that is the cause. In each stage, `reason` has only sentences of Flow, and `detail` has the text of the program, of its log, or of the system, which can have paths of this computer. A lock file `<study ID>.lock` beside it keeps a second run out.
 
-- **Two documents with the same study ID share one case folder**, and the run of the second document replaces the results of the first. Give each study its own `id`, also after you copy a study file, or use a different folder with `-store`.
-- **After a crash of `flowcase`, or after a kill, the solver continues** and uses the processor. The next `run` or `sample` of the same study in the same store ends it before it starts. Without this next command, it runs until its own end.
+- **Two documents with the same study ID share one case folder**, and the run of the second document replaces the results of the first. For `flowcase`, give each study its own `id`, also after you copy a study file, or use a different folder with `-store`.
+- **After a crash of the desktop or of `flowcase`, or after a kill, the solver continues** and uses the processor. The next **Solve**, `run`, or `sample` of the same study in the same store ends it before it starts. Without this, it runs until its own end.
 
 | System | Default folder |
 |---|---|
@@ -175,11 +237,11 @@ The correct hole can also be refused. Select the opening again. For a face with 
 | macOS | `~/.oblikovati/flow/cases` |
 | Windows | `%LOCALAPPDATA%\oblikovati-flow\cases` |
 
-The path of the case folder must have only ASCII letters, digits, and `/._-` (on Windows also the drive and `\`). A home folder with a space or a letter such as `é` is refused: use `-store`.
+The path of the case folder must have only ASCII letters, digits, and `/._-` (on Windows also the drive and `\`). A home folder with a space or a letter such as `é` is refused. For `flowcase`, use `-store`. The workbench has no such option: start the desktop with `XDG_DATA_HOME` set to a permitted folder. Podman also uses this variable for its images, so it then does not find an image that you already have.
 
 ## Pressures
 
-The result files have the kinematic pressure in m²/s², relative to a reference pressure: the first pressure outlet, else the first total pressure inlet. The pressure in Pa is the reference pressure plus density × p. The JSON results of `flowcase` are in Pa and include the reference pressure.
+The result files have the kinematic pressure in m²/s², relative to a reference pressure: the first pressure outlet, else the first total pressure inlet. The pressure in Pa is the reference pressure plus density × p. The JSON results of `flowcase` and the values in the workbench are in Pa and include the reference pressure.
 
 ## Development
 
