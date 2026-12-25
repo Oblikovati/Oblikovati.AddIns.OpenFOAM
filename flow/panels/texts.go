@@ -63,9 +63,12 @@ func findingText(f study.Finding) string {
 	return cmp.Or(rangeTexts[f.Target], findingTexts[f.Code], otherFinding)
 }
 
-// missingTexts has each text one time, in the order of the findings. The name of the opening
-// goes before the text of a finding that is about one opening.
-func missingTexts(s StudyView) []string {
+// Missing tells the user what a run still needs. It has each text one time, in the order of
+// the findings. The name of the opening goes before the text of a finding that is about one
+// opening. It is empty for a study that is ready.
+//
+//	reasons := panels.Missing(view.Studies[0])
+func Missing(s StudyView) []string {
 	var texts []string
 	names := openingNames(s)
 	for _, f := range s.Findings {

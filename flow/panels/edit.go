@@ -61,6 +61,30 @@ func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry,
 	return changed, nil
 }
 
+// IsTyped tells if the user types the text of a control. The text can then be incomplete. The
+// other controls are choices, which are always complete.
+//
+//	typed := panels.IsTyped("cells") // true
+func IsTyped(control string) bool {
+	switch control {
+	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
+		return true
+	}
+	return strings.HasPrefix(control, controlValue)
+}
+
+// ValueOfKind gives the control of the value that belongs to the choice of a kind. A new kind
+// can replace this value.
+//
+//	value, isKind := panels.ValueOfKind("kind:C1") // "value:C1", true
+func ValueOfKind(control string) (value string, isKind bool) {
+	condition, isKind := strings.CutPrefix(control, controlKind)
+	if !isKind {
+		return "", false
+	}
+	return controlValue + condition, true
+}
+
 func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if e.Control == "body" {
 		return editBody(entry, e.Text, bodies)

@@ -3,6 +3,8 @@
 package session
 
 import (
+	"slices"
+
 	"oblikovati.org/flow/flow/foamrun"
 )
 
@@ -20,6 +22,13 @@ func (p programs) labels() []string {
 		labels = append(labels, r.Label())
 	}
 	return labels
+}
+
+// choose keeps the program for the time of this session.
+func (p *programs) choose(label string) {
+	if slices.Contains(p.labels(), label) {
+		p.chosen = label
+	}
 }
 
 // searchPrograms tells if a search started. It starts none while one goes on, or after one

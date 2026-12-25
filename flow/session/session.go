@@ -145,8 +145,20 @@ func (s *Session) Shutdown() {
 	limited, cancel := context.WithTimeout(context.Background(), answerLimit)
 	defer cancel()
 	s.studio.bench.link = s.linkUntil(limited, limited)
+	s.saveLastValue()
 	if err := s.studio.bench.remove(); err != nil {
 		s.deps.Log.Warn("a surface of Flow can stay in the desktop", "error", err)
+	}
+}
+
+// saveLastValue is for a value whose pause did not end before the shutdown. After an internal
+// error nobody knows if the studies in the memory are correct, so they stay out of the document.
+func (s *Session) saveLastValue() {
+	if s.failed.Load() {
+		return
+	}
+	if err := s.studio.flush(); err != nil {
+		s.deps.Log.Error(failedSave, "error", err)
 	}
 }
 

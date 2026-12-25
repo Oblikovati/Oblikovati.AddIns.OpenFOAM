@@ -30,10 +30,14 @@ type openBook struct {
 	selected string // study ID
 	row      string // the selected row of the tree
 	bodies   []panels.BodyChoice
+	texts    map[string]map[string]string // study ID and control to the text as the user typed it
 }
 
 // look finds the document in front and reads its studies.
 func (s *studio) look() error {
+	if err := s.flush(); err != nil {
+		return err
+	}
 	document, found, err := s.bench.link.ActiveDocument()
 	if err != nil {
 		return err
@@ -75,14 +79,17 @@ func (s *studio) readAgain(b *openBook) error {
 	return nil
 }
 
-// adopt takes a text of the document, for example after an undo.
+// adopt takes a text of the document, for example after an undo. The texts that the user typed
+// belong to the studies from before.
 func (s *studio) adopt(b *openBook, raw string) {
 	book, err := studybook.Decode(raw)
 	if err != nil {
 		s.deps.Log.Warn("the studies of a document cannot be read", "error", err)
 	}
 	b.raw, b.read, b.echoes, b.book, b.locked = raw, true, 0, book, lockReason(err)
+	b.texts = map[string]map[string]string{}
 	b.repairSelection()
+	s.dropTyping(b)
 }
 
 func lockReason(err error) string {
@@ -142,6 +149,7 @@ func (s *studio) lookAndShow() error { return errors.Join(s.look(), s.show()) }
 
 // closed ends the workbench after the last part closed. The host keeps the environment then.
 func (s *studio) closed(document uint64) error {
+	s.dropTyping(s.books[document]) // the document does not take a value any more
 	delete(s.books, document)
 	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
 		return nil

@@ -121,3 +121,17 @@ func TestRefusedTextNamesTheExpectedForm(t *testing.T) {
 		t.Error("got no error for the temperature of own values")
 	}
 }
+
+func TestControlsThatTheUserTypes(t *testing.T) {
+	for control, want := range map[string]bool{"name": true, "cells": true, "value:C1": true, "unit:C1": false, "kind:C1": false, "body": false, "fluid": false, "domain": false} {
+		if got := panels.IsTyped(control); got != want {
+			t.Errorf("%s: got %v, want %v", control, got, want)
+		}
+	}
+	if value, isKind := panels.ValueOfKind("kind:C1"); value != "value:C1" || !isKind {
+		t.Errorf("got %q and %v, want value:C1", value, isKind)
+	}
+	if value, isKind := panels.ValueOfKind("unit:C1"); value != "" || isKind {
+		t.Errorf("got %q and %v for a unit, want nothing", value, isKind)
+	}
+}

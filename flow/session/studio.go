@@ -4,6 +4,7 @@ package session
 
 import (
 	"context"
+	"errors"
 
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/panels"
@@ -28,6 +29,7 @@ type studio struct {
 	bench     *workbench
 	books     map[uint64]*openBook // for each document that was in front
 	front     *openBook            // nil when no part is in front, or the workbench is closed
+	typing    *typing              // nil when no key waits for a save
 	programs  programs
 	questions map[string]deletion // the open questions to the user
 }
@@ -63,9 +65,10 @@ func (s *studio) open() error {
 }
 
 func (s *studio) finish() error {
+	saveErr := s.flush()
 	err := s.bench.finish()
 	s.leave()
-	return err
+	return errors.Join(saveErr, err)
 }
 
 // leave forgets the document in front of a closed workbench. The next open reads it again.
@@ -77,20 +80,30 @@ func (s *studio) leave() {
 
 func (s *studio) follow(told string) error {
 	entered, err := s.bench.follow(told)
-	s.leave()
-	if err != nil || !entered {
-		return err
+	if err == nil && entered {
+		return s.open()
 	}
-	return s.open()
+	if !s.bench.inside {
+		err = errors.Join(err, s.flush())
+	}
+	s.leave()
+	return err
 }
 
-func (s *studio) show() error { return s.bench.show(s.view()) }
+// show waits for the end of the typing, because a new window could overwrite the next key.
+func (s *studio) show() error {
+	if s.typing != nil {
+		return nil
+	}
+	return s.bench.show(s.view())
+}
 
 // selectRow is a click in the tree, which also shows a closed inspector again.
 func (s *studio) selectRow(row string) error {
+	err := s.flush()
 	s.bench.reopenInspector()
 	s.choose(row)
-	return s.show()
+	return errors.Join(err, s.show())
 }
 
 // choose selects a row. A row of an earlier tree can name a study that is not there any more.
@@ -111,13 +124,14 @@ func (s *studio) view() panels.View {
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
 	for _, e := range b.book.Entries {
-		v.Studies = append(v.Studies, studyView(e))
+		v.Studies = append(v.Studies, b.studyView(e))
 	}
 	return v
 }
 
-func studyView(e studybook.Entry) panels.StudyView {
+func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
 	shown := panels.StudyView{Entry: e, Findings: study.Check(e.Study), Freshness: freshness(e)}
+	shown.Typed, shown.Drafts = b.sortTexts(e)
 	for _, o := range e.Study.Openings {
 		shown.Openings = append(shown.Openings, openingView(e.Study, o.Patch))
 	}

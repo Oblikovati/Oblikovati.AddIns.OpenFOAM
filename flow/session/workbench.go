@@ -159,6 +159,20 @@ func (w *workbench) showInspector() error {
 	return err
 }
 
+// changedByUser tells if a control is in the window. The host now has a text there that Flow did
+// not send, so the next content goes out in any case.
+func (w *workbench) changedByUser(control string) bool {
+	if !w.inside || !hasControl(w.inspector.Controls, control) {
+		return false
+	}
+	w.sentInspector = wire.DockableWindowSpec{}
+	return true
+}
+
+func hasControl(controls []wire.PanelControlSpec, id string) bool {
+	return slices.ContainsFunc(controls, func(c wire.PanelControlSpec) bool { return c.ID == id || hasControl(c.Children, id) })
+}
+
 // reopenInspector is for a select in the tree: the user wants to see the selected thing.
 func (w *workbench) reopenInspector() {
 	if w.shut {

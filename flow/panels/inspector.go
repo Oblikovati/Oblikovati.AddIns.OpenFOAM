@@ -69,7 +69,7 @@ type form struct {
 
 // state is the first thing of the window: what is missing, or that the study is ready.
 func (f form) state() wire.PanelControlSpec {
-	texts := missingTexts(f.study)
+	texts := Missing(f.study)
 	count := len(f.study.Findings) + len(f.study.Drafts)
 	if count == 0 {
 		return callout("state", "Ready", "The study has all that a run needs.", types.CalloutSuccess)

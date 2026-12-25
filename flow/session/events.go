@@ -4,6 +4,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 // hostEvent is each event that Flow reads. The host sends all events to all add-ins.
 type hostEvent interface {
 	wire.CommandStartedEvent | wire.EnvironmentChangedEvent | wire.BrowserNodeEvent | wire.DockableWindowChangedEvent |
-		wire.ModelChangedEvent | wire.PromptAnsweredEvent | documentEvent
+		wire.ModelChangedEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent | documentEvent
 }
 
 // documentEvent is document.activated and document.closed. The contract has no type for them.
@@ -35,6 +36,7 @@ func (s *Session) eventReaders() map[string]eventReader {
 		wire.EventDocumentActivated:     reads(s.documentActivated),
 		wire.EventDocumentClosed:        reads(s.documentClosed),
 		wire.EventModelChanged:          reads(s.modelChanged),
+		wire.EventPanelValueChanged:     reads(s.valueChanged),
 		wire.EventPromptAnswered:        reads(s.promptAnswered),
 		wire.EventBrowserNode:           reads(s.rowChosen),
 		wire.EventDockableWindowChanged: reads(s.windowChanged),
@@ -65,12 +67,13 @@ func (s *Session) workFor(raw []byte) (func(), error) {
 	return nil, nil
 }
 
-// commandStarted also comes for a disabled command, so the work itself checks the state.
+// commandStarted also comes for a disabled command, so the work itself checks the state. A
+// command of the host can be a save of the document, which must have the last value.
 func (s *Session) commandStarted(e wire.CommandStartedEvent) func() {
 	if c := commandWith(e.Command); c.work != nil {
 		return s.studio.command(c.failure, c.work)
 	}
-	return nil
+	return s.studio.request(failedSave, s.studio.endTyping)
 }
 
 func (s *Session) environmentChanged(e wire.EnvironmentChangedEvent) func() {
@@ -87,6 +90,13 @@ func (s *Session) documentClosed(e documentEvent) func() {
 
 func (s *Session) modelChanged(wire.ModelChangedEvent) func() {
 	return s.studio.request(failedShow, s.studio.modelChanged)
+}
+
+func (s *Session) valueChanged(e wire.PanelValueChangedEvent) func() {
+	if e.WindowId != panels.InspectorWindow {
+		return nil
+	}
+	return s.studio.request(failedSave, func() error { return s.studio.edited(e.ControlId, e.Value) })
 }
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
@@ -124,7 +134,7 @@ func (s *studio) command(failure string, work func(*studio) error) func() {
 	return s.request(failure, func() error {
 		before := s.bench.said
 		s.bench.said = ""
-		err := work(s)
+		err := errors.Join(s.flush(), work(s))
 		if err != nil || before == "" || s.bench.said != "" {
 			return err
 		}

@@ -4,7 +4,10 @@ package session
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,8 +19,18 @@ import (
 
 const failureText = "Flow stopped after an internal error. Deactivate and activate the add-in."
 
+// noPrograms is a computer without OpenFOAM.
+type noPrograms struct{}
+
+func (noPrograms) Env(string) string               { return "" }
+func (noPrograms) Glob(string) []string            { return nil }
+func (noPrograms) ReadFile(string) ([]byte, error) { return nil, os.ErrNotExist }
+func (noPrograms) Output(context.Context, ...string) ([]byte, error) {
+	return nil, errors.New("no program")
+}
+
 func startedOn(host client.Caller, log *bytes.Buffer) *Session {
-	flow := New(Deps{Host: host, Log: slog.New(slog.NewJSONHandler(log, nil))})
+	flow := New(Deps{Host: host, Probe: noPrograms{}, StoreRoot: func() (string, error) { return "", errors.New("no store") }, Log: slog.New(slog.NewJSONHandler(log, nil))})
 	flow.Start()
 	flow.Settle()
 	return flow
@@ -73,6 +86,7 @@ func TestPanicInAHostCallGivesAnError(t *testing.T) {
 		flow := startedOn(brokenHost{}, &log)
 		synctest.Wait()
 		flow.Shutdown()
+		synctest.Wait() // the shutdown does not wait for the log of the broken call
 		if flow.running.Err() == nil || !strings.Contains(log.String(), "internal error") {
 			t.Errorf("got the log %s, want the panic", &log)
 		}
