@@ -113,6 +113,28 @@ The mesh is the default mesh with 23,124 cells. All runs are Complete.
 | 1 Pa | 187 | 299 | 19.09 mm/s | 18.73 mm/s | -1.88 % |
 | 20 Pa | 1315 | 337 | 131.6 mm/s | 131.5 mm/s | -0.06 % |
 
+## Other Conditions
+
+These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse (8 cells across, 8,960 cells), because these tests check the entries of a condition and not the accuracy of the mesh. The case with the moving wall has the default mesh. **The numbers are a development check with v2512**, as all numbers on this page.
+
+| Case | Quantity | Expected | Obtained | Difference |
+|---|---|---:|---:|---:|
+| Velocity inlet of 2 mm/s | flow at the inlet: speed × area of the inlet in the mesh | 1.54038e-7 m³/s | 1.54038e-7 m³/s | 0.00 % |
+| | pressure drop from x = 50 mm to x = 80 mm | 0.0191654 Pa | 0.0194011 Pa | +1.23 % |
+| | center velocity | 4 mm/s | 3.862 mm/s | -3.44 % |
+| Slip wall | pressure drop from x = 50 mm to x = 80 mm | 0 Pa | -3.7e-12 Pa | |
+| | largest velocity, compared with the mean velocity of the mesh | 2.04068 mm/s | 2.04069 mm/s | +0.00 % |
+| Bore that moves with 1 mm/s along its axis | pressure drop: 32 ν (U - 1 mm/s) / D², one half of the usual pipe | 0.0095827 Pa | 0.0097764 Pa | +2.02 % |
+| | center velocity: 1 mm/s + 2 (U - 1 mm/s) | 3 mm/s | 3.013 mm/s | +0.44 % |
+| `fluidBody`: a solid cylinder is the fluid | pressure drop from x = 50 mm to x = 80 mm | 0.0191654 Pa | 0.0197984 Pa | +3.30 % |
+| | center velocity | 4 mm/s | 3.962 mm/s | -0.94 % |
+
+With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high, which is outside the limit of 5 %. The limit did not change. The bore of the coarse mesh is 2 % too small, and the inlet has a fixed flow rate. The velocity is thus 2 % higher, and this is 4 % of the difference between the fluid and the wall.
+
+### Local Reverse Flow
+
+The elbow has a bend radius of 7.5 mm, an outlet leg of 5 mm, and the Reynolds number 1900. A vortex after the bend goes through the outlet. The report has the warning `local reverse flow` with 2.93e-7 m³/s, or 2 % of the flow. The sum of the negative face fluxes in the result file is equal.
+
 ## A Shape That Is Not Straight
 
 The elbow has a bore of 10 mm, a bend of 90° with a radius of 15 mm at the center line, and two legs of 40 mm. It has the flow of the usual pipe.
@@ -137,6 +159,8 @@ The estimate is above the real number of cells, so it refuses a mesh that is too
 | The same case with a limit of 200 iterations | Diverged | Diverged. **The exit code is 0**, and the pressure is above 1e60 m²/s² |
 | Outlet lid with one triangle | Failed, with a path | Failed, `leak: postProcessing/constant/leakPath.vtp`, 6,759 points |
 | Stop after 20 iterations | Stopped, with fields | Stopped. The last result has `U` and `p` |
+| Total pressure inlet at 0 Pa, outlet at 1 Pa | Failed, `flow.reversed` | Failed, `flow.reversed` with the two openings and 1.256e-6 m³/s. The solver itself converges |
+| Bore that moves across its axis | refused, `condition.notTangent` | refused before the first program |
 
 The first two cases have a relaxation that the engine does not use for this inlet. Its own value is 0.7, and the table above shows that it converges. The progress comes one time each second, so the stop is at some iteration after 20.
 

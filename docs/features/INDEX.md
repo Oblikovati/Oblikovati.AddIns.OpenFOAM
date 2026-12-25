@@ -88,15 +88,15 @@ Plan 1 made the engine and the command `flowcase`. It has no host connection and
 | US-02.01 | `flowcase runtimes` finds installations and local images | a user setting and the display in the add-in |
 | US-02.02 | `-runtime LABEL` for each run; the report has the version | a choice that the study keeps |
 | US-03.01 | the fluid in the holes of a solid, from a snapshot file and the face keys | the selection of the part in the host |
-| US-03.02 | the domain kind `fluidBody`, with unit tests | a solver test and the selection in the host |
+| US-03.02 | the domain kind `fluidBody`, with a solver test of a cylinder | the selection in the host |
 | US-03.04 | a lid for a loop that the study file names | the click on a face |
 | US-03.05 | one patch for each CAD face, with a check of its area | values for each face in the report |
 | US-03.06 | conditions that are bound to face keys | a stable identity of a loop after a change of a dimension |
 | US-03.08 | the outcome `leak` and a file with the leak path | the display and **Add opening** |
 | US-04.02 | the Reynolds number check: above 2000 is refused | the display of the number and a recommendation of a model |
 | US-05.01 | flow rate and pressure in user units in the study file | mass flow rate, flow rate at an outlet, the panel |
-| US-05.04 | slip wall and moving wall, with unit tests | rotating wall, a solver test, the panel |
-| US-05.07 | readiness checks before the run | a check before the mesh run for a condition on a face that is not in the fluid; a solver test for each pair of inlet and outlet kinds |
+| US-05.04 | slip wall and moving wall, with a solver test in a pipe | rotating wall, the panel |
+| US-05.07 | readiness checks before the run, and a check of the flow directions after it | a check before the mesh run for a condition on a face that is not in the fluid; a solver test for each pair of inlet and outlet kinds |
 | US-06.01 | the cell count across the opening in the study file, and a limit for the estimate | one control, and the display of the estimate |
 | US-07.05 | Ctrl+C stops the solver, and it writes its fields | the button |
 | US-07.08 | the report names the condition or the patch | the step from the report to the face in the panel |

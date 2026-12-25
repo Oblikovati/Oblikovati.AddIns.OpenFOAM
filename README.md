@@ -28,7 +28,7 @@ A fatal error in the solver ends a study and not the calling program. An expert 
 - **Laminar, internal, steady** flow of one incompressible fluid. An inlet with a Reynolds number above 2000 is refused.
 - **No host connection.** No tool makes a snapshot from a CAD model yet. The example below uses a pipe from the test code.
 - **Linux only is tested.** `runtimes`, `run`, and `sample` are not tested on macOS. **Windows containers are not supported**, and a solve on Windows is not supported.
-- Solver tests exist for the flow-rate inlet, the total pressure inlet, and the pressure outlet in an internal domain. The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have **no solver test**.
+- Each condition kind and the two domain kinds have a solver test, but only on v2512 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
 - There is no fluid library: the study gives the density and the viscosity.
 
 ## Versions
