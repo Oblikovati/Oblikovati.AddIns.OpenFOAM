@@ -16,14 +16,21 @@ const (
 	// nearestLoopGap is the largest distance of a witness to its own loop, as a part of
 	// the distance to the next loop. With more, the two loops are too equal to decide.
 	nearestLoopGap = 0.8
+	// sameHoleLimit is the largest distance of a witness to its own loop when the face has
+	// a different number of holes now, as a part of the side of a square with its area.
+	sameHoleLimit = 0.1
 )
 
-// Witness measures the lid of a loop: its area center and its area. Loop 0 is the face
-// itself, and gives the area center and the area of all its facets. CheckWitnesses does
-// not compare loop 0.
+// Witness measures the lid of a loop, its area center and its area, and counts the holes
+// of the face. Loop 0 is the face itself, and gives the area center and the area of all
+// its facets. CheckWitnesses does not compare loop 0.
 //
 //	witness, err := domain.Witness(endFace, 1)
 func Witness(f Face, loop int) (study.LoopWitness, error) {
+	loops, err := BoundaryLoops(f)
+	if err != nil {
+		return study.LoopWitness{}, err
+	}
 	lid, err := LidForLoop(f, loop)
 	if err != nil {
 		return study.LoopWitness{}, err
@@ -32,19 +39,32 @@ func Witness(f Face, loop int) (study.LoopWitness, error) {
 	if witness.AreaM2 == 0 {
 		return study.LoopWitness{}, fmt.Errorf("face %q: loop %d has an area of 0, expected an area above 0", f.Key, loop)
 	}
+	witness.Holes = holeCount(loops)
 	return witness, nil
 }
 
+// holeCount is the number of all boundary loops without one, the outline. For a plane face
+// these are its holes. A curved face can have no clear outline: the side of a cylinder has
+// two equal ends, and one of them counts as the outline and the other one as a hole. Only
+// a change of the number is important, so it has no effect which loop is the outline. A
+// closed face, for example a sphere, has 0.
+func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
+
 // CheckWitnesses finds the openings whose hole is possibly a different one than at the
 // time of the selection. The hole with the stored number must be the loop of the face
-// that is nearest to the witness, and clearly nearer than the next one. These openings
-// give no finding:
+// that is nearest to the witness, and clearly nearer than the next one.
+//
+// When the face has more or fewer holes than at that time, a different hole can have the
+// number, also when it is the nearest loop. The hole must then also have almost the same
+// place and size. A witness without a number of holes has 0 and is compared in this way.
+//
+// These openings give no finding:
 //
 //   - An opening without a witness, because there is nothing to compare.
 //   - An opening with loop 0. It is the complete face, and the face key identifies it. No
 //     size and no place of it can make it a different one.
-//   - Loop 1 of a face with one hole. This hole can move and grow without a limit. When
-//     the face had more holes before, the one that stays is thus accepted.
+//   - Loop 1 of a face that had one hole and has one hole. It can move and grow without a
+//     limit.
 //   - An opening whose face is not in the snapshot, or has facets that are not valid.
 //     Assemble and LidForLoop give the reason.
 //
@@ -79,15 +99,19 @@ func changeOfLoop(o study.Opening, f Face) string {
 	if err != nil {
 		return ""
 	}
-	holes := max(len(loops)-1, 0)
+	holes := holeCount(loops)
 	if o.Loop > holes {
 		return fmt.Sprintf("the number of holes is %d, expected %d or more", holes, o.Loop)
 	}
 	own, next := loopDistances(f, loops, o)
-	if holes == 1 || own < nearestLoopGap*next {
-		return ""
+	limit := sameHoleLimit * math.Sqrt(o.Witness.AreaM2)
+	if holes != o.Witness.Holes && !(own <= limit) {
+		return fmt.Sprintf("the number of holes was %d and is %d, and this hole is %.3g m from the selected place and size, expected %.3g m or less", o.Witness.Holes, holes, own, limit)
 	}
-	return fmt.Sprintf("this hole is %.3g m from the selected place and size, and a different loop is %.3g m from them, expected this hole to be clearly the nearest", own, next)
+	if holes > 1 && !(own < nearestLoopGap*next) {
+		return fmt.Sprintf("this hole is %.3g m from the selected place and size, and a different loop is %.3g m from them, expected this hole to be clearly the nearest", own, next)
+	}
+	return ""
 }
 
 // loopDistances gives the distance from the witness of an opening to its own loop, and

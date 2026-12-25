@@ -83,9 +83,9 @@ func expectChanged(t *testing.T, s study.Study, now domain.Face, patches ...stri
 func TestWitnessHasTheCenterAndTheAreaOfTheLid(t *testing.T) {
 	plate := drilledPlate(10, 6)
 	for loop, want := range map[int]study.LoopWitness{
-		0: {CenterM: [3]float64{witnessCellM / 2, 0, 0}, AreaM2: domain.Area(plate)},
-		1: {AreaM2: regularPolygonArea(0.005, cornersPerHole)},
-		2: {CenterM: [3]float64{witnessCellM, 0, 0}, AreaM2: regularPolygonArea(0.003, cornersPerHole)},
+		0: {CenterM: [3]float64{witnessCellM / 2, 0, 0}, AreaM2: domain.Area(plate), Holes: 2},
+		1: {AreaM2: regularPolygonArea(0.005, cornersPerHole), Holes: 2},
+		2: {CenterM: [3]float64{witnessCellM, 0, 0}, AreaM2: regularPolygonArea(0.003, cornersPerHole), Holes: 2},
 	} {
 		got := mustWitness(t, plate, loop)
 		if loop == 0 { // the holes move the center of the face itself, see the exact value below
@@ -97,8 +97,8 @@ func TestWitnessHasTheCenterAndTheAreaOfTheLid(t *testing.T) {
 				t.Errorf("loop %d: got the center %v, want %v", loop, got.CenterM, want.CenterM)
 			}
 		}
-		if math.Abs(got.AreaM2-want.AreaM2) > 1e-15 {
-			t.Errorf("loop %d: got the area %g, want %g", loop, got.AreaM2, want.AreaM2)
+		if math.Abs(got.AreaM2-want.AreaM2) > 1e-15 || got.Holes != want.Holes {
+			t.Errorf("loop %d: got the area %g and %d holes, want %g and %d", loop, got.AreaM2, got.Holes, want.AreaM2, want.Holes)
 		}
 	}
 }
@@ -122,6 +122,32 @@ func TestWitnessRefusesALoopWithoutALid(t *testing.T) {
 	line := domain.Face{Key: "line", Vertices: []domain.Point{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}}, Triangles: [][3]int{{0, 1, 2}}}
 	_, err = domain.Witness(line, 0)
 	checkError(t, err, "line", "area of 0", "expected")
+	_, err = domain.Witness(domain.Face{Key: "empty"}, 1)
+	checkError(t, err, "empty", "no triangles", "expected")
+}
+
+// The outline of a face can be unclear, but the number of its loops is not.
+func TestWitnessCountsTheLoopsWithoutTheOutline(t *testing.T) {
+	cylinder := flowtest.FluidCylinder(0.010, 0.100, 16)
+	for name, c := range map[string]struct {
+		face  domain.Face
+		loop  int
+		holes int
+	}{
+		"side of a cylinder with 2 ends": {cylinder.Faces[0], 1, 1},
+		"end of a cylinder":              {cylinder.Faces[1], 0, 0},
+		"closed face":                    {ballOfFourFacets(), 0, 0},
+		"plate with 3 holes":             {drilledPlate(10, 8, 6), 3, 3},
+	} {
+		if got := mustWitness(t, c.face, c.loop).Holes; got != c.holes {
+			t.Errorf("%s: got %d holes, want %d", name, got, c.holes)
+		}
+	}
+}
+
+func ballOfFourFacets() domain.Face {
+	return domain.Face{Key: "ball", Vertices: []domain.Point{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}},
+		Triangles: [][3]int{{0, 2, 1}, {0, 1, 3}, {1, 2, 3}, {0, 3, 2}}}
 }
 
 func TestWitnessFollowsAMovedHole(t *testing.T) {
@@ -157,6 +183,54 @@ func TestWitnessFindsAHoleThatIsNotThereAnyMore(t *testing.T) {
 	findings := expectChanged(t, studyOfHoles(t, drilledPlate(10, 6), 1, 2), drilledPlate(10), "L0002")
 	if !strings.Contains(findings[0].Message, "holes is 1") {
 		t.Errorf("got %q, want the number of holes that the face has now", findings[0].Message)
+	}
+}
+
+// filled closes one hole of a plate, as a removed hole feature does.
+func filled(t *testing.T, plate domain.Face, loop int) domain.Face {
+	t.Helper()
+	lid, first := mustLid(t, plate, loop), len(plate.Vertices)
+	plate.Vertices = append(slices.Clone(plate.Vertices), lid.Vertices...)
+	plate.Triangles = slices.Clone(plate.Triangles)
+	for _, c := range lid.Triangles {
+		plate.Triangles = append(plate.Triangles, [3]int{c[0] + first, c[1] + first, c[2] + first})
+	}
+	return plate
+}
+
+// The hole of 6 mm becomes loop 1, and it is the only hole.
+func TestWitnessFindsARemovedHole(t *testing.T) {
+	plate := drilledPlate(10, 6)
+	findings := expectChanged(t, studyOfHoles(t, plate, 1), filled(t, plate, 1), "L0001")
+	if !strings.Contains(findings[0].Message, "was 2 and is 1") {
+		t.Errorf("got %q, want the two numbers of holes", findings[0].Message)
+	}
+}
+
+func TestWitnessAcceptsAnotherHoleRemoved(t *testing.T) {
+	plate := drilledPlate(10, 6)
+	expectChanged(t, studyOfHoles(t, plate, 1), filled(t, plate, 2))
+}
+
+// The hole of 8 mm becomes loop 1. It is clearly nearer to the witness than the hole of
+// 6 mm, so only the number of holes shows the change.
+func TestWitnessFindsARemovedHoleOfThree(t *testing.T) {
+	plate := drilledPlate(10, 8, 6)
+	expectChanged(t, studyOfHoles(t, plate, 1), filled(t, plate, 1), "L0001")
+}
+
+func TestWitnessAcceptsANewHole(t *testing.T) {
+	plate := drilledPlate(10, 6)
+	expectChanged(t, studyOfHoles(t, filled(t, plate, 2), 1), plate)
+}
+
+// With a different number of holes, a hole can move by 10 % of its size and not more.
+func TestWitnessPermitsASmallMoveWhenTheNumberOfHolesChanged(t *testing.T) {
+	plate, limit := drilledPlate(10, 6), 0.1*math.Sqrt(regularPolygonArea(0.005, cornersPerHole))
+	for factor, want := range map[float64][]string{0.99: nil, 1.01: {"L0001"}} {
+		now := filled(t, plate, 2)
+		shiftHole(now, 0, factor*limit)
+		expectChanged(t, studyOfHoles(t, plate, 1), now, want...)
 	}
 }
 

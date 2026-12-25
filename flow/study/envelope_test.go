@@ -30,12 +30,12 @@ func TestEncodeDecodeKeepsTheStudy(t *testing.T) {
 // The study format stays 1, so a study without a witness has no new field.
 func TestEncodeKeepsTheWitness(t *testing.T) {
 	s := pipeStudy()
-	s.SetWitness("L0002", study.LoopWitness{CenterM: [3]float64{0.1, 0, 0}, AreaM2: 7.8e-05})
+	s.SetWitness("L0002", study.LoopWitness{CenterM: [3]float64{0.1, 0, 0}, AreaM2: 7.8e-05, Holes: 2})
 	raw, err := study.Encode(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := string(raw); !strings.Contains(text, `"loop":1,"witness":{"centerM":[0.1,0,0],"areaM2":0.000078}`) || strings.Count(text, "witness") != 1 {
+	if text := string(raw); !strings.Contains(text, `"loop":1,"witness":{"centerM":[0.1,0,0],"areaM2":0.000078,"holes":2}`) || strings.Count(text, "witness") != 1 {
 		t.Errorf("got %s, want one witness", text)
 	}
 	if got, err := study.Decode(raw); err != nil || !reflect.DeepEqual(got, s) {

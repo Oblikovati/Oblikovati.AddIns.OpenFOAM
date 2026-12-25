@@ -75,12 +75,14 @@ type Opening struct {
 	Witness *LoopWitness `json:"witness,omitempty"` // nil when nobody measured the loop
 }
 
-// LoopWitness is the place and the size of a loop when the user selected it. The number
-// of a loop comes from the sizes of all loops of the face, so a change of the part can
-// give the number to a different hole. The witness shows this.
+// LoopWitness is the place and the size of a loop when the user selected it, and the
+// number of holes that the face had. The number of a loop comes from the sizes of all
+// loops of the face, so a change of the part can give the number to a different hole. The
+// witness shows this.
 type LoopWitness struct {
 	CenterM [3]float64 `json:"centerM"` // area center of the lid
 	AreaM2  float64    `json:"areaM2"`
+	Holes   int        `json:"holes"` // all boundary loops of the face without one, the outline
 }
 
 // PatchBinding relates a face patch to the host face key.
@@ -174,7 +176,7 @@ func (s *Study) AddOpening(faceKey string, loop int) PatchID {
 // SetWitness stores what the loop of an opening is like now. It does nothing for a patch
 // ID that is no opening of the study.
 //
-//	s.SetWitness("L0001", study.LoopWitness{AreaM2: 7.85e-5})
+//	s.SetWitness("L0001", study.LoopWitness{AreaM2: 7.85e-5, Holes: 1})
 func (s *Study) SetWitness(patch PatchID, w LoopWitness) {
 	for i, o := range s.Openings {
 		if o.Patch == patch {

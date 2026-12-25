@@ -116,6 +116,7 @@ type SourceMap map[string]study.Source
 type LoopWitness struct {
 	CenterM [3]float64 `json:"centerM"` // area center of the lid
 	AreaM2  float64    `json:"areaM2"`
+	Holes   int        `json:"holes"` // all boundary loops of the face without the outline
 }
 // Opening gets: Witness *LoopWitness `json:"witness,omitempty"`
 func (s *Study) SetWitness(patch PatchID, w LoopWitness)
@@ -126,11 +127,13 @@ func Witness(f Face, loop int) (study.LoopWitness, error)
 func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding // code "opening.loopChanged", target = patch ID
 ```
 
-- Rule of `CheckWitnesses`: the distance between a witness and a loop is `|center - center| + |sqrt(area) - sqrt(area)|`. The stored loop must be the nearest loop of the face, with a gap: `own < 0.8 * nextBest`. If not, the finding says that the holes of the face changed and that the user must select the opening again. A face with one hole and loop 1 always passes. An opening without a witness passes.
+- Rule of `CheckWitnesses`: the distance between a witness and a loop is `|center - center| + |sqrt(area) - sqrt(area)|`. The stored loop must be the nearest loop of the face, with a gap: `own < 0.8 * nextBest`. If not, the finding says that the holes of the face changed and that the user must select the opening again. The outline counts as another loop. A face with one hole and loop 1 always passes. An opening without a witness passes, and an opening with loop 0 passes.
+- This rule is sufficient only when the number of holes is equal to `Holes`. When it is different, the loop must also be the same hole: `own <= 0.1 * sqrt(witness area)`. If not, the finding is `opening.loopChanged`. Without this, a removed hole gives its number to a different hole without a message. The loops of a cylinder face count in the same way: two ends are one outline and one hole.
+- Only the selection of an opening sets the witness, because the witness is part of the study digest.
 - `MotionTilt` uses `Axis` when the face has one: the angle between the direction and the axis. For a cone the result is never below its half angle, because a cone does not move on itself along its axis. Without an axis the present rule stays.
 - `Fingerprint` does not include the axis. The snapshot format stays 1, and the new JSON field `axis` is optional. The study format stays 1, because no release exists.
 
-- [ ] **Step 1:** Failing tests: `TestWitnessFollowsAMovedHole` (one face, holes of 10 mm and 6 mm; the 10 mm hole moves by 2 mm: no finding), `TestWitnessFindsASwappedOrder` (the 6 mm hole grows to 12 mm, so it becomes loop 1: finding `opening.loopChanged` for both openings), `TestWitnessWithOneHole` (hole moves by 100 mm: no finding), `TestTiltFromTheAxis` (4 irregular facets around a bore with an axis: 0 along the axis, and 31° for a direction 31° away), `TestConeNeverSlides`, `TestSnapshotKeepsTheAxis` (write, read, equal), `TestGenerateRefusesAChangedLoop` (`casegen.Generate` refuses with the finding).
+- [ ] **Step 1:** Failing tests: `TestWitnessFollowsAMovedHole` (one face, holes of 10 mm and 6 mm; the 10 mm hole moves by 2 mm: no finding), `TestWitnessFindsASwappedOrder` (the 6 mm hole grows to 12 mm, so it becomes loop 1: finding `opening.loopChanged` for both openings), `TestWitnessWithOneHole` (hole moves by 100 mm: no finding), `TestWitnessFindsARemovedHole` (10 mm and 6 mm; the 10 mm hole, loop 1, is removed: finding), `TestWitnessAcceptsAnotherHoleRemoved` (the 6 mm hole is removed, the opening is the 10 mm hole: no finding), `TestWitnessFindsARemovedHoleOfThree` (10, 8, and 6 mm; the 10 mm hole is removed: finding), `TestWitnessAcceptsANewHole` (a hole is added, the selected one does not change: no finding), `TestTiltFromTheAxis` (4 irregular facets around a bore with an axis: 0 along the axis, and 31° for a direction 31° away), `TestConeNeverSlides`, `TestSnapshotKeepsTheAxis` (write, read, equal), `TestGenerateRefusesAChangedLoop` (`casegen.Generate` refuses with the finding).
 - [ ] **Step 2:** Run, see FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS. Commit.
 
 ### Task 4: Fluid Library and Reynolds Number for the Panel
