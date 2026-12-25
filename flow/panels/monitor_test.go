@@ -61,8 +61,8 @@ func TestMonitorTellsTheStageAsAText(t *testing.T) {
 func TestOnlyARunThatGoesOnCanStop(t *testing.T) {
 	for name, want := range map[string]bool{"waiting": true, "meshing": true, "solving": true, "failed": false} {
 		button := controlOf(t, panels.Monitor(monitorViews()[name]).Controls, "stop")
-		if button.CommandID != "Flow.Stop" || button.Enabled == nil || *button.Enabled != want {
-			t.Errorf("%s: got the button %+v, want an active one: %v", name, button, want)
+		if button.CommandID != "Flow.Stop" || button.Visible == nil || *button.Visible != want {
+			t.Errorf("%s: got the button %+v, want a visible one: %v", name, button, want)
 		}
 	}
 }

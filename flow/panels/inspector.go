@@ -20,13 +20,14 @@ const InspectorWidth = 300
 // EnvironmentID is the workbench in which the host shows the inspector.
 const EnvironmentID = "com.oblikovati.flow.workbench"
 
-// Inspector gives the window with the selected study. The button to finish is in its header,
-// because the live window draws no ribbon of an add-in (ADR-0014).
+// Inspector gives the window with the selected study. The buttons to finish, to solve, and to
+// stop are in its header, because the live window draws no ribbon of an add-in (ADR-0014). It
+// draws a footer below all controls, where the user must scroll to it.
 //
 //	_, err := link.Client().DockableWindows().Set(panels.Inspector(view))
 func Inspector(v View) wire.DockableWindowSpec {
 	window := wire.DockableWindowSpec{
-		ID: InspectorWindow, Title: "Flow", IconSVG: iconFlow, Visible: true, Dock: types.DockRight, HeaderCommandIDs: []string{CommandFinish},
+		ID: InspectorWindow, Title: "Flow", IconSVG: iconFlow, Visible: true, Dock: types.DockRight, HeaderCommandIDs: v.headerCommands(),
 		Placement: &wire.DockPlacementSpec{
 			Slot: types.DockRight, PreferredWidth: InspectorWidth, Startup: types.StartupWithEnvironment, EnvironmentID: EnvironmentID,
 		},
@@ -43,8 +44,20 @@ func Inspector(v View) wire.DockableWindowSpec {
 	window.Controls = append(window.Controls, f.state())
 	window.Controls = append(window.Controls, f.results()...)
 	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
-	window.Footer = f.footer()
 	return window
+}
+
+// headerCommands has Solve or Stop, because a study that runs or waits cannot start again. Solve
+// is also there for a study with a gap: it then leads the user to the gap.
+func (v View) headerCommands() []string {
+	commands := []string{CommandFinish}
+	if v.Run.StudyID == v.Selected && v.Selected != "" || v.Run.isWaiting(v.Selected) {
+		return append(commands, CommandStop)
+	}
+	if _, found := v.selected(); found && v.ReadOnly == "" {
+		commands = append(commands, CommandSolve)
+	}
+	return commands
 }
 
 func noStudy(v View) []wire.PanelControlSpec {
@@ -66,15 +79,6 @@ func callout(id, title, text string, severity types.CalloutSeverity) wire.PanelC
 type form struct {
 	view  View
 	study StudyView
-}
-
-// footer has one button, because a study that runs or waits cannot start again. Solve is also
-// active for a study with a gap: it then leads the user to the gap.
-func (f form) footer() *wire.PanelFooterSpec {
-	if run := f.view.Run; run.StudyID == f.view.Selected || run.isWaiting(f.view.Selected) {
-		return &wire.PanelFooterSpec{PrimaryLabel: "Stop", PrimaryCommandID: CommandStop}
-	}
-	return &wire.PanelFooterSpec{PrimaryLabel: "Solve", PrimaryCommandID: CommandSolve, PrimaryDisabled: f.view.ReadOnly != ""}
 }
 
 // results has the last run, and a result that Flow found on this computer. The result of a run

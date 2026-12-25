@@ -205,6 +205,7 @@ func (s *studio) facetsRead(r *flowRun, facets *runFacets, err error) error {
 	if row, reason := s.gapOf(r); reason != "" {
 		return s.refuse(r, row, reason)
 	}
+	r.entry.Study = withFaces(r.entry.Study, facets.snapshot)
 	s.startNext()
 	return s.show()
 }

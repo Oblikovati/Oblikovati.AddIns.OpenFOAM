@@ -148,6 +148,26 @@ func TestSolveGivesThePressureDrop(t *testing.T) {
 	})
 }
 
+// A study from the workbench has only its openings. The run needs an ID for each wall, and must
+// not make its own result stale with them.
+func TestRunNamesTheWalls(t *testing.T) {
+	entry := pipeEntry()
+	entry.Study.Faces, entry.Study.NextFace = nil, 0
+	entry.Study.BindFace("a face from before a change of the part")
+	solving(t, func(b solverBench) {
+		b.press("Flow.Solve")
+		b.expectOutcome("Complete")
+		after := b.book().Entries[0].Study
+		if len(after.Faces) != 4 || after.Faces[0].Patch != "F0002" || after.NextFace != 5 {
+			t.Errorf("got the walls %+v and the counter %d, want an unused ID for each of the 4 faces", after.Faces, after.NextFace)
+		}
+		b.press("Flow.Finish")
+		b.press("Flow.Open")
+		b.expectBadge(pipeRow, "Complete")
+		b.expectQuietLog()
+	}, entry)
+}
+
 func TestRunKeepsItsFacets(t *testing.T) {
 	solving(t, func(b solverBench) {
 		before := freshRun(t, b.desk, pipeEntry()).Run.Fingerprint
@@ -248,6 +268,7 @@ func TestDocumentOpenedAgainDuringARun(t *testing.T) {
 		b.store(encoded(t, pipeEntry()))
 		b.press("Flow.Open")
 		release()
+		b.pause(time.Second)
 		b.control("found")
 	})
 }
@@ -272,30 +293,28 @@ func TestStopKeepsResults(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.untilStop()
 		b.press("Flow.Solve")
-		if footer := b.footer(); footer.PrimaryCommandID != "Flow.Stop" {
-			t.Errorf("got the footer %+v during the run, want Stop", footer)
-		}
+		b.expectButton("Flow.Stop")
 		b.press("Flow.Stop")
 		b.expectOutcome("Stopped")
 		if cells := b.control("values").TableRows[0].Cells; cells[1] != "0.069 Pa" || cells[2] != "Stopped" {
 			t.Errorf("got the row %q, want the last value with its outcome", cells)
 		}
-		if footer := b.footer(); footer.PrimaryCommandID != "Flow.Solve" {
-			t.Errorf("got the footer %+v after the run, want Solve", footer)
+		if text := b.control("outcome").Text; !strings.Contains(text, "not final") {
+			t.Errorf("got the text %q, want what the stop means for the values", text)
 		}
+		b.expectButton("Flow.Solve")
 		b.press("Flow.Stop")
 		b.expectStatus("No run")
 		b.expectQuietLog()
 	})
 }
 
-func (b bench) footer() wire.PanelFooterSpec {
+func (b bench) expectButton(command string) {
 	b.Helper()
 	window, _ := b.desk.Window("flow.inspector")
-	if window.Footer == nil {
-		b.Fatal("the inspector has no footer")
+	if !slices.Contains(window.HeaderCommandIDs, command) {
+		b.Errorf("got the buttons %q, want %s", window.HeaderCommandIDs, command)
 	}
-	return *window.Footer
 }
 
 const wrongPatchLog = "--> FOAM FATAL IO ERROR: (openfoam-2606)\nUnknown patchField type flowRate\n\n" +

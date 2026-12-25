@@ -30,7 +30,7 @@
      "id": "stop",
      "text": "Stop",
      "commandId": "Flow.Stop",
-     "enabled": false
+     "visible": false
     }
    ],
    "columns": [

@@ -57,8 +57,8 @@ func TestTableHasThePressureDropFirst(t *testing.T) {
 		rows = append(rows, strings.Join(row.Cells, " | "))
 	}
 	want := []string{
-		"Pressure drop | 0.069 Pa | Complete", "Pressure, Inlet 1 | 0.069 Pa | Complete", "Flow in, Inlet 1 | 0.00942 l/min | Complete",
-		"Pressure, Outlet 1 | 0 Pa | Complete", "Flow out, Outlet 1 | 0.00942 l/min | Complete", "Flow error | 0.0000012 % | Complete",
+		"Pressure drop | 0.069 Pa | Complete", "At Inlet 1 | 0.069 Pa | Complete", "In, Inlet 1 | 0.00942 l/min | Complete",
+		"At Outlet 1 | 0 Pa | Complete", "Out, Outlet 1 | 0.00942 l/min | Complete", "Flow error | < 0.0001 % | Complete",
 	}
 	if !slices.Equal(rows, want) {
 		t.Errorf("got  %q\nwant %q", rows, want)
@@ -155,7 +155,8 @@ func TestFoundResultHasAButton(t *testing.T) {
 	}
 }
 
-func TestFooterStopsARunThatGoesOn(t *testing.T) {
+// The window draws its footer below all controls, so a button there would be out of view.
+func TestHeaderStopsARunThatGoesOn(t *testing.T) {
 	running, waiting, other, readOnly := viewOf(readyStudy()), viewOf(readyStudy()), viewOf(readyStudy()), viewOf(newStudy())
 	running.Run = panels.RunView{StudyID: "S1", Stage: pipeline.StageMesh}
 	waiting.Run = panels.RunView{StudyID: "S2", Waiting: []string{"S1"}}
@@ -163,17 +164,16 @@ func TestFooterStopsARunThatGoesOn(t *testing.T) {
 	readOnly.ReadOnly = "no"
 	for name, c := range map[string]struct {
 		view     panels.View
-		command  string
-		disabled bool
+		commands []string
 		title    string
 	}{
-		"running": {running, "Flow.Stop", false, "Meshing"}, "waiting": {waiting, "Flow.Stop", false, "Waiting"},
-		"other": {other, "Flow.Solve", false, "Ready"}, "missing": {viewOf(newStudy()), "Flow.Solve", false, "3 missing"},
-		"read only": {readOnly, "Flow.Solve", true, "3 missing"},
+		"running": {running, []string{"Flow.Finish", "Flow.Stop"}, "Meshing"}, "waiting": {waiting, []string{"Flow.Finish", "Flow.Stop"}, "Waiting"},
+		"other": {other, []string{"Flow.Finish", "Flow.Solve"}, "Ready"}, "missing": {viewOf(newStudy()), []string{"Flow.Finish", "Flow.Solve"}, "3 missing"},
+		"read only": {readOnly, []string{"Flow.Finish"}, "3 missing"},
 	} {
 		window := panels.Inspector(c.view)
-		if window.Footer.PrimaryCommandID != c.command || window.Footer.PrimaryDisabled != c.disabled {
-			t.Errorf("%s: got the footer %+v, want %s (disabled: %v)", name, window.Footer, c.command, c.disabled)
+		if !slices.Equal(window.HeaderCommandIDs, c.commands) || window.Footer != nil {
+			t.Errorf("%s: got the header %q and the footer %+v, want %q and none", name, window.HeaderCommandIDs, window.Footer, c.commands)
 		}
 		if title := controlOf(t, window.Controls, "state").Title; title != c.title {
 			t.Errorf("%s: got the state %q, want %q", name, title, c.title)

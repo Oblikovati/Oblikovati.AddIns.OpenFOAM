@@ -11,7 +11,8 @@
  },
  "visible": true,
  "headerCommandIds": [
-  "Flow.Finish"
+  "Flow.Finish",
+  "Flow.Solve"
  ],
  "controls": [
   {
@@ -53,7 +54,7 @@
       {
        "key": "meanPressure.L0001",
        "cells": [
-        "Pressure, Inlet 1",
+        "At Inlet 1",
         "0.069 Pa",
         "Complete"
        ]
@@ -61,7 +62,7 @@
       {
        "key": "volumeFlow.L0001",
        "cells": [
-        "Flow in, Inlet 1",
+        "In, Inlet 1",
         "0.00942 l/min",
         "Complete"
        ]
@@ -69,7 +70,7 @@
       {
        "key": "meanPressure.L0002",
        "cells": [
-        "Pressure, Outlet 1",
+        "At Outlet 1",
         "0 Pa",
         "Complete"
        ]
@@ -77,7 +78,7 @@
       {
        "key": "volumeFlow.L0002",
        "cells": [
-        "Flow out, Outlet 1",
+        "Out, Outlet 1",
         "0.00942 l/min",
         "Complete"
        ]
@@ -86,7 +87,7 @@
        "key": "massBalance",
        "cells": [
         "Flow error",
-        "0.0000012 %",
+        "< 0.0001 %",
         "Complete"
        ]
       }
@@ -522,9 +523,5 @@
     }
    ]
   }
- ],
- "footer": {
-  "primaryLabel": "Solve",
-  "primaryCommandId": "Flow.Solve"
- }
+ ]
 }

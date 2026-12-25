@@ -25,6 +25,7 @@ const (
 	textGiveValue  = "Give a value."
 	textStale      = "The study or the part changed after this run. Solve again."
 	textComplete   = "The run came to its end, and its values are stable."
+	textStopped    = "The run stopped before its end. Its values are not final."
 	textRunning    = "The run uses the study and the part of its start. You can go on with your work."
 	textWaiting    = "The run starts after the end of a different run."
 	notKnown       = "not known"

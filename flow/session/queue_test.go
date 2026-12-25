@@ -170,6 +170,26 @@ func TestPartBehindDuringTheReadingDoesNotRun(t *testing.T) {
 	})
 }
 
+func TestShutdownDuringTheReadingStartsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
+		b := solverBench{startBetween(t, desk, gatedHost{desk, wire.MethodBodyFaceGeometry, gate}, c), c.runner}
+		b.store(encoded(t, pipeEntry()))
+		b.command("Flow.Open")
+		if _, err := b.host.Commands().Execute("Flow.Solve"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		b.flow.Shutdown()
+		b.expectSurfaces(false)
+		b.expectNoMonitor()
+		close(gate)
+		synctest.Wait()
+		b.expectStarts(0)
+		b.expectQuietLog()
+	})
+}
+
 func TestFailedReadingOfTheFacetsIsTold(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.desk.FailNext(wire.MethodBodyFaceGeometry, "no answer")

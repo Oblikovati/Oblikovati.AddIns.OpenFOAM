@@ -71,6 +71,9 @@ func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names map[s
 		severity = types.CalloutError
 	}
 	title, text := outcomeText(run.Outcome), plainText(run.Reason, names)
+	if run.Outcome == pipeline.Stopped { // the reason tells only how the program got its end
+		text = textStopped
+	}
 	if f == studybook.Stale {
 		title += ", " + stale.badge
 		severity = max(severity, types.CalloutWarning)
@@ -107,9 +110,19 @@ func valueRows(values []pipeline.ReportedValue, names map[study.PatchID]string) 
 		if unit == "m3/s" {
 			number, unit = math.Abs(number)*litresPerMinute, "l/min"
 		}
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), readable(number) + " " + unit, outcomeText(v.Outcome)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, outcomeText(v.Outcome)}}
 	}
 	return rows
+}
+
+// smallError is the flow error in % below which its digits say nothing to the user.
+const smallError = 0.0001
+
+func numberInRow(name string, number float64) string {
+	if name == "massBalance" && math.Abs(number) < smallError {
+		return "< " + readable(smallError)
+	}
+	return readable(number)
 }
 
 func rankOf(v pipeline.ReportedValue) int {
@@ -119,7 +132,9 @@ func rankOf(v pipeline.ReportedValue) int {
 	return 1
 }
 
-// valueName keeps the name of a value that this Flow does not know.
+// valueName keeps the name of a value that this Flow does not know. The three columns have the
+// same width, approximately 14 letters, and the host cuts a longer text. The unit in the next
+// column thus tells the pressure from the flow.
 func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string {
 	sort, patch, _ := strings.Cut(v.Name, ".")
 	opening := cmp.Or(names[study.PatchID(patch)], "earlier opening")
@@ -129,12 +144,12 @@ func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string 
 	case "massBalance":
 		return "Flow error"
 	case "meanPressure":
-		return "Pressure, " + opening
+		return "At " + opening
 	case "volumeFlow":
 		if v.Value < 0 {
-			return "Flow in, " + opening
+			return "In, " + opening
 		}
-		return "Flow out, " + opening
+		return "Out, " + opening
 	}
 	return v.Name
 }

@@ -11,7 +11,8 @@
  },
  "visible": true,
  "headerCommandIds": [
-  "Flow.Finish"
+  "Flow.Finish",
+  "Flow.Solve"
  ],
  "controls": [
   {
@@ -463,9 +464,5 @@
     }
    ]
   }
- ],
- "footer": {
-  "primaryLabel": "Solve",
-  "primaryCommandId": "Flow.Solve"
- }
+ ]
 }

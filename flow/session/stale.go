@@ -170,17 +170,23 @@ func (r *reading) addOpening(o study.Opening, snap domain.Snapshot, of study.Dom
 	}
 }
 
-// surfaceOf is only for the number of the cells, so it keeps no triangles. The study gets a
-// name for each face that it does not know yet, and loses those that are not there.
-func surfaceOf(shape study.Study, snap domain.Snapshot) *domain.Surface {
+// withFaces gives the study a patch ID for each face that it does not know yet, and removes
+// those that are not in the part any more. The user selects only openings, so nothing before a
+// run names the walls. It does not change the study of the caller.
+func withFaces(s study.Study, snap domain.Snapshot) study.Study {
 	isThere := func(key string) bool {
 		return slices.ContainsFunc(snap.Faces, func(f domain.Face) bool { return f.Key == key })
 	}
-	shape.Faces = slices.DeleteFunc(slices.Clone(shape.Faces), func(b study.PatchBinding) bool { return !isThere(b.FaceKey) })
+	s.Faces = slices.DeleteFunc(slices.Clone(s.Faces), func(b study.PatchBinding) bool { return !isThere(b.FaceKey) })
 	for _, f := range snap.Faces {
-		shape.BindFace(f.Key)
+		s.BindFace(f.Key)
 	}
-	surface, err := domain.Assemble(shape, snap)
+	return s
+}
+
+// surfaceOf is only for the number of the cells, so it keeps no triangles.
+func surfaceOf(shape study.Study, snap domain.Snapshot) *domain.Surface {
+	surface, err := domain.Assemble(withFaces(shape, snap), snap)
 	if err != nil {
 		return nil
 	}

@@ -155,7 +155,7 @@ func (p *progress) addLines(lines []string) {
 	p.log = slices.Clone(p.log[max(0, len(p.log)-panels.MonitorLines):])
 }
 
-// close adds the words of the engine. The log of a program that did not start is empty, and the
+// close adds the reason of a fault. The log of a program that did not start is empty, and the
 // document takes no detail of a fault.
 func (p *progress) close(report pipeline.Report, err error) {
 	p.stage = string(report.Outcome)
@@ -164,7 +164,7 @@ func (p *progress) close(report pipeline.Report, err error) {
 		p.addLines(strings.Split("Flow: "+err.Error(), "\n"))
 		return
 	}
-	if len(report.Stages) == 0 || report.Outcome == pipeline.Complete {
+	if len(report.Stages) == 0 || report.Outcome == pipeline.Complete || report.Outcome == pipeline.Stopped {
 		return
 	}
 	last := report.Stages[len(report.Stages)-1]

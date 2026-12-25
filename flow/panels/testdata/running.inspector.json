@@ -11,7 +11,8 @@
  },
  "visible": true,
  "headerCommandIds": [
-  "Flow.Finish"
+  "Flow.Finish",
+  "Flow.Stop"
  ],
  "controls": [
   {
@@ -448,9 +449,5 @@
     }
    ]
   }
- ],
- "footer": {
-  "primaryLabel": "Stop",
-  "primaryCommandId": "Flow.Stop"
- }
+ ]
 }

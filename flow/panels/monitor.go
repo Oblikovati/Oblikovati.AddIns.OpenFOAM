@@ -43,7 +43,7 @@ type Series struct {
 //	_, err := link.Client().DockableWindows().Set(panels.Monitor(view))
 func Monitor(v MonitorView) wire.DockableWindowSpec {
 	stop := client.PanelButton("stop", "Stop", CommandStop)
-	stop.Enabled = new(v.Running || v.Waiting)
+	stop.Visible = new(v.Running || v.Waiting)
 	bar := wire.PanelControlSpec{Kind: types.PanelProgressBar, ID: "progress", Progress: progressOf(v), Visible: new(v.Running)}
 	return wire.DockableWindowSpec{
 		ID: MonitorWindow, Title: "Flow run", IconSVG: iconFlow, Visible: true, Dock: types.DockBottom,

@@ -11,6 +11,7 @@ import (
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
 
@@ -108,18 +109,27 @@ func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	if err != nil || len(report.Stages) == 0 {
 		return errors.Join(err, s.showRun())
 	}
-	return s.deliver(r.key, studybook.Summarize(report))
+	return s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study})
+}
+
+// runResult is a result on its way to the document. The study is that of the run, with the
+// patch IDs of all walls.
+type runResult struct {
+	summary studybook.RunSummary
+	study   study.Study
 }
 
 // deliver gives a result to the study that it belongs to. The document is not always in front,
 // or the user types. The result then waits in the memory, and show writes it later.
-func (s *studio) deliver(key runKey, result studybook.RunSummary) error {
+func (s *studio) deliver(key runKey, result runResult) error {
 	if b, open := s.books[key.document]; open {
 		b.results[key.study] = result
 		return s.showRun()
 	}
 	for _, b := range s.books {
-		b.find(key.study, result) // the user can have opened the document again
+		if _, isThere := b.book.Find(key.study); isThere { // the user opened the document again
+			s.partChanged(b) // the next reading also finds the report
+		}
 	}
 	return errors.Join(s.bench.say(sayKept), s.showRun())
 }
@@ -141,16 +151,26 @@ func (s *studio) takeResults() error {
 		return nil
 	}
 	results := b.results
-	b.results = map[string]studybook.RunSummary{}
+	b.results = map[string]runResult{}
 	if err := s.readAgain(b); err != nil || b.locked != "" {
 		return err
 	}
 	for id, result := range results {
 		if entry, found := b.book.Find(id); found {
-			b.setRun(entry, result)
+			b.setRun(entry, result.summary)
+			result.nameWalls(&entry.Study)
 		}
 	}
 	return s.save(b)
+}
+
+// nameWalls keeps the patch IDs of the run in the document, so that the names in its log and in
+// its case stay valid (ADR-0006). A study that changed during the run gets its IDs from the
+// next run.
+func (r runResult) nameWalls(s *study.Study) {
+	if s.Digest() == r.summary.StudyDigest {
+		s.Faces, s.NextFace = r.study.Faces, max(s.NextFace, r.study.NextFace)
+	}
 }
 
 // setRun makes a result the last run of a study. Each other result on this computer is older.
@@ -159,14 +179,6 @@ func (b *openBook) setRun(entry *studybook.Entry, result studybook.RunSummary) {
 	if r, known := b.readings[entry.Study.ID]; known {
 		r.found = nil
 		b.readings[entry.Study.ID] = r
-	}
-}
-
-// find keeps a result that the document does not have. It must be for the present part.
-func (b *openBook) find(studyID string, result studybook.RunSummary) {
-	if r, known := b.readings[studyID]; known && r.fingerprint == result.Fingerprint {
-		r.found = new(result)
-		b.readings[studyID] = r
 	}
 }
 

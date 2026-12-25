@@ -486,10 +486,5 @@
     }
    ]
   }
- ],
- "footer": {
-  "primaryLabel": "Solve",
-  "primaryCommandId": "Flow.Solve",
-  "primaryDisabled": true
- }
+ ]
 }
