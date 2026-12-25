@@ -5,7 +5,6 @@ package flowtest
 import (
 	"fmt"
 	"math"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -50,8 +49,7 @@ func writeSamples(caseFolder string, request casegen.File, planes, streamlines, 
 	for _, name := range patches {
 		files[casegen.PatchFile(request, time, name)] = WallFile()
 	}
-	script := Script{Files: files}
-	if err := script.write(caseFolder, os.DevNull); err != nil {
+	if err := writeFiles(caseFolder, files); err != nil {
 		panic(fmt.Sprintf("the samples cannot be written: %v, expected a case folder", err))
 	}
 }

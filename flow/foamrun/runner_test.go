@@ -213,7 +213,8 @@ func TestStopOfAContainer(t *testing.T) {
 
 func TestStopReportsARefusedStopCommand(t *testing.T) {
 	folder := t.TempDir()
-	ladder := foamrun.StopLadder{KillAfter: 300 * time.Millisecond}
+	// The engine must have the time to start and to refuse, also on a slow Windows.
+	ladder := foamrun.StopLadder{KillAfter: 2 * time.Second}
 	exit, _, err := runAndCancel(t, folder, containerSpec(t, folder, "refuse", "remove"), ladder)
 	if exit.StoppedBy != "kill" || err == nil || !strings.Contains(err.Error(), "no such container") {
 		t.Fatalf("got %+v, %v, want a kill and the message of the engine", exit, err)

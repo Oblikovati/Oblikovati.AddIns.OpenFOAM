@@ -4,6 +4,7 @@ package pipeline_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,14 +24,14 @@ func TestUserStoreRoot(t *testing.T) {
 		if err != nil || got != filepath.FromSlash(want) {
 			t.Errorf("%s: got %q, %v", goos, got, err)
 		}
-		if goos != "windows" { // a test on Unix cannot judge a drive path
+		if goos != "windows" && runtime.GOOS != "windows" { // the check has the rules of its own system
 			if err := foamrun.CheckCasePath(got); err != nil {
 				t.Errorf("%s: the default store is refused: %v", goos, err)
 			}
 		}
 	}
-	env["XDG_DATA_HOME"] = "/data"
-	if got, err := pipeline.UserStoreRoot("linux", get); err != nil || got != filepath.FromSlash("/data/oblikovati-flow/cases") {
+	env["XDG_DATA_HOME"] = t.TempDir() // absolute on each system
+	if got, err := pipeline.UserStoreRoot("linux", get); err != nil || got != filepath.Join(env["XDG_DATA_HOME"], "oblikovati-flow", "cases") {
 		t.Errorf("got %q, %v", got, err)
 	}
 	if _, err := pipeline.UserStoreRoot("linux", func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "HOME") {

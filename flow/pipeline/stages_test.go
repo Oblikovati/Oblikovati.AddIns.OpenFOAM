@@ -4,6 +4,7 @@ package pipeline_test
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -121,8 +122,8 @@ func TestMeshEvidenceThatCannotBeReadIsFailed(t *testing.T) {
 		edit                  func(*flowtest.Script)
 	}{
 		{"no boundary", "snappyHexMesh", "boundary", func(s *flowtest.Script) { s.Files = nil }},
-		{"no faces", "snappyHexMesh", "polyMesh/faces", func(s *flowtest.Script) { delete(s.Files, "constant/polyMesh/faces") }},
-		{"no points", "snappyHexMesh", "polyMesh/points", func(s *flowtest.Script) { delete(s.Files, "constant/polyMesh/points") }},
+		{"no faces", "snappyHexMesh", filepath.Join("polyMesh", "faces"), func(s *flowtest.Script) { delete(s.Files, "constant/polyMesh/faces") }},
+		{"no points", "snappyHexMesh", filepath.Join("polyMesh", "points"), func(s *flowtest.Script) { delete(s.Files, "constant/polyMesh/points") }},
 		{"bad layer row", "snappyHexMesh", "layer", func(s *flowtest.Script) { s.Log = strings.Replace(s.Log, "3720", "many", 1) }},
 		{"no verdict", "checkMesh", "verdict", func(s *flowtest.Script) { s.Log = "End\n" }},
 	}

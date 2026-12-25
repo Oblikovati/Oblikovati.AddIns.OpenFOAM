@@ -26,7 +26,8 @@ func TestNoContainerStaysWhenTheEngineRefusesTheKill(t *testing.T) {
 		}
 		cancel()
 	}()
-	exit, err := runner{containerLimit: 300 * time.Millisecond}.Run(ctx, spec, filepath.Join(folder, "log"), StopLadder{})
+	// Each command of the engine is a new process, and Windows needs more time for its start.
+	exit, err := runner{containerLimit: 2 * time.Second}.Run(ctx, spec, filepath.Join(folder, "log"), StopLadder{})
 	if err == nil || exit.StoppedBy != "kill" {
 		t.Fatalf("got %+v, %v, want a kill and the message of the engine", exit, err)
 	}

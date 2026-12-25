@@ -91,8 +91,12 @@ func (r *ScriptedRunner) scriptFor(line string) (Script, error) {
 }
 
 func (s Script) write(caseFolder, logPath string) error {
-	faults := []error{os.WriteFile(logPath, []byte(s.Log), 0o600)}
-	for name, content := range s.Files {
+	return errors.Join(os.WriteFile(logPath, []byte(s.Log), 0o600), writeFiles(caseFolder, s.Files))
+}
+
+func writeFiles(caseFolder string, files map[string]string) error {
+	var faults []error
+	for name, content := range files {
 		path := filepath.Join(caseFolder, filepath.FromSlash(name))
 		faults = append(faults, os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(content), 0o600))
 	}

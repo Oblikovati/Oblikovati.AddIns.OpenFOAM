@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,9 +77,26 @@ func TestTwoExportsAreEqual(t *testing.T) {
 func TestExportHasAllrunForTheRanks(t *testing.T) {
 	folder, files := exported(t, unchanged)
 	script := files["Allrun"]
-	if !strings.HasPrefix(script, "-rwx") {
-		t.Fatalf("got the mode %.10s, want an executable file", script)
+	want := "-rwx"
+	if runtime.GOOS == "windows" { // it has no mark for a program
+		want = "-rw-"
 	}
+	if !strings.HasPrefix(script, want) {
+		t.Fatalf("got the mode %.10s, want %s", script, want)
+	}
+	expectPrograms(t, script)
+	for _, part := range []string{"#!/bin/sh\n", `cd "$(dirname -- "$0")"`, "\nset -e\n", `^Mesh OK`} {
+		if !strings.Contains(script, part) {
+			t.Errorf("Allrun has no %q", part)
+		}
+	}
+	if strings.Contains(script, "Pipe") || strings.Contains(script, folder) {
+		t.Errorf("Allrun has text of the study or a path: %s", script)
+	}
+}
+
+func expectPrograms(t *testing.T, script string) {
+	t.Helper()
 	var programs []string
 	for _, line := range strings.Split(script, "\n") {
 		if command, _, found := strings.Cut(line, " > log."); found {
@@ -88,14 +107,6 @@ func TestExportHasAllrunForTheRanks(t *testing.T) {
 		"mpirun -np 4 simpleFoam -parallel", "reconstructPar -latestTime"}
 	if !slices.Equal(programs, want) {
 		t.Fatalf("got %q, want %q", programs, want)
-	}
-	for _, part := range []string{"#!/bin/sh\n", `cd "$(dirname -- "$0")"`, "\nset -e\n", `^Mesh OK`} {
-		if !strings.Contains(script, part) {
-			t.Errorf("Allrun has no %q", part)
-		}
-	}
-	if strings.Contains(script, "Pipe") || strings.Contains(script, folder) {
-		t.Errorf("Allrun has text of the study or a path: %s", script)
 	}
 }
 
@@ -163,7 +174,7 @@ func TestWriteExportRefusesAFolderWithFiles(t *testing.T) {
 	before := tree(t, folder)
 	for _, target := range []string{folder, file} {
 		err := casegen.WriteExport(target, casegen.Case{Ranks: 1}, casegen.ExportNotes{})
-		if !errors.Is(err, casegen.ErrExportFolder) || !strings.Contains(err.Error(), target) {
+		if !errors.Is(err, casegen.ErrExportFolder) || !strings.Contains(err.Error(), strconv.Quote(target)) {
 			t.Fatalf("got %v, want a refusal that names %s", err, target)
 		}
 	}
