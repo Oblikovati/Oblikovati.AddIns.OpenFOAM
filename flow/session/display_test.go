@@ -84,9 +84,10 @@ func TestPressureAgreesWithTheTable(t *testing.T) {
 				inlet = v.Value
 			}
 		}
-		if legend.Unit != "kPa" || legend.Min != 2 || math.Abs(1000*legend.Max-inlet) > 1e-9 || inlet <= 2000 {
-			t.Errorf("got the legend from %g to %g %s, want 2 kPa to the %g Pa of the table", legend.Min, legend.Max, legend.Unit, inlet)
+		if legend.Unit != "kPa" || legend.Min != 0 || math.Abs(1000*(2+legend.Max)-inlet) > 1e-9 || inlet <= 2000 {
+			t.Errorf("got the legend from %g to %g %s above 2 kPa, want 0 to the %g Pa of the table", legend.Min, legend.Max, legend.Unit, inlet)
 		}
+		b.expectTitle("Pressure minus 2 kPa, Pipe")
 	}, entry)
 }
 

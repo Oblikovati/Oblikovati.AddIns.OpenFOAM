@@ -65,6 +65,22 @@ func TestTableHasThePressureDropFirst(t *testing.T) {
 	}
 }
 
+// With 3 digits, an outlet at 101325 Pa had 101000 Pa in the table.
+func TestTableKeepsTheDigitsBeforeThePoint(t *testing.T) {
+	s := solvedPipe(pipeline.Complete)
+	s.Entry.Run.Values = []pipeline.ReportedValue{
+		{Name: "meanPressure.L0001", Unit: "Pa", Value: 101325.989}, {Name: "meanPressure.L0002", Unit: "Pa", Value: -101325},
+		{Name: "pressureDrop", Unit: "Pa", Value: 999.6}, {Name: "volumeFlow.L0001", Unit: "m3/s", Value: 1234.4 / 60_000},
+	}
+	var got []string
+	for _, row := range controlOf(t, results(t, s), "values").TableRows {
+		got = append(got, row.Cells[1])
+	}
+	if want := []string{"1000 Pa", "101326 Pa", "-101325 Pa", "1234 l/min"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // A number without its outcome could look like a good result.
 func TestEachNumberHasItsOutcome(t *testing.T) {
 	for _, row := range controlOf(t, results(t, solvedPipe(pipeline.NotConverged)), "values").TableRows {

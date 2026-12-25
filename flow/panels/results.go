@@ -8,6 +8,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"oblikovati.org/api/client"
@@ -135,6 +136,9 @@ const smallError = 0.0001
 func numberInRow(name string, number float64) string {
 	if name == "massBalance" && math.Abs(number) < smallError {
 		return "< " + readable(smallError)
+	}
+	if math.Abs(number) >= 1000 { // 3 digits would change 101325 Pa into 101000 Pa
+		return strconv.FormatFloat(number, 'f', 0, 64)
 	}
 	return readable(number)
 }

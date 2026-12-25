@@ -103,7 +103,7 @@ func pressureOn(shape vtp.PolyData, s study.Study) (picture.Shown, error) {
 	for _, p := range kinematic {
 		shown.Values = append(shown.Values, casegen.StudyPressurePa(p, s.Fluid.DensityKgM3, referencePa)/unitPa)
 	}
-	return shown, nil
+	return picture.Legible(shown), nil
 }
 
 func pointPressures(shape vtp.PolyData) ([]float64, error) {
