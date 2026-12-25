@@ -56,9 +56,14 @@ func (p Pipeline) Catalogue(ctx context.Context, to Catalogue, dist string) (str
 	if err != nil {
 		return "", err
 	}
+	return to.sendAll(ctx, address, m.ID, dist)
+}
+
+// sendAll tries each platform: one refused bundle must not keep the others from their users.
+func (c Catalogue) sendAll(ctx context.Context, address, name, dist string) (string, error) {
 	var faults []error
 	for _, target := range platform.All() {
-		if err := to.send(ctx, address, m.ID, target, dist); err != nil {
+		if err := c.send(ctx, address, name, target, dist); err != nil {
 			faults = append(faults, fmt.Errorf("bundle of %s: %w", target.Name, err))
 		}
 	}
@@ -104,9 +109,7 @@ func (c Catalogue) send(ctx context.Context, address, name string, target platfo
 	}
 	request.Header.Set("Authorization", "Bearer "+c.Token)
 	client := *c.Client
-	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error {
-		return fmt.Errorf("a redirect to the host %q, expected none: a different server must not get the token", next.URL.Host)
-	}
+	client.CheckRedirect = refuseRedirect
 	answer, err := client.Do(request)
 	if err != nil {
 		return err
@@ -116,6 +119,10 @@ func (c Catalogue) send(ctx context.Context, address, name string, target platfo
 		return nil
 	}
 	return fmt.Errorf("the catalogue answered %s: %q, expected 201 Created", answer.Status, c.reason(answer.Body))
+}
+
+func refuseRedirect(next *http.Request, _ []*http.Request) error {
+	return fmt.Errorf("a redirect to the host %q, expected none: a different server must not get the token", next.URL.Host)
 }
 
 // reason is the start of an answer. The server could repeat the token in it.
@@ -133,16 +140,16 @@ func bundleForm(ctx context.Context, address, name string, target platform.Platf
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	file, err := form.CreateFormFile("bundle", addin.BundleFile(target))
-	if err != nil {
-		return nil, err
+	if err == nil {
+		_, err = file.Write(bundle)
 	}
-	_, err = file.Write(bundle)
 	if err := errors.Join(err, form.WriteField("name", name), form.WriteField("platform", target.Name), form.Close()); err != nil {
 		return nil, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, &body)
-	if err == nil {
-		request.Header.Set("Content-Type", form.FormDataContentType())
+	if err != nil {
+		return nil, err
 	}
-	return request, err
+	request.Header.Set("Content-Type", form.FormDataContentType())
+	return request, nil
 }

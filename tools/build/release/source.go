@@ -88,6 +88,12 @@ func (p Pipeline) repository() (string, error) {
 	return name, nil
 }
 
+// goModule is the part of the answer of "go mod edit -json" that a release needs.
+type goModule struct {
+	Require []struct{ Path, Version string }
+	Replace []struct{ Old struct{ Path string } }
+}
+
 // requirement is what go.mod tells about the API.
 type requirement struct {
 	api      APIVersion
@@ -99,10 +105,7 @@ func (p Pipeline) requirement(ctx context.Context) (requirement, error) {
 	if err != nil {
 		return requirement{}, err
 	}
-	var module struct {
-		Require []struct{ Path, Version string }
-		Replace []struct{ Old struct{ Path string } }
-	}
+	var module goModule
 	if err := json.Unmarshal([]byte(raw), &module); err != nil {
 		return requirement{}, fmt.Errorf("go.mod as JSON: %w", err)
 	}

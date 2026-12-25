@@ -34,19 +34,23 @@ func (p Pipeline) Publish(ctx context.Context, revision, dist string) (string, e
 	if _, err := writeSums(dist, platform.All()); err != nil {
 		return "", err
 	}
-	argv := []string{"gh", "release", "create", source.API.Tag()}
-	for _, name := range append(releaseFiles(platform.All()), sumsFile) {
-		path, err := filepath.Abs(filepath.Join(dist, name))
-		if err != nil {
-			return "", err
-		}
-		argv = append(argv, path)
-	}
-	address, err := p.output(ctx, append(argv, "--repo", source.Repository, "--target", revision, "--title", source.title(), "--notes", source.notes())...)
+	address, err := p.create(ctx, source, dist)
 	if err != nil {
 		return "", err
 	}
 	return address, p.checkTag(ctx, source)
+}
+
+func (p Pipeline) create(ctx context.Context, source Source, dist string) (string, error) {
+	dist, err := filepath.Abs(dist) // gh starts in the source folder
+	if err != nil {
+		return "", err
+	}
+	argv := []string{"gh", "release", "create", source.API.Tag()}
+	for _, name := range append(releaseFiles(platform.All()), sumsFile) {
+		argv = append(argv, filepath.Join(dist, name))
+	}
+	return p.output(ctx, append(argv, "--repo", source.Repository, "--target", source.Revision, "--title", source.title(), "--notes", source.notes())...)
 }
 
 // checkTag reads the result, because gh does not tell on which commit it made the tag.
@@ -91,15 +95,13 @@ func (p Pipeline) checkPackages(dist string, platforms []platform.Platform) erro
 	if err != nil {
 		return err
 	}
-	want := releaseFiles(platforms)
-	missing := slices.Clone(want)
-	var additional []string
+	var found []string
 	for _, entry := range entries {
-		missing = slices.DeleteFunc(missing, func(name string) bool { return name == entry.Name() })
-		if entry.Name() != sumsFile && !slices.Contains(want, entry.Name()) {
-			additional = append(additional, entry.Name())
-		}
+		found = append(found, entry.Name())
 	}
+	want := releaseFiles(platforms)
+	missing := without(want, found)
+	additional := without(found, append(want, sumsFile))
 	if len(missing)+len(additional) > 0 {
 		return fmt.Errorf("%s: missing files %q, additional files %q, expected exactly %q", dist, missing, additional, want)
 	}
@@ -107,6 +109,10 @@ func (p Pipeline) checkPackages(dist string, platforms []platform.Platform) erro
 		err = errors.Join(err, p.checkBundle(dist, target))
 	}
 	return err
+}
+
+func without(names, others []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(others, name) })
 }
 
 func (p Pipeline) checkBundle(dist string, target platform.Platform) error {

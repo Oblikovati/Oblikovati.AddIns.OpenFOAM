@@ -47,13 +47,7 @@ func main() {
 }
 
 func (b buildTool) execute(ctx context.Context, arguments []string) int {
-	if len(arguments) == 0 {
-		return b.refuse(fmt.Errorf("%w: got no task", errUsage))
-	}
-	name, arguments := arguments[0], arguments[1:]
-	if name == "release" && len(arguments) > 0 {
-		name, arguments = name+" "+arguments[0], arguments[1:]
-	}
+	name, arguments := taskOf(arguments)
 	if name == "help" {
 		b.say(b.stdout, usage())
 		return codeDone
@@ -71,6 +65,15 @@ func (b buildTool) execute(ctx context.Context, arguments []string) int {
 		return codeFailed
 	}
 	return codeDone
+}
+
+// taskOf splits the name of a task from its arguments. A step of a release has two words.
+func taskOf(arguments []string) (string, []string) {
+	words := min(1, len(arguments))
+	if words == 1 && arguments[0] == "release" {
+		words = min(2, len(arguments))
+	}
+	return strings.Join(arguments[:words], " "), arguments[words:]
 }
 
 func (b buildTool) refuse(err error) int {

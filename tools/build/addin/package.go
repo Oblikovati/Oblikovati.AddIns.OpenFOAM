@@ -63,10 +63,7 @@ func (b Builder) Package(ctx context.Context, target platform.Platform, dist str
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dist, 0o755); err != nil {
-		return err
-	}
-	return errors.Join(
+	return errors.Join(os.MkdirAll(dist, 0o755),
 		writeBundle(filepath.Join(dist, BundleFile(target)), append(parts, part{filepath.Base(path), library})),
 		os.WriteFile(filepath.Join(dist, LibraryFile(target)), library, 0o644),
 		os.WriteFile(filepath.Join(dist, ManifestFile), parts[0].content, 0o644))

@@ -62,8 +62,13 @@ func exportedNames(file *pe.File, directory []byte) ([]string, error) {
 	if count > nameLimit || len(table) < 4*int(count) {
 		return nil, fmt.Errorf("the export directory has %d names in %d bytes, expected 4 bytes for each", count, len(table))
 	}
+	return namesIn(file, table[:4*count])
+}
+
+// namesIn reads the text to which each address of the table points.
+func namesIn(file *pe.File, table []byte) ([]string, error) {
 	var names []string
-	for i := range int(count) {
+	for i := range len(table) / 4 {
 		text, err := bytesAt(file, binary.LittleEndian.Uint32(table[4*i:]))
 		if err != nil {
 			return nil, err

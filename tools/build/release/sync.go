@@ -4,6 +4,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -24,26 +25,28 @@ func (p Pipeline) Sync(ctx context.Context, revision string) (string, error) {
 		return "", err
 	}
 	branch := source.api.Branch()
-	status, err := p.position(ctx, repository, "main", revision)
+	text, err := p.moveMain(ctx, repository, revision)
 	if err != nil {
-		return "", err
-	}
-	text := "main has the commit " + revision + " already"
-	switch status {
-	case "diverged":
-		return "", fmt.Errorf("main has commits that the released %s does not have, so main did not move. %s", revision, manualSync(branch))
-	case "ahead":
-		if _, err := p.output(ctx, "gh", "api", "--method", "PATCH", "repos/"+repository+"/git/refs/heads/main",
-			"-f", "sha="+revision, "-F", "force=false"); err != nil {
-			return "", fmt.Errorf("main did not move to %s. %s: %w", revision, manualSync(branch), err)
-		}
-		text = "main moved forward to " + revision
+		return "", fmt.Errorf("main did not move to %s. The release is complete. Open a pull request from %s to main "+
+			"and merge it without a squash (RELEASING.md): %w", revision, branch, err)
 	}
 	return text, p.removeBranch(ctx, repository, branch, revision)
 }
 
-func manualSync(branch string) string {
-	return "The release is complete. Open a pull request from " + branch + " to main and merge it without a squash (RELEASING.md)"
+func (p Pipeline) moveMain(ctx context.Context, repository, revision string) (string, error) {
+	status, err := p.position(ctx, repository, "main", revision)
+	if err != nil {
+		return "", err
+	}
+	switch status {
+	case "diverged":
+		return "", errors.New("main has commits that the release does not have")
+	case "ahead":
+		_, err := p.output(ctx, "gh", "api", "--method", "PATCH", "repos/"+repository+"/git/refs/heads/main",
+			"-f", "sha="+revision, "-F", "force=false")
+		return "main moved forward to " + revision, err
+	}
+	return "main has the commit " + revision + " already", nil
 }
 
 // removeBranch keeps a branch with later commits, because they are nowhere else.

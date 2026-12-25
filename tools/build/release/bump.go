@@ -34,19 +34,24 @@ func (p Pipeline) Bump(ctx context.Context, api APIVersion) error {
 	if err != nil {
 		return err
 	}
+	if err := p.takeAPI(ctx, api); err != nil {
+		return err
+	}
+	return os.WriteFile(p.path(addin.ManifestFile), []byte(text), 0o644)
+}
+
+// takeAPI changes go.mod and go.sum, and proves that the go tool took exactly this version.
+func (p Pipeline) takeAPI(ctx context.Context, api APIVersion) error {
 	for _, step := range [][]string{{"get", addin.APIModule + "@" + api.String()}, {"mod", "tidy"}} {
 		if _, err := p.goTool(ctx, step...); err != nil {
 			return err
 		}
 	}
 	after, err := p.requirement(ctx)
-	if err != nil {
-		return err
+	if err == nil && after.api != api {
+		err = fmt.Errorf("go.mod requires the API %s after the bump, expected %s", after.api, api)
 	}
-	if after.api != api {
-		return fmt.Errorf("go.mod requires the API %s after the bump, expected %s", after.api, api)
-	}
-	return os.WriteFile(p.path(addin.ManifestFile), []byte(text), 0o644)
+	return err
 }
 
 // manifestWith changes only the value, so that the form of the file stays.
@@ -67,14 +72,11 @@ func (p Pipeline) manifestWith(api APIVersion) (string, error) {
 //	revision, err := p.Branch(ctx, api)
 func (p Pipeline) Branch(ctx context.Context, api APIVersion) (string, error) {
 	source, err := p.requirement(ctx)
-	if err != nil {
-		return "", err
-	}
-	if source.api == api {
+	if err == nil && source.api == api {
 		return p.head(ctx)
 	}
-	repository, err := p.repository()
-	if err != nil {
+	repository, otherErr := p.repository()
+	if err := errors.Join(err, otherErr); err != nil {
 		return "", err
 	}
 	existing, err := p.commitOf(ctx, repository, "heads/"+api.Branch())
@@ -108,12 +110,7 @@ func (p Pipeline) pushBump(ctx context.Context, repository string, api APIVersio
 	if err := p.Bump(ctx, api); err != nil {
 		return "", err
 	}
-	if err := p.onlyBumpedFiles(ctx); err != nil {
-		return "", err
-	}
-	message := fmt.Sprintf("build: use the API %s\n\nThe release of Flow for this API needs it in go.mod and in the manifest.\nThe release pipeline made this commit.", api)
-	if _, err := p.output(ctx, "git", "-c", "user.name=github-actions[bot]",
-		"-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "--all", "--message", message); err != nil {
+	if err := p.commitBump(ctx, api); err != nil {
 		return "", err
 	}
 	// The checkout keeps no token, so only this command gets one: gh gives it to git.
@@ -122,6 +119,16 @@ func (p Pipeline) pushBump(ctx context.Context, repository string, api APIVersio
 		return "", err
 	}
 	return p.head(ctx)
+}
+
+func (p Pipeline) commitBump(ctx context.Context, api APIVersion) error {
+	if err := p.onlyBumpedFiles(ctx); err != nil {
+		return err
+	}
+	message := fmt.Sprintf("build: use the API %s\n\nThe release of Flow for this API needs it in go.mod and in the manifest.\nThe release pipeline made this commit.", api)
+	_, err := p.output(ctx, "git", "-c", "user.name=github-actions[bot]",
+		"-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "--all", "--message", message)
+	return err
 }
 
 func (p Pipeline) onlyBumpedFiles(ctx context.Context) error {

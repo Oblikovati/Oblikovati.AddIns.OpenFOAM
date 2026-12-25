@@ -38,28 +38,28 @@ func (p Pipeline) Rehearse(ctx context.Context, options RehearsalOptions) (strin
 	if err != nil {
 		return "", err
 	}
-	dist := p.path(filepath.Join("build", "rehearsal"))
-	if err := p.rehearsePackages(ctx, options.Platforms, dist); err != nil {
-		return "", err
-	}
-	sums, err := writeSums(dist, options.Platforms)
+	sums, err := p.rehearsePackages(ctx, options.Platforms)
 	if err != nil {
 		return "", err
 	}
 	return source.rehearsal(options.Platforms, changed, sums), nil
 }
 
-func (p Pipeline) rehearsePackages(ctx context.Context, platforms []platform.Platform, dist string) error {
+func (p Pipeline) rehearsePackages(ctx context.Context, platforms []platform.Platform) (sums string, err error) {
+	dist := p.path(filepath.Join("build", "rehearsal"))
 	if err := os.RemoveAll(dist); err != nil {
-		return err
+		return "", err
 	}
 	builder := addin.Builder{Root: p.Root, Runner: p.Runner}
 	for _, target := range platforms {
 		if err := builder.Package(ctx, target, dist); err != nil {
-			return fmt.Errorf("package of %s: %w", target.Name, err)
+			return "", fmt.Errorf("package of %s: %w", target.Name, err)
 		}
 	}
-	return p.checkPackages(dist, platforms)
+	if err := p.checkPackages(dist, platforms); err != nil {
+		return "", err
+	}
+	return writeSums(dist, platforms)
 }
 
 func (s Source) rehearsal(built []platform.Platform, changed []string, sums string) string {

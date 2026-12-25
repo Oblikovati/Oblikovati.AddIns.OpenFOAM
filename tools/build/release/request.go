@@ -38,32 +38,35 @@ const mainRef = "refs/heads/main"
 //
 //	request, err := p.Request(ctx, release.RequestOptions{APIRef: "v0.172.0"})
 func (p Pipeline) Request(ctx context.Context, options RequestOptions) (Request, error) {
-	repository, err := p.repository()
-	if err != nil {
-		return Request{}, err
-	}
 	if options.Ref != "" && options.Ref != mainRef {
 		return Request{}, fmt.Errorf("the run is on %q, expected %s: a release comes only from main", options.Ref, mainRef)
-	}
-	wanted, err := p.wantedAPI(ctx, options.APIRef)
-	if err != nil {
-		return Request{}, err
 	}
 	source, err := p.requirement(ctx)
 	if err != nil {
 		return Request{}, err
 	}
+	wanted, err := p.wantedAPI(ctx, options.APIRef)
+	if err != nil {
+		return Request{}, err
+	}
 	request := Request{API: wanted.version, Bump: source.api.OlderThan(wanted.version)}
 	if wanted.version.OlderThan(source.api) {
-		request.Reason = fmt.Sprintf("the API %s is older than %s in go.mod", wanted.version, source.api)
-		if options.APIRef != "" {
-			return Request{}, errors.New(request.Reason + ", expected this version or a newer one")
-		}
-		return request, nil
+		request.Reason, err = stepBack(wanted.version, source.api, options)
+		return request, err
 	}
-	request.Reason, err = p.obstacle(ctx, repository, wanted, options)
+	request.Reason, err = p.obstacle(ctx, wanted, options)
 	request.Proceed = err == nil && request.Reason == ""
 	return request, err
+}
+
+// stepBack is the reason for the schedule and an error for a person. A correction of an older
+// API can be the latest release, and the schedule must not fail each hour because of it.
+func stepBack(wanted, required APIVersion, options RequestOptions) (string, error) {
+	reason := fmt.Sprintf("the API %s is older than %s in go.mod", wanted, required)
+	if options.APIRef != "" {
+		return "", errors.New(reason + ", expected this version or a newer one")
+	}
+	return reason, nil
 }
 
 func (p Pipeline) wantedAPI(ctx context.Context, reference string) (apiRelease, error) {
@@ -78,7 +81,11 @@ func (p Pipeline) wantedAPI(ctx context.Context, reference string) (apiRelease, 
 }
 
 // obstacle tells why no release must start, or "".
-func (p Pipeline) obstacle(ctx context.Context, repository string, wanted apiRelease, options RequestOptions) (string, error) {
+func (p Pipeline) obstacle(ctx context.Context, wanted apiRelease, options RequestOptions) (string, error) {
+	repository, err := p.repository()
+	if err != nil {
+		return "", err
+	}
 	tag := wanted.version.Tag()
 	exists, draft, err := p.ownRelease(ctx, repository, tag)
 	if err != nil {
@@ -90,10 +97,14 @@ func (p Pipeline) obstacle(ctx context.Context, repository string, wanted apiRel
 	if options.Event != "schedule" {
 		return "", nil
 	}
+	return p.failure(ctx, repository, wanted, options)
+}
+
+func (p Pipeline) failure(ctx context.Context, repository string, wanted apiRelease, options RequestOptions) (string, error) {
 	failed, err := p.failedRun(ctx, repository, options.Commit, wanted.published)
 	if err != nil || failed == "" {
 		return "", err
 	}
 	return fmt.Sprintf("the release %s failed on this commit: %s. The schedule tries again after a new commit on main. "+
-		"To try now, start the workflow by hand", tag, failed), nil
+		"To try now, start the workflow by hand", wanted.version.Tag(), failed), nil
 }
