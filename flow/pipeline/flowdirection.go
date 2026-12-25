@@ -73,7 +73,8 @@ func (r *caseRun) openingFlows(ev SolveEvidence) []openingFlow {
 	var flows []openingFlow
 	for _, o := range r.study.Openings {
 		id := string(o.Patch)
-		flows = append(flows, openingFlow{conditionOn(r.study, o.Patch), lastValue(ev.Flows[id]), lastValue(ev.GrossFlows[id])})
+		c, _ := r.study.ConditionOn(o.Patch)
+		flows = append(flows, openingFlow{c, lastValue(ev.Flows[id]), lastValue(ev.GrossFlows[id])})
 	}
 	return flows
 }

@@ -2,8 +2,6 @@
 
 package study
 
-import "slices"
-
 // SourceKind tells which sort of thing of a study a Source names.
 type SourceKind string
 
@@ -39,9 +37,8 @@ func (s Study) RegimeSource(f Finding) *Source {
 
 // patchSource gives the condition on a patch, or the patch when it has none.
 func (s Study) patchSource(patch PatchID) *Source {
-	i := slices.IndexFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch })
-	if i < 0 {
-		return &Source{Kind: SourcePatch, ID: string(patch)}
+	if c, found := s.ConditionOn(patch); found {
+		return &Source{Kind: SourceCondition, ID: c.ID}
 	}
-	return &Source{Kind: SourceCondition, ID: s.Conditions[i].ID}
+	return &Source{Kind: SourcePatch, ID: string(patch)}
 }

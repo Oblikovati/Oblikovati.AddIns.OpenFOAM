@@ -180,6 +180,18 @@ func (s *Study) AddOpening(faceKey string, loop int) PatchID {
 //	isWall := !s.IsWholeFace(s.Openings[0])
 func (s Study) IsWholeFace(o Opening) bool { return o.Loop == 0 && s.Domain == DomainFluidBody }
 
+// ConditionOn gives the first condition on a patch. It is false, with an empty condition, for a
+// patch without one.
+//
+//	inlet, found := s.ConditionOn("L0001")
+func (s Study) ConditionOn(patch PatchID) (Condition, bool) {
+	i := slices.IndexFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch })
+	if i < 0 {
+		return Condition{}, false
+	}
+	return s.Conditions[i], true
+}
+
 // SetWitness stores what the loop of an opening is like now. It does nothing for a patch
 // ID that is no opening of the study.
 //

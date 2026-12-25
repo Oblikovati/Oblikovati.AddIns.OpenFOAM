@@ -294,7 +294,7 @@ func (r reading) cells(s study.Study) int {
 
 func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.OpeningView {
 	shown := panels.OpeningView{Patch: patch}
-	shown.Condition, _ = conditionOn(e.Study, patch)
+	shown.Condition, _ = e.Study.ConditionOn(patch)
 	r, known := b.readingFor(e)
 	if !known || r.diameterM[patch] == 0 {
 		return shown

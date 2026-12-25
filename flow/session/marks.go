@@ -75,7 +75,7 @@ func (b *openBook) marksOf(e studybook.Entry) (arrows []picture.Arrow, lids []do
 			continue
 		}
 		lids = append(lids, lid)
-		if c, found := conditionOn(e.Study, o.Patch); found {
+		if c, found := e.Study.ConditionOn(o.Patch); found {
 			arrows = append(arrows, picture.ArrowAt(lid, c.Kind != study.ConditionPressureOutlet, panels.ValueText(c.Value)))
 		}
 	}
@@ -141,7 +141,7 @@ func (r reading) defaultWalls(s study.Study) []string {
 		}
 	}
 	for _, f := range s.Faces {
-		if _, found := conditionOn(s, f.Patch); found {
+		if _, found := s.ConditionOn(f.Patch); found {
 			delete(walls, f.FaceKey)
 		}
 	}

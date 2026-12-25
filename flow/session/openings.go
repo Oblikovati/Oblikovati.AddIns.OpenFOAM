@@ -150,24 +150,16 @@ func faultOf(c domain.Candidate, of study.Study) string {
 		return c.Fault.Error()
 	}
 	for _, o := range of.Openings {
-		if _, taken := conditionOn(of, o.Patch); taken && o.FaceKey == c.Opening.FaceKey && o.Loop == c.Opening.Loop {
+		if _, taken := of.ConditionOn(o.Patch); taken && o.FaceKey == c.Opening.FaceKey && o.Loop == c.Opening.Loop {
 			return sayTaken
 		}
 	}
 	for _, f := range of.Faces {
-		if _, isWall := conditionOn(of, f.Patch); isWall && f.FaceKey == c.Opening.FaceKey && of.IsWholeFace(c.Opening) {
+		if _, isWall := of.ConditionOn(f.Patch); isWall && f.FaceKey == c.Opening.FaceKey && of.IsWholeFace(c.Opening) {
 			return sayIsWall
 		}
 	}
 	return ""
-}
-
-func conditionOn(s study.Study, patch study.PatchID) (study.Condition, bool) {
-	i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == patch })
-	if i < 0 {
-		return study.Condition{}, false
-	}
-	return s.Conditions[i], true
 }
 
 // draftEdited takes a key or a choice in the panel. The host now has a text there that Flow did

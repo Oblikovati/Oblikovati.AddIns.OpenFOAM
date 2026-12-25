@@ -156,8 +156,9 @@ func (r *caseRun) regimeFindings(ev SolveEvidence) []study.Finding {
 	measured := study.Study{Fluid: r.study.Fluid}
 	for _, o := range r.study.Openings {
 		flow := lastValue(ev.Flows[string(o.Patch)]) * (1 - massLimit)
+		c, _ := r.study.ConditionOn(o.Patch)
 		measured.Conditions = append(measured.Conditions, study.Condition{
-			ID: conditionOn(r.study, o.Patch).ID, Kind: study.ConditionFlowRateInlet, Patch: o.Patch,
+			ID: c.ID, Kind: study.ConditionFlowRateInlet, Patch: o.Patch,
 			Value: study.Quantity{Value: flow, Unit: "m3/s"},
 		})
 	}

@@ -58,9 +58,7 @@ func openingsOf(s study.Study) StudyView {
 	view := StudyView{Entry: studybook.Entry{Study: s}}
 	for _, o := range s.Openings {
 		opening := OpeningView{Patch: o.Patch}
-		if i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == o.Patch }); i >= 0 {
-			opening.Condition = s.Conditions[i]
-		}
+		opening.Condition, _ = s.ConditionOn(o.Patch)
 		view.Openings = append(view.Openings, opening)
 	}
 	return view

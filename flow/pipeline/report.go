@@ -201,7 +201,8 @@ func reportedValues(s study.Study, referencePa float64, ev SolveEvidence, outcom
 func openingValues(s study.Study, patch study.PatchID, referencePa float64, ev SolveEvidence) []ReportedValue {
 	var values []ReportedValue
 	id := string(patch)
-	name := fmt.Sprintf("%s (condition %q)", id, conditionOn(s, patch).ID)
+	condition, _ := s.ConditionOn(patch)
+	name := fmt.Sprintf("%s (condition %q)", id, condition.ID)
 	if rows := ev.Pressures[id]; hasValue(rows) {
 		values = append(values, ReportedValue{Name: "meanPressure." + id, Unit: "Pa", Value: casegen.StudyPressurePa(lastValue(rows), s.Fluid.DensityKgM3, referencePa),
 			Definition: "area mean of the static pressure on the opening " + name})
@@ -247,15 +248,6 @@ func hasValue(rows []foamlog.Row) bool {
 	return len(rows) > 0 && len(rows[len(rows)-1].Values) > 0
 }
 
-// conditionOn gives an empty condition for a patch without one.
-func conditionOn(s study.Study, patch study.PatchID) study.Condition {
-	i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == patch })
-	if i < 0 {
-		return study.Condition{}
-	}
-	return s.Conditions[i]
-}
-
 // conditionSource gives nil for a patch without a condition, whose ID is empty.
 func conditionSource(id string) *study.Source {
 	if id == "" {
@@ -268,7 +260,7 @@ func conditionSource(id string) *study.Source {
 func singlePath(s study.Study) (inlet, outlet string, single bool) {
 	inlets, outlets := 0, 0
 	for _, o := range s.Openings {
-		if conditionOn(s, o.Patch).Kind == study.ConditionPressureOutlet {
+		if c, _ := s.ConditionOn(o.Patch); c.Kind == study.ConditionPressureOutlet {
 			outlet = string(o.Patch)
 			outlets++
 			continue

@@ -73,17 +73,9 @@ func fieldRoot(dimensions foamdict.Dimensions, start foamdict.Value, patches foa
 		With("boundaryField", patches)
 }
 
-func conditionOn(s study.Study, patch study.PatchID) (study.Condition, bool) {
-	i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == patch })
-	if i < 0 {
-		return study.Condition{}, false
-	}
-	return s.Conditions[i], true
-}
-
 // fieldsOf gives a wall for each patch without a condition.
 func fieldsOf(s study.Study, patch study.PatchID, base pressureBase) (patchFields, error) {
-	c, found := conditionOn(s, patch)
+	c, found := s.ConditionOn(patch)
 	if !found {
 		return patchFields{entryType("noSlip"), entryType("zeroGradient")}, nil
 	}

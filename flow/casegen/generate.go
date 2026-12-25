@@ -159,7 +159,7 @@ func addPatchSources(sources SourceMap, s study.Study, patch study.PatchID) {
 	id := string(patch)
 	mesher := study.Source{Kind: study.SourcePatch, ID: id}
 	source := mesher
-	if c, found := conditionOn(s, patch); found {
+	if c, found := s.ConditionOn(patch); found {
 		source = study.Source{Kind: study.SourceCondition, ID: c.ID}
 	}
 	for _, field := range []string{velocityField, pressureField} {
