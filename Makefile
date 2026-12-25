@@ -5,41 +5,35 @@ export CGO_ENABLED := 0
 export GOWORK := off
 
 COVER_MIN := 80
-COVER_PROFILE := build/cover.out
 MARKDOWNLINT := markdownlint-cli2@0.25.0
+ACTIONLINT := github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+BUILD_TOOL := go run ./tools/build
 
 # The host finds a library by the extension of its system.
 LIB_EXT := $(or $(patsubst windows,dll,$(filter windows,$(shell go env GOOS))),$(patsubst darwin,dylib,$(filter darwin,$(shell go env GOOS))),so)
 LIB := build/oblikovati-flow.$(LIB_EXT)
 WASM := build/oblikovati-flow.wasm
-ABI_SYMBOLS := ObkAddInId ObkAddInManifest ObkAddInApiMajor ObkAddInApiMinor ObkAddInActivate \
-	ObkAddInDeactivate ObkAddInNotify ObkAddInAutomation ObkFree
 
-.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers test-live cover lint spdx docs-lint
+.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers test-live cover lint dup spdx docs-lint actionlint
 
-gate: spdx lint test cover symbols build-wasm cross test-wasm docs-lint ## Run every local check
+gate: spdx lint dup test cover symbols build-wasm cross test-wasm docs-lint actionlint ## Run every local check
 
 # The header comes from the API version of go.mod each time, so an old copy cannot stay.
 header: ## Copy the C header of the add-in ABI from the API module
-	go mod download oblikovati.org/api
-	mkdir -p include
-	install -m 0644 "$$(go list -m -f '{{.Dir}}' oblikovati.org/api)/include/oblikovati_addin.h" include/
+	$(BUILD_TOOL) header
 
-build: header ## Build the library for the desktop
-	CGO_ENABLED=1 go build -buildmode=c-shared -o $(LIB) .
+build: ## Build the library for the desktop, and fail if it does not export a function of the ABI
+	$(BUILD_TOOL) library
 
-symbols: build ## Fail if the library does not export a function of the ABI
-	@for symbol in $(ABI_SYMBOLS); do \
-		nm -D --defined-only $(LIB) | grep -q " T $$symbol$$" || \
-			{ echo "symbols: $(LIB) does not export $$symbol"; exit 1; }; \
-	done; echo "symbols: $(LIB) exports the functions of the ABI"
+symbols: build ## The build has this check in it
 
 build-wasm: ## Build the module for the browser
 	GOOS=js GOARCH=wasm go build -o $(WASM) .
 
-cross: ## Compile the engine for the browser and for Windows, the latter with its tests
+cross: ## Compile the engine for the browser, and all packages with their tests for Windows and macOS
 	GOOS=js GOARCH=wasm go build ./flow/...
-	GOOS=windows go vet ./flow/... ./cmd/...
+	GOOS=windows go vet ./...
+	GOOS=darwin go vet ./...
 
 install: build ## Copy the add-in to a folder: ADDINS_DIR=<folder>
 	@test -n "$(ADDINS_DIR)" || { echo "install: ADDINS_DIR is empty, expected the add-in folder of the desktop"; exit 1; }
@@ -73,15 +67,14 @@ test-live: export FLOW_LIVE_OUT ?= $(CURDIR)/build/live
 test-live: build ## Run the tests in the desktop: FLOW_DESKTOP=<program> FLOW_RUNTIME="<label>" [FLOW_LIVE_OUT=<folder>]
 	go test -tags live -count=1 -v -timeout 30m ./livetest/...
 
-cover: ## Fail if the coverage of ./flow/... is below $(COVER_MIN) %
-	@if [ -z "$$(find flow -name '*.go' 2>/dev/null)" ]; then \
-		echo "cover: no package below flow/ yet, nothing to measure"; exit 0; \
-	fi; \
-	mkdir -p build && \
-	go test -count=1 -coverprofile=$(COVER_PROFILE) ./flow/... && \
-	go tool cover -func=$(COVER_PROFILE) | awk -v min=$(COVER_MIN) \
-		'/^total:/ { sub("%", "", $$3); total = $$3 } \
-		END { printf "cover: %s %% of ./flow/..., expected at least %s %%\n", total, min; exit !(total + 0 >= min) }'
+cover: ## Fail if the coverage of ./flow/... or of ./tools/... is below $(COVER_MIN) %
+	@mkdir -p build; for tree in flow tools; do \
+		go test -count=1 -coverprofile=build/cover-$$tree.out ./$$tree/... && \
+		go tool cover -func=build/cover-$$tree.out | awk -v min=$(COVER_MIN) -v tree=$$tree \
+			'/^total:/ { sub("%", "", $$3); total = $$3 } \
+			END { printf "cover: %s %% of ./%s/..., expected at least %s %%\n", total, tree, min; exit !(total + 0 >= min) }' \
+		|| exit 1; \
+	done
 
 # The second run sees the files of the browser build. No program starts there, so the three
 # linters that look for unused code and constant answers would refuse the code of the runner.
@@ -89,8 +82,16 @@ lint: header ## Run golangci-lint (includes vet, formatting and duplication)
 	CGO_ENABLED=1 golangci-lint run ./...
 	GOOS=js GOARCH=wasm golangci-lint run --tests=false --disable staticcheck,unparam,unused . ./flow/...
 
+dup: ## Fail if 3 % or more of the Go lines are duplicated
+	$(BUILD_TOOL) dup
+
 spdx: ## Verify the GPL-3.0-or-later SPDX header on every Go file
 	python3 scripts/add-spdx-headers.py --check
 
 docs-lint: ## Lint the Markdown files
 	npx --yes $(MARKDOWNLINT) "**/*.md" "#.superpowers/**"
+
+# Without shellcheck and pyflakes the result is the same on each computer: they run only where a
+# person has installed them.
+actionlint: ## Check the workflows of GitHub Actions
+	go run $(ACTIONLINT) -shellcheck= -pyflakes=

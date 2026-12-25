@@ -1,0 +1,89 @@
+# The checks of each pull request and of main. release.yml calls them for the exact commit that
+# it releases. The steps are in the Makefile and in tools/build, so that each of them also runs
+# on the computer of a developer (ADR-0017).
+name: CI
+
+on:
+  # A pull request from a fork runs its own code here. GitHub gives such a run a token that can
+  # only read, and no secret. Do not change this event to pull_request_target.
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      revision:
+        description: The full SHA of the commit to check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push ends the run of the older one. github.ref is refs/pull/<number>/merge for a pull
+  # request, so that a branch of a fork with the name "main" cannot end a run of main. A called
+  # run belongs to a release and has a group of its own.
+  group: ci-${{ inputs.revision && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !inputs.revision }}
+
+defaults:
+  run:
+    shell: bash
+
+# No job has a cache: a release must not take a file that an earlier run made.
+jobs:
+  gate:
+    name: make gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.1
+      - run: make gate
+
+  race:
+    name: make test-race
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make test-race
+
+  native:
+    name: native (${{ matrix.runner }})
+    strategy:
+      fail-fast: false # the result of each system is a fact of its own
+      matrix:
+        runner: [macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Unit tests and the library with its exports
+        run: go run ./tools/build native
