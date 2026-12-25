@@ -48,7 +48,8 @@ func (r *caseRun) runSolver(ctx context.Context) programEnd {
 		Trigger: func() error { return os.WriteFile(r.stopFile(), nil, 0o600) },
 		Grace:   triggerGrace, KillAfter: killAfter,
 	}
-	end := r.start(ctx, foamrun.Request{Program: "simpleFoam", Ranks: r.ranks}, ladder)
+	request := foamrun.Request{Program: casegen.SimpleFoam.Program, Args: casegen.SimpleFoam.Args, Ranks: r.ranks}
+	end := r.start(ctx, request, ladder)
 	close(ended)
 	<-watched
 	return end

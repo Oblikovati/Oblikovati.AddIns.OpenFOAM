@@ -61,7 +61,7 @@ func Generate(in Input) (Case, error) {
 	}
 	slices.SortFunc(files, func(a, b File) int { return cmp.Compare(a.Path, b.Path) })
 	reference, err := referencePressurePa(in.Study)
-	return Case{Files: files, Sources: sourceMap(in), Openings: openings, ReferencePressurePa: reference}, err
+	return Case{Ranks: in.Ranks, Files: files, Sources: sourceMap(in), Openings: openings, ReferencePressurePa: reference}, err
 }
 
 func caseFiles(in Input, size Sizing) ([]File, error) {

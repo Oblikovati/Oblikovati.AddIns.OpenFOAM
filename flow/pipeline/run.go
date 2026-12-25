@@ -40,27 +40,43 @@ const (
 	killAfter = 15 * time.Second
 )
 
+// NotReadyError is the refusal of a study before its run: no case was written, and
+// no program started.
+type NotReadyError struct{ Cause error }
+
+func (e NotReadyError) Error() string { return e.Cause.Error() }
+
+// Unwrap gives the reason of the refusal.
+//
+//	fault := errors.Unwrap(err)
+func (e NotReadyError) Unwrap() error { return e.Cause }
+
 // Run makes the case of a study from the facets of its body and executes it. A study
-// that is not ready is an error, and no program starts.
+// that is not ready is a NotReadyError, and no program starts.
 //
 //	report, err := engine.Run(ctx, s, snap, 4)
 func (e Engine) Run(ctx context.Context, s study.Study, snap domain.Snapshot, ranks int) (Report, error) {
-	report := e.newReport(s)
+	made, scale, err := prepare(s, snap, ranks)
+	if err != nil {
+		return e.newReport(s), NotReadyError{err}
+	}
+	report, err := e.Execute(ctx, made, s, scale, ranks)
+	report.Fingerprint = snap.Fingerprint()
+	return report, err
+}
+
+// prepare makes the case and its pressure scale.
+func prepare(s study.Study, snap domain.Snapshot, ranks int) (casegen.Case, float64, error) {
 	in, err := casegen.NewInput(s, snap, ranks)
 	if err != nil {
-		return report, err
+		return casegen.Case{}, 0, err
 	}
 	made, err := casegen.Generate(in)
 	if err != nil {
-		return report, err
+		return casegen.Case{}, 0, err
 	}
 	scale, err := studyScale(s, made.Openings, in.Surface)
-	if err != nil {
-		return report, err
-	}
-	report, err = e.Execute(ctx, made, s, scale, ranks)
-	report.Fingerprint = snap.Fingerprint()
-	return report, err
+	return made, scale, err
 }
 
 // Execute writes a case into the store and runs its programs. The scale comes from
@@ -144,8 +160,8 @@ func (r *caseRun) progress(stage string, iteration, maximum int) {
 }
 
 // program runs one program with the usual stop: the end signal at once.
-func (r *caseRun) program(ctx context.Context, name string, arguments ...string) programEnd {
-	request := foamrun.Request{Program: name, Args: arguments, Ranks: 1}
+func (r *caseRun) program(ctx context.Context, step casegen.Step) programEnd {
+	request := foamrun.Request{Program: step.Program, Args: step.Args, Ranks: 1}
 	return r.start(ctx, request, foamrun.StopLadder{KillAfter: killAfter})
 }
 

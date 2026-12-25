@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"oblikovati.org/flow/flow/casegen"
 )
 
 // reconstructGrace is the time that a reconstruction still has after a cancel. The
@@ -44,7 +46,7 @@ func (r *caseRun) reconstruct(ctx context.Context) StageReport {
 	}
 	longer, cancel := extend(ctx, reconstructGrace)
 	defer cancel()
-	return r.judge(r.program(longer, "reconstructPar", "-latestTime"))
+	return r.judge(r.program(longer, casegen.ReconstructPar))
 }
 
 // extend gives a context that ends some time after its parent.

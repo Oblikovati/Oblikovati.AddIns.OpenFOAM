@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/foamlog"
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/study"
@@ -42,12 +43,12 @@ func (r *caseRun) stageList() []stage {
 }
 
 func (r *caseRun) decompose(ctx context.Context) StageReport {
-	return r.judge(r.program(ctx, "decomposePar", "-force"))
+	return r.judge(r.program(ctx, casegen.DecomposePar))
 }
 
 // mesh stops at the first step that is not Complete.
 func (r *caseRun) mesh(ctx context.Context) StageReport {
-	report := r.judge(r.program(ctx, "blockMesh"))
+	report := r.judge(r.program(ctx, casegen.BlockMesh))
 	for _, step := range []func(context.Context) StageReport{r.fitMesh, r.examineMesh} {
 		if report.Outcome != Complete {
 			return report
@@ -58,7 +59,7 @@ func (r *caseRun) mesh(ctx context.Context) StageReport {
 }
 
 func (r *caseRun) fitMesh(ctx context.Context) StageReport {
-	end := r.program(ctx, "snappyHexMesh", "-overwrite")
+	end := r.program(ctx, casegen.SnappyHexMesh)
 	report := r.judge(end)
 	if report.Outcome == Failed {
 		return r.nameLeak(report, end.logPath)
@@ -188,7 +189,7 @@ func (r *caseRun) warnOfLayers(wall string) {
 
 // examineMesh accepts only a mesh that checkMesh accepts (feature F06.4).
 func (r *caseRun) examineMesh(ctx context.Context) StageReport {
-	end := r.program(ctx, "checkMesh")
+	end := r.program(ctx, casegen.CheckMesh)
 	report := r.judge(end)
 	if report.Outcome != Complete {
 		return report

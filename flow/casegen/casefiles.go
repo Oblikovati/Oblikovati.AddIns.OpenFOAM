@@ -30,7 +30,9 @@ type SourceMap map[string]string
 // Case is all files of a case, their relation to the study, and the sizes of the
 // openings, which the checks after the solve need. ReferencePressurePa is the pressure
 // that is 0 in the case: add it to each pressure that comes from a file of the solver.
+// Ranks is the number of processors that the case is made for.
 type Case struct {
+	Ranks               int
 	Files               []File
 	Sources             SourceMap
 	Openings            OpeningSizes
