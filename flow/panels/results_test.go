@@ -184,6 +184,30 @@ func TestHeaderStopsARunThatGoesOn(t *testing.T) {
 	}
 }
 
+// The user cannot reach the run of a closed document, so the study that waits for it has the button.
+func TestStudyThatWaitsForAClosedDocument(t *testing.T) {
+	for name, c := range map[string]struct {
+		run  panels.RunView
+		text string
+		has  bool
+	}{
+		"closed":    {panels.RunView{Waiting: []string{"S1"}, ClosedRun: true}, "closed document", true},
+		"open":      {panels.RunView{Waiting: []string{"S1"}}, "end of a different run", false},
+		"not asked": {panels.RunView{ClosedRun: true}, "all that a run needs", false},
+	} {
+		v := viewOf(readyStudy())
+		v.Run = c.run
+		controls := panels.Inspector(v).Controls
+		if text := controlOf(t, controls, "state").Text; !strings.Contains(text, c.text) {
+			t.Errorf("%s: got the text %q, want %q in it", name, text, c.text)
+		}
+		button := findControl(controls, "stopOther")
+		if (button != nil) != c.has || c.has && button.CommandID != "Flow.StopOther" {
+			t.Errorf("%s: got the button %+v, want one: %v", name, button, c.has)
+		}
+	}
+}
+
 func TestFirstMissingIsAtItsRow(t *testing.T) {
 	s := newStudy()
 	row, text, found := panels.FirstMissing(s)

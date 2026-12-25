@@ -41,7 +41,7 @@ func Inspector(v View) wire.DockableWindowSpec {
 		return window
 	}
 	f := form{view: v, study: s}
-	window.Controls = append(window.Controls, f.state())
+	window.Controls = append(window.Controls, f.state()...)
 	window.Controls = append(window.Controls, f.results()...)
 	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
 	return window
@@ -98,18 +98,30 @@ func (f form) results() []wire.PanelControlSpec {
 
 // state is the first thing of the window: the run that goes on, what is missing, or that the
 // study is ready.
-func (f form) state() wire.PanelControlSpec {
+func (f form) state() []wire.PanelControlSpec {
 	if run := f.view.Run; run.StudyID == f.view.Selected {
-		return callout("state", stageText(run.Stage), textRunning, types.CalloutInfo)
+		return []wire.PanelControlSpec{callout("state", stageText(run.Stage), textRunning, types.CalloutInfo)}
 	}
 	if f.view.Run.isWaiting(f.view.Selected) {
-		return callout("state", waiting.badge, textWaiting, types.CalloutInfo)
+		return f.waitingState()
 	}
 	texts := Missing(f.study)
 	if len(texts) == 0 {
-		return callout("state", "Ready", "The study has all that a run needs.", types.CalloutSuccess)
+		return []wire.PanelControlSpec{callout("state", "Ready", "The study has all that a run needs.", types.CalloutSuccess)}
 	}
-	return callout("state", missing(len(texts)).badge, strings.Join(texts, "\n"), types.CalloutWarning)
+	return []wire.PanelControlSpec{callout("state", missing(len(texts)).badge, strings.Join(texts, "\n"), types.CalloutWarning)}
+}
+
+// waitingState has a button for the run of a closed document, because no other surface shows
+// that run. The text names nothing of the other study.
+func (f form) waitingState() []wire.PanelControlSpec {
+	if !f.view.Run.ClosedRun {
+		return []wire.PanelControlSpec{callout("state", waiting.badge, textWaiting, types.CalloutInfo)}
+	}
+	return []wire.PanelControlSpec{
+		callout("state", waiting.badge, textClosedRun, types.CalloutInfo),
+		client.PanelButton("stopOther", "Stop the other run", CommandStopOther),
+	}
 }
 
 // field is one row of a section: the label and its control.

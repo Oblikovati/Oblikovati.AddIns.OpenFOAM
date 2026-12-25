@@ -16,6 +16,7 @@ import (
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/hosttest"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 )
 
 func TestSolveWithAMissingInletSelectsIt(t *testing.T) {
@@ -309,5 +310,64 @@ func TestRunOfOneDocumentWaitsForThatOfAnother(t *testing.T) {
 		b.rest()
 		b.expectBadge(panels.StudyRow("S2"), "Complete")
 		b.expectQuietLog()
+	})
+}
+
+// closedRun has a run whose document is closed, and a second document whose study waits.
+func closedRun(t *testing.T, test func(b solverBench)) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		c := solverComputer(t)
+		b := solverBench{startWith(t, deskWith("One", "Two"), c), c.runner}
+		b.store(encoded(t, named(pipeEntry(), "S2", "Secret")))
+		b.press("Flow.Open")
+		b.untilStop()
+		b.press("Flow.Solve")
+		b.desk.Activate(1)
+		b.rest()
+		b.store(encoded(t, pipeEntry()))
+		b.pause(time.Second)
+		b.press("Flow.Solve")
+		b.expectBadge(pipeRow, "Waiting")
+		if _, shown := findControl(b.inspector(), "stopOther"); shown {
+			t.Error("got the button for a run whose document is open")
+		}
+		b.press("Flow.StopOther")
+		b.expectStatus("No run of a closed document")
+		b.expectStarts(1)
+		b.desk.CloseDocument(2)
+		b.rest()
+		test(b)
+		b.expectQuietLog()
+	})
+}
+
+// Nobody can open a document again that was never saved, and the run can go on for hours.
+func TestRunOfAClosedDocumentCanStop(t *testing.T) {
+	closedRun(t, func(b solverBench) {
+		if state := b.control("state"); !strings.Contains(state.Text, "closed document") || strings.Contains(state.Text, "Secret") {
+			t.Errorf("got the text %q, want the closed document without the name of its study", state.Text)
+		}
+		if button := b.control("stopOther"); button.CommandID != "Flow.StopOther" {
+			t.Errorf("got the button %+v, want the command that stops the other run", button)
+		}
+		b.press("Flow.StopOther")
+		b.pause(time.Second)
+		b.expectBadge(pipeRow, "Solving")
+		b.expectStarts(2)
+		if report, found, err := pipeline.LastReport(b.computer.root, "S2"); !found || err != nil || report.Outcome != pipeline.Stopped {
+			t.Errorf("got the report %v (found: %v, %v), want the stopped run in its case folder", report.Outcome, found, err)
+		}
+		if _, shown := findControl(b.inspector(), "stopOther"); shown {
+			t.Error("the button is still there")
+		}
+	})
+}
+
+func TestStopOtherWithoutARun(t *testing.T) {
+	solving(t, func(b solverBench) {
+		b.press("Flow.StopOther")
+		b.expectStatus("No run of a closed document")
+		b.expectStarts(0)
 	})
 }

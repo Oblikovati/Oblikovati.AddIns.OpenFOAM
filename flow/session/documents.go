@@ -155,8 +155,11 @@ func (s *studio) lookAndShow() error { return errors.Join(s.look(), s.show()) }
 // closed ends the workbench after the last part closed. The host keeps the environment then.
 func (s *studio) closed(document uint64) error {
 	told := s.forget(document)
-	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
+	if !s.bench.inside {
 		return told
+	}
+	if s.front != nil && s.front.document.ID != document {
+		return errors.Join(told, s.show()) // a study in front can wait for a run of the closed document
 	}
 	return errors.Join(told, s.leaveClosed())
 }

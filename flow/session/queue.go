@@ -25,6 +25,7 @@ const (
 	sayWaitsNow   = "The run of this study waits for its start."
 	sayStopsNow   = "The run of this study stops now. Wait for its end."
 	sayNoRun      = "No run of this study goes on."
+	sayNoOther    = "No run of a closed document goes on."
 	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."
 	saySearching  = "Flow looks for OpenFOAM on this computer. Solve again in a moment."
 	sayNoProgram  = "No OpenFOAM is on this computer. Install it, then open Flow again."
@@ -262,6 +263,30 @@ func (s *studio) stop() error {
 	return s.show()
 }
 
+// stopOther ends the run of a closed document. No surface shows that run, and the document
+// cannot come back when nobody saved it, but the studies of the open documents wait for it.
+func (s *studio) stopOther() error {
+	r := s.closedRun()
+	if r == nil {
+		return s.bench.say(sayNoOther)
+	}
+	s.endRun(r)
+	return s.show()
+}
+
+// closedRun is the run that goes on when its document is closed, or nil. A run that stops
+// already needs no more help of the user.
+func (s *studio) closedRun() *flowRun {
+	r := s.runs.current
+	if r == nil || r.phase != runGoes {
+		return nil
+	}
+	if _, open := s.books[r.key.document]; open {
+		return nil
+	}
+	return r
+}
+
 func (s *studio) endRun(r *flowRun) {
 	if s.runs.drop(r) {
 		s.startNext()
@@ -299,7 +324,7 @@ func (s *studio) shownRun() *flowRun {
 }
 
 func (s *studio) runView() panels.RunView {
-	var v panels.RunView
+	v := panels.RunView{ClosedRun: s.closedRun() != nil}
 	document := s.front.document.ID
 	if r := s.runs.current; r != nil && r.key.document == document {
 		v.StudyID, v.Stage = r.key.study, r.stageText()

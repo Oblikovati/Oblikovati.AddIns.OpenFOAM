@@ -37,6 +37,7 @@ var flowCommands = []flowCommand{
 	{commandRemoveCondition, "Remove opening", "Remove the selected inlet or outlet", "Boundary Conditions", false, failedRemove, (*studio).removeOpening},
 	{panels.CommandSolve, "Solve", "Run the selected study", "Solve", false, failedSolve, (*studio).solve},
 	{panels.CommandStop, "Stop", "Stop the run and keep its results", "Solve", false, failedStop, (*studio).stop},
+	{panels.CommandStopOther, "Stop the other run", "Stop the run of a closed document and keep its results", "Solve", false, failedStop, (*studio).stopOther},
 	{panels.CommandShowCause, "Show the cause", "Select what the last run names as its cause", "Solve", false, failedShow, (*studio).showCause},
 	{panels.CommandUseFound, "Use the found result", "Put the result on this computer into the study", "Solve", false, failedResult, (*studio).useFound},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Exit", false, failedClose, (*studio).finish},

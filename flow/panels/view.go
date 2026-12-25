@@ -28,6 +28,7 @@ const (
 	CommandAddOutlet = "Flow.AddOutlet"
 	CommandSolve     = "Flow.Solve"
 	CommandStop      = "Flow.Stop"
+	CommandStopOther = "Flow.StopOther"      // ends the run of RunView.ClosedRun
 	CommandShowCause = "Flow.ShowCause"      // selects what the user must repair after a run
 	CommandUseFound  = "Flow.UseFoundResult" // takes the result of StudyView.Found
 )
@@ -104,10 +105,12 @@ type BodyChoice struct{ Key, Name string }
 const StageStopping = "Stopping"
 
 // RunView is the runs of the document. StudyID is "" while none of its studies runs. Waiting has
-// the IDs of the studies whose run waits.
+// the IDs of the studies whose run waits. ClosedRun tells that they wait for the run of a
+// document that is closed.
 type RunView struct {
 	StudyID, Stage string
 	Waiting        []string
+	ClosedRun      bool
 }
 
 func (r RunView) isWaiting(studyID string) bool { return slices.Contains(r.Waiting, studyID) }
