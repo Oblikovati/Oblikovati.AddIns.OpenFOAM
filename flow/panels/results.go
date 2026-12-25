@@ -70,7 +70,7 @@ func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names map[s
 	if !known {
 		severity = types.CalloutError
 	}
-	title, text := outcomeText(run.Outcome), plainText(run.Reason, names)
+	title, text := OutcomeText(run.Outcome), plainText(run.Reason, names)
 	if run.Outcome == pipeline.Stopped { // the reason tells only how the program got its end
 		text = textStopped
 	}
@@ -82,7 +82,10 @@ func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names map[s
 	return callout("outcome", title, cmp.Or(text, textComplete), severity)
 }
 
-func outcomeText(o pipeline.Outcome) string { return cmp.Or(outcomeMarks[o].badge, "Not known") }
+// OutcomeText is the word for an outcome in each text of Flow.
+//
+//	word := panels.OutcomeText(pipeline.NotConverged) // Not converged
+func OutcomeText(o pipeline.Outcome) string { return cmp.Or(outcomeMarks[o].badge, "Not known") }
 
 func warningList(warnings []string, names map[study.PatchID]string) []wire.PanelControlSpec {
 	if len(warnings) == 0 {
@@ -110,7 +113,7 @@ func valueRows(values []pipeline.ReportedValue, names map[study.PatchID]string) 
 		if unit == "m3/s" {
 			number, unit = math.Abs(number)*litresPerMinute, "l/min"
 		}
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, outcomeText(v.Outcome)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, OutcomeText(v.Outcome)}}
 	}
 	return rows
 }

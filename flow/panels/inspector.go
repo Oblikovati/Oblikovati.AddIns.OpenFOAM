@@ -87,7 +87,7 @@ func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
 	if found := f.study.Found; found != nil {
 		controls = append(controls,
-			callout("found", "A result is on this computer", "Outcome: "+outcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
+			callout("found", "A result is on this computer", "Outcome: "+OutcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
 			client.PanelButton("useFound", "Use the result", CommandUseFound))
 	}
 	if len(controls) == 0 {
