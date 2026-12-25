@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//go:build live && linux
+
+package livetest
+
+import (
+	"os/exec"
+	"slices"
+	"testing"
+	"time"
+
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/panels"
+)
+
+// orphanTime is long enough to see that nothing ends the solver of a desktop that crashed.
+const orphanTime = 15 * time.Second
+
+// A crash of the desktop leaves the solver, and the next run of the study must end it.
+func TestSolveAfterACrash(t *testing.T) {
+	d := Open(t)
+	t.Cleanup(d.removeContainers)
+	d.slowPipe()
+	saved, err := d.Client().Documents().SaveAs(d.activeDocument(), d.path("pipe.opd"))
+	d.check("save the document", err)
+	d.press(panels.CommandSolve)
+	d.waitForRows(5)
+	d.waitForContainer()
+	d.Kill()
+	time.Sleep(orphanTime)
+	left := d.containers()
+	t.Logf("%v after the kill, the containers %q run", orphanTime, left)
+	d.Start()
+	_, err = d.Client().Documents().Open(wire.OpenDocumentArgs{FullDocumentName: saved.FullDocumentName, Visible: true})
+	d.check("open the document", err)
+	d.store(d.waterStudy(d.onlyBody())) // the same study with a usual end
+	d.openFlow()
+	d.waitForProgram()
+	d.Picture("again")
+	t.Logf("before the next run, the containers %q run", d.containers())
+	solved := time.Now()
+	d.press(panels.CommandSolve)
+	d.WaitFor("the end of the program from before the crash", stopLimit, func() bool { return !d.anyRuns(left) })
+	t.Logf("%v after Solve, no program from before the crash runs", time.Since(solved))
+	d.waitForPressure("Pressure, Water at 0.1 l/min")
+	d.expectCompleteRun()
+	d.expectNoContainer()
+	d.Picture("solved")
+}
+
+// The host deactivates its add-ins when a person closes the window, so the solver ends with it.
+func TestClosedWindowLeavesNoSolver(t *testing.T) {
+	d := Open(t)
+	t.Cleanup(d.removeContainers)
+	d.slowPipe()
+	_, err := d.Client().Documents().SaveAs(d.activeDocument(), d.path("pipe.opd"))
+	d.check("save the document", err)
+	d.press(panels.CommandSolve)
+	d.waitForRows(5)
+	d.waitForContainer()
+	closed := time.Now()
+	d.Mouse(1417, 16, LeftButton) // the button that closes the window
+	select {
+	case <-d.ended:
+	case <-time.After(stopLimit):
+		d.Picture("question")
+		t.Fatalf("the window did not close in %v", stopLimit)
+	}
+	t.Logf("the desktop ended %v after the click", time.Since(closed))
+	d.Kill() // only the messages of the desktop
+	if left := d.containers(); len(left) != 0 {
+		t.Errorf("the containers %q run after the end of the desktop, want none", left)
+	}
+}
+
+func (d *Desktop) anyRuns(before []string) bool {
+	now := d.containers()
+	return slices.ContainsFunc(before, func(id string) bool { return slices.Contains(now, id) })
+}
+
+// removeContainers is for a test that failed between the crash and the next run.
+func (d *Desktop) removeContainers() {
+	for _, id := range d.containers() {
+		if output, err := exec.Command("docker", "rm", "-f", id).CombinedOutput(); err != nil {
+			d.t.Errorf("remove the container %s: %v: %s", id, err, output)
+		}
+	}
+}
