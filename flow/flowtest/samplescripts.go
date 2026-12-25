@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package flowtest
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"oblikovati.org/flow/flow/casegen"
+)
+
+// The samples that the postProcess of PipeRunner writes, and their values.
+const (
+	PipePlane       = "mid"
+	PipeStreamlines = "jet"
+	PipePlaneArea   = 5e-5  // m²
+	PipePlaneSpeed  = 0.002 // m/s
+	PipeLineLength  = 0.1   // m, the longest of the two lines
+)
+
+// SampleScript is a postProcess that writes a result for each of the names, as
+// OpenFOAM does for a request file in system/. The time is that of PipeRunner.
+//
+//	runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"mid"}, nil)
+func SampleScript(planes, streamlines []string) Script {
+	return Script{Log: completeLog, BeforeEnd: func(caseFolder string) {
+		requests, err := filepath.Glob(filepath.Join(caseFolder, "system", "flowSample_*"))
+		if err != nil || len(requests) == 0 {
+			panic(fmt.Sprintf("got the request files %q and the error %v, expected one or more", requests, err))
+		}
+		for _, path := range requests {
+			writeSamples(caseFolder, casegen.File{Path: "system/" + filepath.Base(path)}, planes, streamlines)
+		}
+	}}
+}
+
+func writeSamples(caseFolder string, request casegen.File, planes, streamlines []string) {
+	const time = "87"
+	files := map[string]string{}
+	for _, name := range planes {
+		files[casegen.SectionFile(request, time, name)] = PlaneFile()
+	}
+	for _, name := range streamlines {
+		files[casegen.StreamlineFile(request, time, name)] = TracksFile(PipeLineLength)
+	}
+	script := Script{Files: files}
+	if err := script.write(caseFolder, os.DevNull); err != nil {
+		panic(fmt.Sprintf("the samples cannot be written: %v, expected a case folder", err))
+	}
+}
+
+// PlaneFile is a VTP file with one triangle of PipePlaneArea. Its pressure is half
+// of PipeInletPressure, and its largest speed is PipePlaneSpeed.
+//
+//	text := flowtest.PlaneFile()
+func PlaneFile() string {
+	half := PipeInletPressure / 2
+	return polyDataFile("NumberOfPoints='3' NumberOfPolys='1'",
+		"<Points>"+dataArray("Points", 3, "0.05 0 0 0.05 0.01 0 0.05 0 0.01")+"</Points>"+
+			"<Polys>"+dataArray("connectivity", 1, "0 1 2")+dataArray("offsets", 1, "3")+"</Polys>"+
+			"<PointData>"+dataArray("p", 1, fmt.Sprint(half, half, half))+
+			dataArray("U", 3, fmt.Sprintf("%g 0 0 0 0 0 0 0 0", PipePlaneSpeed))+"</PointData>")
+}
+
+// TracksFile is a VTP file with a line along x of a length in metres, and a line
+// that has only the seed.
+//
+//	text := flowtest.TracksFile(0.1)
+func TracksFile(lengthM float64) string {
+	return polyDataFile("NumberOfPoints='3' NumberOfLines='2'",
+		"<Points>"+dataArray("Points", 3, fmt.Sprintf("0 0 0 %g 0 0 0 0 0", lengthM))+"</Points>"+
+			"<Lines>"+dataArray("connectivity", 1, "0 1 2")+dataArray("offsets", 1, "2 3")+"</Lines>"+
+			"<PointData>"+dataArray("p", 1, "1 0 1")+dataArray("U", 3, strings.Repeat("0.002 0 0 ", 3))+"</PointData>")
+}
+
+func polyDataFile(counts, body string) string {
+	return "<VTKFile type='PolyData'><PolyData><Piece " + counts + ">" + body + "</Piece></PolyData></VTKFile>\n"
+}
+
+func dataArray(name string, components int, values string) string {
+	return fmt.Sprintf("<DataArray type='Float32' Name='%s' NumberOfComponents='%d' format='ascii'>%s</DataArray>", name, components, values)
+}

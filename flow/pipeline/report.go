@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -66,6 +68,37 @@ func (r Report) MarshalJSON() ([]byte, error) {
 	return json.Marshal(listed)
 }
 
+// reportFile is in the case folder. A new run replaces the folder, thus the file is
+// always from the run that made the results beside it. It is absent when this process
+// ended during the run.
+const reportFile = "flowReport.json"
+
+// keepReport writes the report beside the results. The run itself is correct when
+// this fails, so the fault is a warning.
+func keepReport(folder string, report Report) Report {
+	raw, err := json.Marshal(report)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(folder, reportFile), raw, 0o600)
+	}
+	if err != nil {
+		report.Warnings = append(report.Warnings, fmt.Sprintf("the report cannot be written, so this result cannot be sampled: %v", err))
+	}
+	return report
+}
+
+func readReport(folder string) (Report, error) {
+	path := filepath.Join(folder, reportFile)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return Report{}, fmt.Errorf("the study has no result of a run that came to its end, expected its report: %w", err)
+	}
+	var report Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return Report{}, fmt.Errorf("report %s: %w: expected the JSON of a report, run the study again", path, err)
+	}
+	return report, nil
+}
+
 func orEmpty[E comparable](list []E) []E {
 	if list == nil {
 		return []E{}
@@ -97,7 +130,7 @@ func openingValues(s study.Study, patch study.PatchID, referencePa float64, ev S
 	id := string(patch)
 	name := fmt.Sprintf("%s (condition %q)", id, conditionOn(s, patch).ID)
 	if rows := ev.Pressures[id]; hasValue(rows) {
-		values = append(values, ReportedValue{Name: "meanPressure." + id, Unit: "Pa", Value: referencePa + casegen.PressurePa(lastValue(rows), s.Fluid.DensityKgM3),
+		values = append(values, ReportedValue{Name: "meanPressure." + id, Unit: "Pa", Value: casegen.StudyPressurePa(lastValue(rows), s.Fluid.DensityKgM3, referencePa),
 			Definition: "area mean of the static pressure on the opening " + name})
 	}
 	if rows := ev.Flows[id]; hasValue(rows) {

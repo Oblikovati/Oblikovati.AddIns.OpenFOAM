@@ -22,6 +22,7 @@ const (
 	StageMesh      = "Mesh"
 	StageDecompose = "Decompose"
 	StageSolve     = "Solve"
+	StageSample    = "Sample" // after a run, on request
 )
 
 // layerCoverage is the part of the layers and of their thickness that a wall must
@@ -105,16 +106,20 @@ func (r *caseRun) nameLeak(report StageReport, logPath string) StageReport {
 
 // wetPatches are the patches that have faces in the mesh.
 func (r *caseRun) wetPatches() (map[study.PatchID]bool, error) {
-	var patches []PatchCount
-	err := readFile(filepath.Join(r.folder, "constant", "polyMesh", "boundary"), func(boundary io.Reader) (err error) {
-		patches, err = PatchCounts(boundary)
-		return err
-	})
+	patches, err := r.meshPatches()
 	wet := map[study.PatchID]bool{}
 	for _, patch := range patches {
 		wet[study.PatchID(patch.Name)] = patch.Faces > 0
 	}
 	return wet, err
+}
+
+func (r *caseRun) meshPatches() (patches []PatchCount, err error) {
+	err = readFile(filepath.Join(r.folder, "constant", "polyMesh", "boundary"), func(boundary io.Reader) (err error) {
+		patches, err = PatchCounts(boundary)
+		return err
+	})
+	return patches, err
 }
 
 // listDryPatches finds the faces outside the fluid, which have no patch. That is no

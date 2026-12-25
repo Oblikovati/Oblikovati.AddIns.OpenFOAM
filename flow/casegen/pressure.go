@@ -16,11 +16,20 @@ import (
 //	p := casegen.KinematicPressure(2e5, 998.2)
 func KinematicPressure(pa, densityKgM3 float64) float64 { return pa / densityKgM3 }
 
-// PressurePa gives a pressure of an incompressible solver in Pa. It is relative to
-// Case.ReferencePressurePa when it comes from a file of the case.
+// PressurePa gives a pressure difference of an incompressible solver in Pa. For the
+// pressure of the study at a place use StudyPressurePa.
 //
 //	pa := casegen.PressurePa(200.4, 998.2)
 func PressurePa(kinematic, densityKgM3 float64) float64 { return float64(kinematic * densityKgM3) }
+
+// StudyPressurePa gives the pressure of the study in Pa from a value of p in a file
+// of the case. The value is kinematic and relative to the reference pressure of the
+// case, which is Case.ReferencePressurePa. This is the only place with this rule.
+//
+//	pa := casegen.StudyPressurePa(6.9e-5, 998.2, 2e5)
+func StudyPressurePa(p, densityKgM3, referencePa float64) float64 {
+	return referencePa + PressurePa(p, densityKgM3)
+}
 
 // pressureStepsPerPa makes the steps of a relative pressure 1e-9 Pa. This is far below
 // each real pressure difference, but above the rounding of the two numbers that are
@@ -35,13 +44,16 @@ const pressureStepsPerPa = 1e9
 type pressureBase struct{ referencePa, densityKgM3 float64 }
 
 func pressureBaseOf(s study.Study) (pressureBase, error) {
-	reference, err := referencePressurePa(s)
+	reference, err := ReferencePressurePa(s)
 	return pressureBase{referencePa: reference, densityKgM3: s.Fluid.DensityKgM3}, err
 }
 
-// referencePressurePa is the pressure of the first outlet, or of the first total
-// pressure inlet when there is no outlet. This is the only place with this rule.
-func referencePressurePa(s study.Study) (float64, error) {
+// ReferencePressurePa is the pressure that is 0 in the case of a study: that of the
+// first outlet, or of the first total pressure inlet when there is no outlet. This
+// is the only place with this rule.
+//
+//	pa, err := casegen.ReferencePressurePa(s)
+func ReferencePressurePa(s study.Study) (float64, error) {
 	for _, kind := range []study.ConditionKind{study.ConditionPressureOutlet, study.ConditionTotalPressureInlet} {
 		i := slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.Kind == kind })
 		if i >= 0 {

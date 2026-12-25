@@ -49,7 +49,7 @@ func (r *caseRun) runSolver(ctx context.Context) programEnd {
 		Grace:   triggerGrace, KillAfter: killAfter,
 	}
 	request := foamrun.Request{Program: casegen.SimpleFoam.Program, Args: casegen.SimpleFoam.Args, Ranks: r.ranks}
-	end := r.start(ctx, request, ladder)
+	end := r.start(ctx, request, r.logPath(casegen.SimpleFoam), ladder)
 	close(ended)
 	<-watched
 	return end

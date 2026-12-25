@@ -60,9 +60,9 @@ func (e Engine) Run(ctx context.Context, s study.Study, snap domain.Snapshot, ra
 	if err != nil {
 		return e.newReport(s), NotReadyError{err}
 	}
-	report, err := e.Execute(ctx, made, s, scale, ranks)
+	report := e.newReport(s)
 	report.Fingerprint = snap.Fingerprint()
-	return report, err
+	return e.execute(ctx, made, s, scale, ranks, report)
 }
 
 // prepare makes the case and its pressure scale.
@@ -82,11 +82,15 @@ func prepare(s study.Study, snap domain.Snapshot, ranks int) (casegen.Case, floa
 // Execute writes a case into the store and runs its programs. The scale comes from
 // PressureScale and is the size of the kinematic pressure differences in m²/s². The
 // error is for a run that did not start. The faults of a run, and also a cancel, are
-// in the report.
+// in the report. The report is also a file in the case folder, for Sample.
 //
 //	report, err := engine.Execute(ctx, made, s, 1.3e-4, 4)
 func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int) (Report, error) {
-	report := e.newReport(s)
+	return e.execute(ctx, c, s, scale, ranks, e.newReport(s))
+}
+
+// execute continues a report that has the sources of the run.
+func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int, report Report) (Report, error) {
 	if err := e.checkStart(scale, ranks); err != nil {
 		return report, err
 	}
@@ -106,7 +110,7 @@ func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scal
 		return report, err
 	}
 	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
-	return run.stages(ctx), nil
+	return keepReport(folder, run.stages(ctx)), nil
 }
 
 func (e Engine) newReport(s study.Study) Report {
@@ -159,15 +163,24 @@ func (r *caseRun) progress(stage string, iteration, maximum int) {
 	}
 }
 
-// program runs one program with the usual stop: the end signal at once.
+// program runs one program with the usual stop and its log in the case folder.
 func (r *caseRun) program(ctx context.Context, step casegen.Step) programEnd {
-	request := foamrun.Request{Program: step.Program, Args: step.Args, Ranks: 1}
-	return r.start(ctx, request, foamrun.StopLadder{KillAfter: killAfter})
+	return r.programWithLog(ctx, step, r.logPath(step))
 }
 
-func (r *caseRun) start(ctx context.Context, request foamrun.Request, ladder foamrun.StopLadder) programEnd {
+// programWithLog has the usual stop: the end signal at once.
+func (r *caseRun) programWithLog(ctx context.Context, step casegen.Step, logPath string) programEnd {
+	request := foamrun.Request{Program: step.Program, Args: step.Args, Ranks: 1}
+	return r.start(ctx, request, logPath, foamrun.StopLadder{KillAfter: killAfter})
+}
+
+func (r *caseRun) logPath(step casegen.Step) string {
+	return filepath.Join(r.folder, "log."+step.Program)
+}
+
+func (r *caseRun) start(ctx context.Context, request foamrun.Request, logPath string, ladder foamrun.StopLadder) programEnd {
 	request.RunName, request.CaseDir = "flow-"+r.study.ID+"-"+request.Program, r.folder
-	end := programEnd{program: request.Program, logPath: filepath.Join(r.folder, "log."+request.Program)}
+	end := programEnd{program: request.Program, logPath: logPath}
 	spec, err := r.engine.Runtime.Process(request)
 	if err != nil {
 		end.err = err
