@@ -46,6 +46,11 @@ func FaceKey(reference string) (string, bool) {
 	return key, true
 }
 
+// FaceReference is the form of a face key in a selection and in a highlight set.
+//
+//	reference := hostlink.FaceReference("0a1b2c") // "face:0a1b2c"
+func FaceReference(key string) string { return facePrefix + key }
+
 // SolidBodies gives the solids of the active part in the order of the host.
 //
 //	bodies, err := link.SolidBodies()

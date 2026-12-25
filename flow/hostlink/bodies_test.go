@@ -344,6 +344,12 @@ func TestFaceKeyForms(t *testing.T) {
 	}
 }
 
+func TestFaceReferenceIsTheFormOfASelection(t *testing.T) {
+	if key, ok := hostlink.FaceKey(hostlink.FaceReference("0a1b2c")); key != "0a1b2c" || !ok {
+		t.Errorf("got the key %q (face: %v), want the one from before", key, ok)
+	}
+}
+
 func ExampleFaceKey() {
 	key, ok := hostlink.FaceKey("face:0a1b2c")
 	fmt.Println(key, ok)

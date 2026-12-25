@@ -15,9 +15,11 @@
     "commands",
     "dockableWindows",
     "documents",
+    "interaction",
     "model",
     "prompts",
     "status",
+    "taskPanel",
     "ui"
   ]
 }

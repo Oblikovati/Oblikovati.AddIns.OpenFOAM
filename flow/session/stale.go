@@ -40,6 +40,7 @@ type reading struct {
 	faces       map[string]bool // the keys of the body
 	diameterM   map[study.PatchID]float64
 	areaM2      map[study.PatchID]float64
+	lids        map[study.PatchID]domain.Face
 	changed     []study.Finding // the openings whose hole is a different one, or is not there
 	surface     *domain.Surface // nil when a face or a hole is not there
 }
@@ -57,21 +58,7 @@ func (s *studio) partChanged(b *openBook) {
 	s.readLater()
 }
 
-func (s *studio) readLater() {
-	if s.partPause != nil {
-		s.partPause.Stop()
-	}
-	var pause *time.Timer
-	ended := s.request(failedReading, func() error {
-		if s.partPause != pause {
-			return nil // a different change came after the end of this pause
-		}
-		s.partPause = nil
-		return s.readPart()
-	})
-	pause = s.guard.After(changePause, "the pause after a change", func() { s.mail.post(ended) })
-	s.partPause = pause
-}
+func (s *studio) readLater() { s.restart(&s.partPause, changePause, failedReading, s.readPart) }
 
 func (s *studio) readPart() error {
 	if s.front == nil {
@@ -79,6 +66,9 @@ func (s *studio) readPart() error {
 	}
 	if err := s.readBodies(s.front); err != nil {
 		return err
+	}
+	if s.opening != nil {
+		s.readFace(s.opening)
 	}
 	return s.show()
 }
@@ -119,34 +109,36 @@ func (s *studio) startReading(b *openBook, id string, of basis) {
 // readGeometry runs in a worker. The host reads the part in front, so a different document in
 // front at the end makes the reading worthless.
 func readGeometry(link hostlink.Link, document uint64, of basis) (got reading, inFront bool, err error) {
-	got, readErr := readBody(link, of)
-	front, found, err := link.ActiveDocument()
-	if err != nil {
+	snap, readErr := readShape(link, of)
+	if inFront, err = isInFront(link, document); err != nil || !inFront {
 		return reading{of: of}, false, err
 	}
-	if !found || front.ID != document {
-		return reading{of: of}, false, nil
+	if readErr != nil || len(snap.Faces) == 0 {
+		return reading{of: of}, true, readErr
 	}
-	return got, true, readErr
+	return readingOf(of, snap), true, nil
 }
 
-func readBody(link hostlink.Link, of basis) (reading, error) {
+func isInFront(link hostlink.Link, document uint64) (bool, error) {
+	front, found, err := link.ActiveDocument()
+	return found && front.ID == document, err
+}
+
+// readShape gives a snapshot without a face when the part does not have the body.
+func readShape(link hostlink.Link, of basis) (domain.Snapshot, error) {
 	solids, err := link.SolidBodies()
 	i := slices.IndexFunc(solids, func(b hostlink.Body) bool { return b.Key == of.bodyKey })
 	if err != nil || i < 0 {
-		return reading{of: of}, err
+		return domain.Snapshot{}, err
 	}
-	snap, err := link.ReadShape(of.shape, solids[i])
-	if err != nil {
-		return reading{of: of}, err
-	}
-	return readingOf(of, snap), nil
+	return link.ReadShape(of.shape, solids[i])
 }
 
 func readingOf(of basis, snap domain.Snapshot) reading {
 	got := reading{
 		of: of, fingerprint: snap.Fingerprint(), changed: domain.CheckWitnesses(of.shape, snap), surface: surfaceOf(of.shape, snap),
 		faces: map[string]bool{}, diameterM: map[study.PatchID]float64{}, areaM2: map[study.PatchID]float64{},
+		lids: map[study.PatchID]domain.Face{},
 	}
 	for _, f := range snap.Faces {
 		got.faces[f.Key] = true
@@ -167,6 +159,7 @@ func (r *reading) addOpening(o study.Opening, snap domain.Snapshot) {
 	lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
 	if err == nil {
 		r.diameterM[o.Patch], r.areaM2[o.Patch] = domain.HydraulicDiameter(lid), domain.Area(lid)
+		r.lids[o.Patch] = lid
 		return
 	}
 	if !slices.ContainsFunc(r.changed, func(f study.Finding) bool { return f.Target == string(o.Patch) }) {
@@ -292,9 +285,7 @@ func (r reading) cells(s study.Study) int {
 
 func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.OpeningView {
 	shown := panels.OpeningView{Patch: patch}
-	if i := slices.IndexFunc(e.Study.Conditions, func(c study.Condition) bool { return c.Patch == patch }); i >= 0 {
-		shown.Condition = e.Study.Conditions[i]
-	}
+	shown.Condition, _ = conditionOn(e.Study, patch)
 	r, known := b.readingFor(e)
 	if !known || r.diameterM[patch] == 0 {
 		return shown

@@ -168,7 +168,7 @@ func TestManifestHasOnlyTheUsedCapabilities(t *testing.T) {
 	flow.activate(desk)
 	flow.current.Settle()
 	desk.FailNext(wire.MethodUIActivateParallelEnvironment, "no answer") // for the message in the status bar
-	for _, command := range []string{"Flow.Open", "Flow.Open", "Flow.NewStudy"} {
+	for _, command := range []string{"Flow.Open", "Flow.Open", "Flow.NewStudy", "Flow.AddInlet", "Flow.AddOutlet"} {
 		flow.run(command)
 	}
 	makeResults(t, storedStudy(t, desk).ID)

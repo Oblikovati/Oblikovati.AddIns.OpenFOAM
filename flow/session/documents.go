@@ -140,7 +140,10 @@ func (s *studio) saveAndShow(b *openBook) error { return errors.Join(s.save(b), 
 
 // activated comes with each document that goes to the front, also one that is there already.
 func (s *studio) activated(document uint64) error {
-	if !s.bench.inside || s.front != nil && s.front.document.ID == document {
+	if !s.bench.inside {
+		return s.bench.hideMarks() // the document was behind a different one at the end of the workbench
+	}
+	if s.front != nil && s.front.document.ID == document {
 		return nil
 	}
 	return s.lookAndShow()
@@ -152,6 +155,7 @@ func (s *studio) lookAndShow() error { return errors.Join(s.look(), s.show()) }
 func (s *studio) closed(document uint64) error {
 	s.dropTyping(s.books[document]) // the document does not take a value any more
 	delete(s.books, document)
+	delete(s.bench.marked, document)
 	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
 		return nil
 	}

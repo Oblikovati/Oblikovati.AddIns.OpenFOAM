@@ -39,6 +39,8 @@ type workbench struct {
 	inspector     wire.DockableWindowSpec
 	sentTree      wire.BrowserPaneSpec // what the host has, or empty when that is not known
 	sentInspector wire.DockableWindowSpec
+
+	drawings
 }
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
@@ -227,7 +229,7 @@ func (w *workbench) clear() error {
 	if !w.pane && !w.windowed {
 		return nil
 	}
-	return errors.Join(w.hideResult(), w.removeSurfaces())
+	return errors.Join(w.clearDrawings(), w.hideResult(), w.removeSurfaces())
 }
 
 func (w *workbench) removeSurfaces() error {

@@ -31,6 +31,13 @@ type typing struct {
 	pause   *time.Timer
 }
 
+// stopPause does nothing for a pause that has ended.
+func (t *typing) stopPause() {
+	if t.pause != nil {
+		t.pause.Stop()
+	}
+}
+
 // replacedTexts has the controls whose value a choice replaces.
 var replacedTexts = map[string][]string{"fluid": {"temperature", "density", "viscosity"}}
 
@@ -102,18 +109,30 @@ func (s *studio) key(b *openBook, entry *studybook.Entry, control, text string) 
 }
 
 func (s *studio) waitForMore(t *typing) {
-	if t.pause != nil {
-		t.pause.Stop()
-	}
-	var pause *time.Timer
-	paused := s.request(failedSave, func() error {
-		if s.typing != t || t.pause != pause {
-			return nil // a key or a save came after the end of this pause
+	s.restart(&t.pause, typingPause, failedSave, func() error {
+		if s.typing != t {
+			return nil // a save came after the end of this pause
 		}
 		return s.endTyping()
 	})
-	pause = s.guard.After(typingPause, "the pause after a key", func() { s.mail.post(paused) })
-	t.pause = pause
+}
+
+// restart begins a pause again, and does the work at its end. The end of the pause before it
+// can wait in the mailbox already, and then does nothing.
+func (s *studio) restart(running **time.Timer, length time.Duration, failure string, work func() error) {
+	if *running != nil {
+		(*running).Stop()
+	}
+	var pause *time.Timer
+	ended := s.request(failure, func() error {
+		if *running != pause {
+			return nil
+		}
+		*running = nil
+		return work()
+	})
+	pause = s.guard.After(length, "the end of a pause", func() { s.mail.post(ended) })
+	*running = pause
 }
 
 // endTyping saves the value and shows what follows from it.
@@ -131,7 +150,7 @@ func (s *studio) flush() error {
 	if t == nil {
 		return nil
 	}
-	t.pause.Stop()
+	t.stopPause()
 	s.typing = nil
 	if err := s.readAgain(t.book); err != nil {
 		return err
@@ -142,7 +161,7 @@ func (s *studio) flush() error {
 // dropTyping is for studies that are not there any more.
 func (s *studio) dropTyping(b *openBook) {
 	if s.typing != nil && s.typing.book == b {
-		s.typing.pause.Stop()
+		s.typing.stopPause()
 		s.typing = nil
 	}
 }

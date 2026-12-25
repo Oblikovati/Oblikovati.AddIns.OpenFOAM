@@ -8,7 +8,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"oblikovati.org/api/client"
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/domain"
@@ -295,13 +294,7 @@ func TestReadingOfAnotherDocumentIsDropped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		desk := deskWithAPart()
 		gate := make(chan struct{})
-		c := &computer{files: map[string]string{}, root: t.TempDir()}
-		flow, log := newSession(gatedHost{desk, wire.MethodBodyRangeBox, gate}, c)
-		desk.OnEvent(flow.Notify)
-		flow.Start()
-		flow.Settle()
-		t.Cleanup(flow.Shutdown)
-		b := bench{t, desk, flow, log, client.New(desk), c}
+		b := startThrough(t, desk, gatedHost{desk, wire.MethodBodyRangeBox, gate})
 		b.store(encoded(t, freshRun(t, desk, pipeEntry())))
 		if _, err := b.host.Commands().Execute("Flow.Open"); err != nil {
 			t.Fatal(err)
@@ -310,7 +303,7 @@ func TestReadingOfAnotherDocumentIsDropped(t *testing.T) {
 		desk.AddPart("Wide", widerPipe())
 		synctest.Wait()
 		close(gate)
-		flow.Settle()
+		b.flow.Settle()
 		desk.Activate(1)
 		b.pause(time.Second)
 		b.expectBadge(panels.StudyRow("S1"), "Complete")

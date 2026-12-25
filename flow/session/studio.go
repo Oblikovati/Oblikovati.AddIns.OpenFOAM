@@ -35,6 +35,9 @@ type studio struct {
 	reading   bool                 // a worker reads the geometry
 	programs  programs
 	questions map[string]deletion // the open questions to the user
+
+	opening    *openingTool // nil when the user adds no opening
+	ownCancels int          // the picks that Flow ended and whose events are on the way
 }
 
 // aside does slow work in a worker. The worker gives the work that brings its result to the
@@ -68,15 +71,17 @@ func (s *studio) open() error {
 func (s *studio) finish() error {
 	saveErr := s.flush()
 	err := s.bench.finish()
-	s.leave()
-	return errors.Join(saveErr, err)
+	return errors.Join(saveErr, err, s.leave())
 }
 
-// leave forgets the document in front of a closed workbench. The next open reads it again.
-func (s *studio) leave() {
-	if !s.bench.inside {
-		s.front = nil
+// leave forgets the document in front of a closed workbench, and ends the tool. The next open
+// reads the document again.
+func (s *studio) leave() error {
+	if s.bench.inside {
+		return nil
 	}
+	s.front = nil
+	return s.endOpening()
 }
 
 func (s *studio) follow(told string) error {
@@ -87,8 +92,7 @@ func (s *studio) follow(told string) error {
 	if !s.bench.inside {
 		err = errors.Join(err, s.flush())
 	}
-	s.leave()
-	return err
+	return errors.Join(err, s.leave())
 }
 
 // show waits for the end of the typing, because a new window could overwrite the next key.
@@ -97,7 +101,7 @@ func (s *studio) show() error {
 		return nil
 	}
 	s.measure()
-	return s.bench.show(s.view())
+	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again.

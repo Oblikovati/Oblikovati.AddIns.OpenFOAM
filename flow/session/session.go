@@ -7,6 +7,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -146,7 +147,7 @@ func (s *Session) Shutdown() {
 	defer cancel()
 	s.studio.bench.link = s.linkUntil(limited, limited)
 	s.saveLastValue()
-	if err := s.studio.bench.remove(); err != nil {
+	if err := errors.Join(s.studio.endOpening(), s.studio.bench.remove()); err != nil {
 		s.deps.Log.Warn("a surface of Flow can stay in the desktop", "error", err)
 	}
 }

@@ -32,6 +32,8 @@ var flowCommands = []flowCommand{
 	{commandOpen, openLabel, "Set up and run a flow study of this part", "Study", true, failedOpen, (*studio).open},
 	{panels.CommandNewStudy, "New study", "Add a flow study to this part", "Study", false, "the study cannot be made", (*studio).newStudy},
 	{commandDeleteStudy, "Delete study", "Delete the selected study", "Study", false, failedDelete, (*studio).deleteStudy},
+	{panels.CommandAddInlet, "Add inlet", "Click a face to let fluid into the domain", "Boundary Conditions", false, failedAdd, (*studio).addInlet},
+	{panels.CommandAddOutlet, "Add outlet", "Click a face to let fluid out of the domain", "Boundary Conditions", false, failedAdd, (*studio).addOutlet},
 	{commandRemoveCondition, "Remove opening", "Remove the selected inlet or outlet", "Boundary Conditions", false, failedRemove, (*studio).removeOpening},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Exit", false, failedClose, (*studio).finish},
 }
@@ -41,6 +43,7 @@ const (
 	failedOpen   = "the workbench cannot open"
 	failedClose  = "the workbench cannot close"
 	failedDelete = "the study cannot be deleted"
+	failedAdd    = "the opening cannot be added"
 	failedRemove = "the opening cannot be removed"
 	failedShow   = "the studies cannot be shown"
 )

@@ -170,7 +170,18 @@ func startOn(t *testing.T, desk *hosttest.Desk) bench {
 
 func startWith(t *testing.T, desk *hosttest.Desk, c *computer) bench {
 	t.Helper()
-	flow, log := newSession(desk, c)
+	return startBetween(t, desk, desk, c)
+}
+
+// startThrough starts a session whose calls go through a different caller to the desk.
+func startThrough(t *testing.T, desk *hosttest.Desk, host client.Caller) bench {
+	t.Helper()
+	return startBetween(t, desk, host, &computer{files: map[string]string{}, root: t.TempDir()})
+}
+
+func startBetween(t *testing.T, desk *hosttest.Desk, host client.Caller, c *computer) bench {
+	t.Helper()
+	flow, log := newSession(host, c)
 	desk.OnEvent(flow.Notify)
 	flow.Start()
 	flow.Settle()

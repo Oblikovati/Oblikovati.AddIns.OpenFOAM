@@ -16,7 +16,8 @@ import (
 // hostEvent is each event that Flow reads. The host sends all events to all add-ins.
 type hostEvent interface {
 	wire.CommandStartedEvent | wire.EnvironmentChangedEvent | wire.BrowserNodeEvent | wire.DockableWindowChangedEvent |
-		wire.ModelChangedEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent | documentEvent
+		wire.ModelChangedEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent |
+		wire.ViewportPickedEvent | wire.TaskPanelClosedEvent | documentEvent
 }
 
 // documentEvent is document.activated and document.closed. The contract has no type for them.
@@ -39,6 +40,8 @@ func (s *Session) eventReaders() map[string]eventReader {
 		wire.EventPanelValueChanged:     reads(s.valueChanged),
 		wire.EventPromptAnswered:        reads(s.promptAnswered),
 		wire.EventBrowserNode:           reads(s.rowChosen),
+		wire.EventViewportPicked:        reads(s.picked),
+		wire.EventTaskPanelClosed:       reads(s.panelClosed),
 		wire.EventDockableWindowChanged: reads(s.windowChanged),
 	}
 }
@@ -95,10 +98,27 @@ func (s *Session) modelChanged(wire.ModelChangedEvent) func() {
 }
 
 func (s *Session) valueChanged(e wire.PanelValueChangedEvent) func() {
-	if e.WindowId != panels.InspectorWindow {
+	switch e.WindowId {
+	case panels.InspectorWindow:
+		return s.studio.request(failedSave, func() error { return s.studio.edited(e.ControlId, e.Value) })
+	case panels.OpeningTaskPanel:
+		return s.studio.request(failedOpeningUI, func() error { return s.studio.draftEdited(e.ControlId, e.Value) })
+	}
+	return nil
+}
+
+func (s *Session) picked(e wire.ViewportPickedEvent) func() {
+	if e.PickID != panels.OpeningTaskPanel {
 		return nil
 	}
-	return s.studio.request(failedSave, func() error { return s.studio.edited(e.ControlId, e.Value) })
+	return s.studio.request(failedAdd, func() error { return s.studio.picked(e) })
+}
+
+func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
+	if e.ID != panels.OpeningTaskPanel {
+		return nil
+	}
+	return s.studio.request(failedAdd, func() error { return s.studio.panelClosed(e.Accepted) })
 }
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
