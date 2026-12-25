@@ -15,17 +15,22 @@ import (
 // The host writes 4 digits, so each number of the legend was 1.013e5.
 func TestSmallDifferencesAreFromTheReference(t *testing.T) {
 	shape := bore(t)
-	s := pressures(falling(shape, 101326, 101325))
-	s.Reference = 101325
-	_, legend := shown(t, shape, picture.Legible(s))
-	if legend.Title != "Pressure minus 101325\nPa, Pipe" || legend.MapperName != types.ColormapViridis {
-		t.Errorf("got the legend %+v, want the reference in the title and the colors of one direction", legend)
-	}
-	if math.Abs(legend.Min) > 1e-9 || math.Abs(legend.Max-1) > 1e-9 {
-		t.Errorf("got the range %g to %g, want 0 to 1", legend.Min, legend.Max)
-	}
-	if s.Reference != 101325 || slices.Max(s.Values) != 101326 {
-		t.Errorf("got the changed input %+v, want it as before", s)
+	for reference, title := range map[float64]string{
+		101325:  "Pressure minus 101325\nPa, Pipe",
+		-101325: "Pressure minus -101325\nPa, Pipe", // relative to the air around the part, a vacuum
+	} {
+		s := pressures(falling(shape, reference+1, reference))
+		s.Reference = reference
+		_, legend := shown(t, shape, picture.Legible(s))
+		if legend.Title != title || legend.MapperName != types.ColormapViridis {
+			t.Errorf("got the legend %+v, want the title %q and the colors of one direction", legend, title)
+		}
+		if math.Abs(legend.Min) > 1e-9 || math.Abs(legend.Max-1) > 1e-9 {
+			t.Errorf("reference %g: got the range %g to %g, want 0 to 1", reference, legend.Min, legend.Max)
+		}
+		if s.Reference != reference || slices.Max(s.Values) != reference+1 {
+			t.Errorf("got the changed input %+v, want it as before", s)
+		}
 	}
 }
 
