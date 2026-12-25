@@ -16,8 +16,8 @@ const (
 	// nearestLoopGap is the largest distance of a witness to its own loop, as a part of
 	// the distance to the next loop. With more, the two loops are too equal to decide.
 	nearestLoopGap = 0.8
-	// sameHoleLimit is the largest distance of a witness to its own loop when the face has
-	// a different number of holes now, as a part of the side of a square with its area.
+	// sameHoleLimit is the largest distance of a witness to a loop that has almost the same
+	// place and size, as a part of the side of a square with the area of the witness.
 	sameHoleLimit = 0.1
 )
 
@@ -64,12 +64,19 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 //   - An opening with loop 0. It is the complete face, and the face key identifies it. No
 //     size and no place of it can make it a different one.
 //   - Loop 1 of a face that had one hole and has one hole. It can move and grow without a
-//     limit.
+//     limit, but the outline must not have almost the place and size of the witness. This
+//     finds the two ends of a cylinder side that changed their numbers.
 //   - An opening whose face is not in the snapshot, or has facets that are not valid.
 //     Assemble and LidForLoop give the reason.
 //
 // The outline is also a loop that can be the nearest one. On a curved face it can change
 // places with a hole (see BoundaryLoops).
+//
+// This check has limits. When a hole is removed and a different one is added, the number
+// of holes stays equal: on a face with one hole the new hole always passes, and on a face
+// with more holes a wrong hole passes when it has the stored number and is clearly the
+// nearest one. The ends of a cylinder side can also change their numbers when the part
+// turns, and this is found only if the selected end stays at its place.
 //
 //	findings := domain.CheckWitnesses(s, snap)
 func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
@@ -104,11 +111,18 @@ func changeOfLoop(o study.Opening, f Face) string {
 		return fmt.Sprintf("the number of holes is %d, expected %d or more", holes, o.Loop)
 	}
 	own, next := loopDistances(f, loops, o)
-	limit := sameHoleLimit * math.Sqrt(o.Witness.AreaM2)
-	if holes != o.Witness.Holes && !(own <= limit) {
-		return fmt.Sprintf("the number of holes was %d and is %d, and this hole is %.3g m from the selected place and size, expected %.3g m or less", o.Witness.Holes, holes, own, limit)
+	return changeOfDistance(*o.Witness, holes, own, next)
+}
+
+// changeOfDistance compares the distances of loopDistances with the limits for a face
+// that has this number of holes now.
+func changeOfDistance(w study.LoopWitness, holes int, own, next float64) string {
+	limit := sameHoleLimit * math.Sqrt(w.AreaM2)
+	if holes != w.Holes && !(own <= limit) {
+		return fmt.Sprintf("the number of holes was %d and is %d, and this hole is %.3g m from the selected place and size, expected %.3g m or less", w.Holes, holes, own, limit)
 	}
-	if holes > 1 && !(own < nearestLoopGap*next) {
+	otherIsSame := next <= limit && !(own <= limit)
+	if otherIsSame || (holes > 1 && !(own < nearestLoopGap*next)) {
 		return fmt.Sprintf("this hole is %.3g m from the selected place and size, and a different loop is %.3g m from them, expected this hole to be clearly the nearest", own, next)
 	}
 	return ""

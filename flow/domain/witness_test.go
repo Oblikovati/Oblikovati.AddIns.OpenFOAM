@@ -242,6 +242,32 @@ func TestWitnessFindsAHoleThatChangedPlacesWithTheOutline(t *testing.T) {
 	expectChanged(t, studyOfHoles(t, drilledPlate(10, 6), 1), now, "L0001")
 }
 
+// The two ends of the side are the outline and the hole, in the order of their sizes and,
+// for equal sizes, of their places. The selected end is at x = 100 mm. In both cases it
+// stays there and becomes loop 0, and the other end becomes loop 1.
+func TestWitnessFindsTheOtherEndOfACylinder(t *testing.T) {
+	side := func(place func(p domain.Point) domain.Point) domain.Face {
+		face := flowtest.FluidCylinder(0.010, 0.100, 16).Faces[0]
+		for i, p := range face.Vertices {
+			face.Vertices[i] = place(p)
+		}
+		return face
+	}
+	s := studyOfHoles(t, side(unturned), 1)
+	expectChanged(t, s, side(unturned))
+	for name, place := range map[string]func(p domain.Point) domain.Point{
+		"the selected end is 1 % larger": func(p domain.Point) domain.Point {
+			larger := 1 + 0.01*p[0]/0.100
+			return domain.Point{p[0], larger * p[1], larger * p[2]}
+		},
+		"turned by 180 degrees around the selected end": func(p domain.Point) domain.Point {
+			return domain.Point{0.200 - p[0], -p[1], p[2]}
+		},
+	} {
+		t.Run(name, func(t *testing.T) { expectChanged(t, s, side(place), "L0001") })
+	}
+}
+
 // A complete face has no number that can change.
 func TestAnOpeningOfACompleteFaceHasNoWitnessFinding(t *testing.T) {
 	small, large := flowtest.FluidCylinder(0.010, 0.100, 16), flowtest.FluidCylinder(0.050, 0.300, 16)
