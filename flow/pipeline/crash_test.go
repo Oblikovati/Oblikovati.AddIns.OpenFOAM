@@ -87,8 +87,9 @@ func TestAStartEndsTheProgramOfACrashedHost(t *testing.T) {
 
 func TestAProgramThatCannotBeEndedKeepsTheLock(t *testing.T) {
 	store := testStore(t)
+	t.Setenv("PATH", store.root) // without an engine
 	owner := lockOwner{Host: thisHost(t), Process: os.Getppid(), Start: "an older process",
-		Program: &foamrun.StartedProgram{Engine: filepath.Join(store.root, "docker"), Container: "flow-S1-solve-1"}}
+		Program: &foamrun.StartedProgram{Engine: "docker", Container: "flow-S1-solve-1"}}
 	leaveLock(t, store, owner)
 	for range 2 {
 		if _, err := store.Lock("S1"); err == nil || !strings.Contains(err.Error(), "flow-S1-solve-1") {

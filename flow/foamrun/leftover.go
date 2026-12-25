@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -81,14 +80,14 @@ func (g processGroup) killAll(process int, limit time.Duration) error {
 	return nil
 }
 
-// endLeftoverContainer accepts only a known engine, because the names come from a
-// file: no text from outside becomes a program.
+// endLeftoverContainer accepts only the bare name of a known engine, and the system
+// finds the program in PATH, as for a run. The names come from a file: a path from it
+// could start each program that somebody called docker.
 func endLeftoverContainer(ctx context.Context, p StartedProgram) error {
 	if p.Container == "" && p.Engine == "" {
 		return nil
 	}
-	engine := strings.TrimSuffix(filepath.Base(p.Engine), ".exe")
-	if !slices.Contains(containerEngines, engine) || !containerName.MatchString(p.Container) {
+	if !slices.Contains(containerEngines, p.Engine) || !containerName.MatchString(p.Container) {
 		return fmt.Errorf("container %q of the engine %q: expected a container name and one of the engines %s", p.Container, p.Engine, strings.Join(containerEngines, ", "))
 	}
 	if err := removeNamed(ctx, removeArguments(p.Engine, p.Container), containerLimit); err != nil {

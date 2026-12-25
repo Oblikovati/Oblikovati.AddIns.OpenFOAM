@@ -74,6 +74,17 @@ func TestContainerParallelCommand(t *testing.T) {
 	}
 }
 
+// EndLeftover accepts only the name of an engine. A run with a different one would thus
+// leave a container that the next start cannot end.
+func TestContainerRunsOnlyAnEngineThatCanEndALeftover(t *testing.T) {
+	for _, engine := range []string{"/usr/bin/docker", "./podman", "nerdctl", ""} {
+		_, err := newTestContainer(engine, 1000).Process(checkMeshRequest())
+		if err == nil || !strings.Contains(err.Error(), "docker, podman") {
+			t.Errorf("engine %q: got the error %v, want one that names the engines", engine, err)
+		}
+	}
+}
+
 func TestContainerNeedsARunName(t *testing.T) {
 	request := checkMeshRequest()
 	request.RunName = ""

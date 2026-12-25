@@ -226,13 +226,13 @@ func runWithBrokenEngine(t *testing.T, mode string, others ...string) []string {
 	t.Helper()
 	containers := t.TempDir()
 	t.Setenv(containerFolder, containers)
-	engine := childCommand(t, mode, "")[0]
+	engineCopy(t, mode)
 	for _, other := range others {
 		mark(containers, other, "")
 	}
 	request := checkMeshRequest()
 	request.CaseDir = t.TempDir()
-	spec, err := newTestContainer(engine, 1000).Process(request)
+	spec, err := newTestContainer("docker", 1000).Process(request)
 	if err != nil {
 		t.Fatal(err)
 	}

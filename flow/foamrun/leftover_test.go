@@ -132,7 +132,8 @@ func TestEndLeftoverKeepsADifferentProcessWithTheSameID(t *testing.T) {
 }
 
 // engineCopy is the test binary with the name of a container engine, because
-// EndLeftover starts no other program.
+// EndLeftover starts no other program. It is the only program in PATH, so that no test
+// can reach the engine of the computer.
 func engineCopy(t *testing.T, mode string) string {
 	t.Helper()
 	name := "docker"
@@ -153,6 +154,7 @@ func engineCopy(t *testing.T, mode string) string {
 	if err := errors.Join(err, target.Close()); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("PATH", filepath.Dir(path))
 	return path
 }
 
@@ -161,7 +163,8 @@ func TestEndLeftoverRemovesOnlyTheContainerWithThisName(t *testing.T) {
 	t.Setenv(containerFolder, containers)
 	mark(containers, "flow-S1-solve-1a", "")
 	mark(containers, "flow-S1-solve-1", "")
-	started := foamrun.StartedProgram{Engine: engineCopy(t, "in use"), Container: "flow-S1-solve-1"}
+	engineCopy(t, "in use")
+	started := foamrun.StartedProgram{Engine: "docker", Container: "flow-S1-solve-1"}
 	if err := foamrun.EndLeftover(context.Background(), started); err != nil {
 		t.Fatal(err)
 	}
@@ -171,10 +174,26 @@ func TestEndLeftoverRemovesOnlyTheContainerWithThisName(t *testing.T) {
 }
 
 func TestEndLeftoverNamesAContainerThatStays(t *testing.T) {
-	started := foamrun.StartedProgram{Engine: engineCopy(t, "fail"), Container: "flow-S1-solve-1"}
+	engineCopy(t, "fail")
+	started := foamrun.StartedProgram{Engine: "docker", Container: "flow-S1-solve-1"}
 	err := foamrun.EndLeftover(context.Background(), started)
 	if err == nil || !strings.Contains(err.Error(), "flow-S1-solve-1") || !strings.Contains(err.Error(), "no such thing") {
 		t.Fatalf("got the error %v, want one with the name and the message of the engine", err)
+	}
+}
+
+// A path in a lock file can lead to each program that has the name of an engine.
+func TestEndLeftoverStartsNoEngineFromAPath(t *testing.T) {
+	containers := t.TempDir()
+	t.Setenv(containerFolder, containers)
+	mark(containers, "flow-S1-solve-1", "")
+	path := engineCopy(t, "in use")
+	err := foamrun.EndLeftover(context.Background(), foamrun.StartedProgram{Engine: path, Container: "flow-S1-solve-1"})
+	if err == nil || !strings.Contains(err.Error(), strconv.Quote(path)) {
+		t.Errorf("got the error %v, want one that names the path %s", err, path)
+	}
+	if !marked(containers, "flow-S1-solve-1") {
+		t.Error("the program from the path of the lock file ran")
 	}
 }
 

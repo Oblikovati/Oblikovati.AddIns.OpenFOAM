@@ -6,12 +6,14 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"path"
+	"slices"
 	"strconv"
+	"strings"
 )
 
-// ContainerConfig describes one local image. Launcher is the path of the
-// OpenFOAM launcher inside the image, and UID and GID are those of the user.
+// ContainerConfig describes one local image. Engine is the bare name docker or podman,
+// which the system finds in PATH. Launcher is the path of the OpenFOAM launcher inside
+// the image, and UID and GID are those of the user.
 type ContainerConfig struct {
 	Engine, Image, Launcher string
 	UID, GID                int
@@ -48,8 +50,8 @@ func (c containerRuntime) Process(r Request) (ProcessSpec, error) {
 	if err != nil {
 		return ProcessSpec{}, err
 	}
-	if r.RunName == "" {
-		return ProcessSpec{}, errors.New(`run name "": expected a name for the container, to stop it`)
+	if err := c.checkNames(r); err != nil {
+		return ProcessSpec{}, err
 	}
 	// The random part makes sure that a stop or a removal by name never ends the
 	// container of another run, also when two runs have the same RunName.
@@ -65,6 +67,18 @@ func (c containerRuntime) Process(r Request) (ProcessSpec, error) {
 	}, nil
 }
 
+// checkNames refuses an engine that EndLeftover would refuse: the lock file of a run
+// keeps the engine, and after a crash the next start could not end the container.
+func (c containerRuntime) checkNames(r Request) error {
+	if !slices.Contains(containerEngines, c.config.Engine) {
+		return fmt.Errorf("container engine %q: expected one of %s, without a path", c.config.Engine, strings.Join(containerEngines, ", "))
+	}
+	if r.RunName == "" {
+		return errors.New(`run name "": expected a name for the container, to stop it`)
+	}
+	return nil
+}
+
 // removeArguments ends and removes a container in each state. Unlike a kill, it
 // also removes a container that its client made but did not start.
 func removeArguments(engine, name string) []string {
@@ -78,7 +92,7 @@ func (c containerRuntime) runArguments(name, caseDir string) []string {
 	argv := []string{c.config.Engine, "run", "--rm", "--pull=never", "--init", "--name", name, "--user", user}
 	// Rootless Podman maps the user to another ID inside the container, which
 	// cannot write the mounted case folder. keep-id keeps the ID.
-	if path.Base(c.config.Engine) == "podman" && c.config.UID != 0 {
+	if c.config.Engine == "podman" && c.config.UID != 0 {
 		argv = append(argv, "--userns=keep-id")
 	}
 	return append(argv, "--network", "none", "-e", "HOME="+CaseMount, "-v", caseDir+":"+CaseMount,
