@@ -31,7 +31,7 @@ const (
 	shaftRadius = 0.06
 	headRadius  = 0.15
 	headLength  = 0.35
-	labelGap    = 0.12
+	labelGap    = 0.10
 )
 
 // Arrow shows where the fluid goes through an opening, and how much.
@@ -107,14 +107,18 @@ func (a Arrow) shapes() []wire.GraphicsPrimitive {
 	if a.Label == "" {
 		return shapes
 	}
-	place := a.LengthM * (1 + labelGap)
-	if a.Inlet {
-		place = -a.LengthM * labelGap
-	}
 	return append(shapes, wire.GraphicsPrimitive{
-		Kind: "text", Text: a.Label, Anchor: centimetres(along(a.tail(), a.Direction, place)),
-		FontSize: labelPoints, ColorRole: a.role(), LabelCapsule: true,
+		Kind: "text", Text: a.Label, Anchor: centimetres(a.labelPlace()), FontSize: labelPoints, ColorRole: a.role(), LabelCapsule: true,
 	})
+}
+
+// labelPlace is above the middle of the arrow, along y as in the home view. The host starts a text at its anchor and goes to
+// the right of the window, so a text beside an end of the arrow can cover the arrow. The height
+// is that of the arrow in its direction, so the text is also free above a vertical one.
+func (a Arrow) labelPlace() domain.Point {
+	up, middle := a.Direction[1], along(a.tail(), a.Direction, a.LengthM/2)
+	height := math.Abs(up)/2 + headRadius*math.Sqrt(max(1-up*up, 0)) + labelGap
+	return along(middle, domain.Point{0, 1, 0}, height*a.LengthM)
 }
 
 // ringOfArrow is a circle around the axis of the arrow. Its place and radius are parts of the

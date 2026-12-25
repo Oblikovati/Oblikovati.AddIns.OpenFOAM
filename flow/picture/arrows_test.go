@@ -142,8 +142,8 @@ func TestMarksHaveLidsAndLabels(t *testing.T) {
 		t.Errorf("got a lid of %g cm, want 1", high-low)
 	}
 	labels := primitives(args, "text")
-	if len(labels) != 1 || labels[0].Text != "0 Pa" || len(labels[0].Anchor) != 3 || labels[0].Anchor[0] < 11.5 {
-		t.Errorf("got the labels %+v, want one with 0 Pa behind the tip", labels)
+	if len(labels) != 1 || labels[0].Text != "0 Pa" {
+		t.Errorf("got the labels %+v, want one with 0 Pa", labels)
 	}
 	desk := hosttest.NewDesk()
 	desk.AddPart("Pipe", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16))
@@ -152,5 +152,19 @@ func TestMarksHaveLidsAndLabels(t *testing.T) {
 	}
 	if empty := picture.Marks(nil, nil); len(empty.Nodes) != 0 {
 		t.Errorf("got %d nodes without an opening, want none", len(empty.Nodes))
+	}
+}
+
+// The host writes a text to the right of its anchor. Above the arrow, it covers no arrow with
+// any direction.
+func TestLabelIsAboveTheArrow(t *testing.T) {
+	for _, inlet := range []bool{true, false} {
+		for _, direction := range []domain.Point{{1, 0, 0}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}, {0.6, 0.8, 0}} {
+			args := picture.Marks([]picture.Arrow{{Direction: direction, LengthM: 0.01, Inlet: inlet, Label: "0 Pa"}}, nil)
+			_, top := span(primitives(args, "triangles")[0].Coordinates, 1)
+			if gap := primitives(args, "text")[0].Anchor[1] - top; gap < 0.05 || gap > 0.2 {
+				t.Errorf("inlet %v, direction %v: got the label %g cm above an arrow of 1 cm, want a small gap", inlet, direction, gap)
+			}
+		}
 	}
 }
