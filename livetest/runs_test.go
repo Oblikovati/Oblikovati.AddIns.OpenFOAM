@@ -155,6 +155,35 @@ func TestStopARun(t *testing.T) {
 	d.expectNoContainer()
 }
 
+// A document that was never saved cannot come back, so only the study that waits can stop its run.
+func TestStopTheRunOfAClosedDocument(t *testing.T) {
+	d := Open(t)
+	d.slowPipe()
+	first := d.activeDocument()
+	d.press(panels.CommandSolve)
+	d.waitForRows(5)
+	next := d.waterStudy(d.Pipe(10, 16, 100))
+	next.Study.ID = "SNEXT"
+	d.store(next)
+	d.WaitFor("the second study", solveLimit, func() bool {
+		state, shown := d.control("state")
+		return shown && state.Title == "Ready" && d.badge(panels.StudyRow("SNEXT")) != ""
+	})
+	d.press(panels.CommandSolve)
+	d.WaitFor("the waiting study", answerLimit, func() bool { return d.badge(panels.StudyRow("SNEXT")) == "Waiting" })
+	if _, shown := d.control("stopOther"); shown {
+		t.Error("got the button while the first document is open")
+	}
+	_, err := d.Client().Documents().Close(first, true)
+	d.check("close the first document without a save", err)
+	d.WaitFor("the button that stops the other run", answerLimit, func() bool { _, shown := d.control("stopOther"); return shown })
+	time.Sleep(inputPause)
+	d.Picture("waiting")
+	d.Mouse(1210, 270, LeftButton) // the button below the state
+	d.WaitFor("the run of the second study", stopLimit, func() bool { return d.badge(panels.StudyRow("SNEXT")) == "Solving" })
+	d.Picture("next")
+}
+
 func TestDeactivationDuringARun(t *testing.T) {
 	d := Open(t)
 	d.slowPipe()
