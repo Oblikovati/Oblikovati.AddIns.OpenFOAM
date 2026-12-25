@@ -6,6 +6,7 @@ package flowtest
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
@@ -28,7 +29,8 @@ func PipeSnapshot(innerDiameterM, outerDiameterM, lengthM float64, segments int)
 	}}
 }
 
-// PipeStudy is a complete study of water in the bore of a PipeSnapshot. All
+// PipeStudy is a complete study of water in the bore of a PipeSnapshot, or of a
+// different snapshot of this package with the faces "end-0" and "end-1". All
 // faces have a patch ID in the order of the snapshot. The condition "inlet" is on
 // the lid of end-0 and "outlet" on the lid of end-1. In a bore of 10 mm the mean
 // velocity is 2 mm/s, and thus the Reynolds number is 20.
@@ -90,13 +92,16 @@ func ring(diameterM, x float64, segments int) []domain.Point {
 // Files that the tests compare byte by byte contain these coordinates.
 func picometres(v float64) float64 { return math.Round(v*1e12) / 1e12 }
 
-// strip joins two rings. Its normal points away from the axis when the second
-// ring is at a larger x.
-func strip(key string, a, b []domain.Point) domain.Face {
-	face := domain.Face{Key: key, Vertices: append(append([]domain.Point{}, a...), b...)}
-	for i := range len(a) - 1 {
-		j := len(a) + i
-		face.Triangles = append(face.Triangles, [3]int{i, i + 1, j + 1}, [3]int{i, j + 1, j})
+// strip joins rings, or equal parts of rings, one after the other. Its normal points
+// away from the axis when each ring is farther along the pipe than the ring before it.
+func strip(key string, rings ...[]domain.Point) domain.Face {
+	face := domain.Face{Key: key, Vertices: slices.Concat(rings...)}
+	corners := len(rings[0])
+	for first := 0; first < corners*(len(rings)-1); first += corners {
+		for i := first; i < first+corners-1; i++ {
+			j := i + corners
+			face.Triangles = append(face.Triangles, [3]int{i, i + 1, j + 1}, [3]int{i, j + 1, j})
+		}
 	}
 	return face
 }
