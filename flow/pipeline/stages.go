@@ -73,7 +73,10 @@ func (r *caseRun) fitMesh(ctx context.Context) StageReport {
 		return failure(withFault("the patches of the mesh cannot be read", err))
 	}
 	r.listDryPatches(wet)
-	if report = r.checkPatches(wet); report.Outcome != Complete {
+	if report = r.checkPatches(wet); report.Outcome == Complete {
+		report = r.checkAreas()
+	}
+	if report.Outcome != Complete {
 		return report
 	}
 	return r.checkLayers(end.logPath, wet)

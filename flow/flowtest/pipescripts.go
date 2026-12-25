@@ -32,7 +32,7 @@ func PipeRunner(ranks int) *ScriptedRunner {
 	fields := map[string]string{"87/U": "velocity", "87/p": "pressure"}
 	return &ScriptedRunner{Scripts: map[string]Script{
 		"blockMesh":      {Log: completeLog},
-		"snappyHexMesh":  {Log: LayerLog(3, 100), Files: map[string]string{"constant/polyMesh/boundary": BoundaryFile("F0001 3720", "L0001 222", "L0002 206")}},
+		"snappyHexMesh":  {Log: LayerLog(3, 100), Files: MeshFiles(pipePatches()...)},
 		"checkMesh":      {Log: "Mesh stats\n    cells:            23124\n\nMesh OK.\n\nEnd\n\n"},
 		"decomposePar":   {Log: completeLog},
 		"simpleFoam":     {Log: SolverLog(true), Files: solverFiles(ranks)},

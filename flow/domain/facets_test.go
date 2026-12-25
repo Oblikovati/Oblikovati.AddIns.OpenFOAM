@@ -25,6 +25,22 @@ func TestFromCentimetresGivesMetresAndKeepsTheInput(t *testing.T) {
 	}
 }
 
+// The second polygon has an angle above 180 degrees, as a mesh face at a small face can.
+func TestPolygonArea(t *testing.T) {
+	for _, c := range []struct {
+		corners []domain.Point
+		want    float64
+	}{
+		{[]domain.Point{{0, 0, 3}, {2, 0, 3}, {2, 1, 3}, {0, 1, 3}}, 2},
+		{[]domain.Point{{0, 0, 0}, {0, 2, 0}, {0, 2, 2}, {0, 1, 2}, {0, 1, 1}, {0, 0, 1}}, 3},
+		{[]domain.Point{{0, 0, 0}, {1, 0, 0}}, 0},
+	} {
+		if got := domain.PolygonArea(c.corners); math.Abs(got-c.want) > 1e-12 {
+			t.Errorf("got the area %g of %v, want %g", got, c.corners, c.want)
+		}
+	}
+}
+
 func TestAreaOfAFace(t *testing.T) {
 	end := faceByKey(t, flowtest.FluidCylinder(0.010, 0.1, 64), "end-0")
 	if got, want := domain.Area(end), regularPolygonArea(0.005, 64); math.Abs(got-want) > 1e-12 {

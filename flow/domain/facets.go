@@ -119,6 +119,11 @@ func Area(f Face) float64 {
 	return sum
 }
 
+// PolygonArea is the area in m² of a closed polygon, in its mean plane.
+//
+//	areaM2 := domain.PolygonArea([]domain.Point{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}) // 1
+func PolygonArea(corners []Point) float64 { return loopNormal(corners).length() / 2 }
+
 // corners gives the triangles as points.
 func (f Face) corners() [][3]Point {
 	triangles := make([][3]Point, len(f.Triangles))

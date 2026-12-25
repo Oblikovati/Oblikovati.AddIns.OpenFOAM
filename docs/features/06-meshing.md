@@ -45,6 +45,7 @@
 
 - The report shows cells, non-orthogonality, skewness, and the text of each failed check. Failed cells show at their position.
 - The mesh stage is **Complete** only if `checkMesh` accepts the mesh, all expected patches exist, and each has faces.
+- A patch whose area is more than 5 % different from the area of its CAD face or lid is a visible warning, with the worst patch first. Faces that go through an opening do not count.
 - A mesh that `checkMesh` does not accept can run only after a confirmation. The results then show this fact.
 
 ---
