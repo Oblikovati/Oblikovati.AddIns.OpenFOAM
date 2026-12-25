@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,6 +97,33 @@ func TestExportNeedsNoRuntime(t *testing.T) {
 	script, err := os.ReadFile(filepath.Join(folder, "Allrun"))
 	if err != nil || !strings.Contains(string(script), "mpirun -np 2 simpleFoam -parallel") {
 		t.Fatalf("got %v and %s", err, script)
+	}
+}
+
+// An export is for other persons and computers. The report of a run and the label of
+// the runtime, which has a path of this computer, stay in the case store.
+func TestExportHasNothingOfARun(t *testing.T) {
+	b := newBench(t)
+	b.expect(t, 0, "native 2612", "", "run", b.study, b.snapshot)
+	if _, err := os.Stat(filepath.Join(b.store, "S1", "flowReport.json")); err != nil {
+		t.Fatalf("got %v, want the report of the run in the store", err)
+	}
+	folder := filepath.Join(b.directory, "out")
+	b.expect(t, 0, `"folder":`, "", "export", b.study, b.snapshot, folder)
+	files := 0
+	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		files++
+		raw, err := os.ReadFile(path)
+		if entry.Name() == "flowReport.json" || strings.Contains(string(raw), "native 2612") || strings.Contains(string(raw), root2612) {
+			t.Errorf("the export has %s with a report or the label of the runtime", path)
+		}
+		return err
+	})
+	if err != nil || files < 15 {
+		t.Fatalf("got %d files and the error %v, want a complete case", files, err)
 	}
 }
 
