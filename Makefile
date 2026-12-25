@@ -15,7 +15,7 @@ WASM := build/oblikovati-flow.wasm
 ABI_SYMBOLS := ObkAddInId ObkAddInManifest ObkAddInApiMajor ObkAddInApiMinor ObkAddInActivate \
 	ObkAddInDeactivate ObkAddInNotify ObkAddInAutomation ObkFree
 
-.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers cover lint spdx docs-lint
+.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers test-live cover lint spdx docs-lint
 
 gate: spdx lint test cover symbols build-wasm cross test-wasm docs-lint ## Run every local check
 
@@ -64,6 +64,14 @@ test-solvers: export FLOW_RUNTIME ?=
 test-solvers: export FLOW_WINDOW ?=
 test-solvers: ## Run the tests that start OpenFOAM: FLOW_RUNTIME="<label>" [FLOW_WINDOW=<API number>]
 	go test -tags solvers -count=1 -v -timeout 60m ./solvertest/...
+
+# FLOW_DESKTOP is the desktop program. The tests start one window for each test and need a
+# display. FLOW_RUNTIME is for the tests that solve. FLOW_LIVE_OUT gets the pictures.
+test-live: export FLOW_DESKTOP ?=
+test-live: export FLOW_RUNTIME ?=
+test-live: export FLOW_LIVE_OUT ?= $(CURDIR)/build/live
+test-live: build ## Run the tests in the desktop: FLOW_DESKTOP=<program> FLOW_RUNTIME="<label>" [FLOW_LIVE_OUT=<folder>]
+	go test -tags live -count=1 -v -timeout 30m ./livetest/...
 
 cover: ## Fail if the coverage of ./flow/... is below $(COVER_MIN) %
 	@if [ -z "$$(find flow -name '*.go' 2>/dev/null)" ]; then \

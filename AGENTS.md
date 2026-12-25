@@ -36,6 +36,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
+| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys |
 
 **Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `pipeline`, `session`, and the root use it. `session` uses `hostlink` and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
@@ -57,8 +58,19 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `make spdx` | SPDX header of each Go file |
 | `make docs-lint` | markdownlint |
 | `make test-solvers` | tests that start OpenFOAM |
+| `make test-live` | tests in the real desktop |
 
 `make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612. The solver tests pass on both; the v2612 runtime was our own build of the official source tag, so run them again on v2612 when an official package exists ([verification](docs/verification/laminar-pipe.md)). The sampling tests fail with v2512, because it writes a wrong byte count.
+
+`make test-live` needs `FLOW_DESKTOP=<program>`, the absolute path of the desktop, and `FLOW_RUNTIME="<label>"` for the tests that solve. It builds the add-in first. The pictures go to `FLOW_LIVE_OUT=<folder>`, or to `build/live` without it. Look at each picture after a run. The tests run only on Linux. They need `xdotool` and a display of their own, and they do not start one. Use the script of the host and the software Vulkan driver:
+
+```sh
+<host>/tools/with-xvfb.sh -- env -u WAYLAND_DISPLAY \
+  VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+  make test-live FLOW_DESKTOP=<host>/target/release/oblikovati FLOW_RUNTIME="docker 2606 opencfd/openfoam-run:2606"
+```
+
+Each live test starts its own desktop with its own settings, case store, and add-in folder. Use Docker or an installation as the runtime: Podman keeps the images of a user below `XDG_DATA_HOME`, and the harness changes this folder. `make gate` does not run the live tests and the solver tests, but it compiles and lints them.
 
 The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand. Only `build`, `test-race`, and `lint` use `CGO_ENABLED=1`. They need a C compiler, and the target `header` copies the C header from the API module into `include/` (not in git).
 
@@ -70,8 +82,8 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
    - **Gate:** `make test` and `make lint` pass, coverage is above 80 %, and duplication is below 3 %.
 3. **Prove it with OpenFOAM.** Add or extend a case in `solvertest/`.
    - **Gate:** `make test-solvers` passes on all versions in the window. Do not change a limit to make a test pass.
-4. **Connect the host** (from plan 2) and drive the workflow with `Oblikovati.AddIns.MCPBridge`.
-   - **Gate:** the live test passes, and the screenshots show no defect.
+4. **Connect the host** (from plan 2) and drive the workflow in the desktop. Add or extend a test in `livetest/`.
+   - **Gate:** `make test-live` passes, and the pictures show no defect.
 
 ## Context Pointers
 
