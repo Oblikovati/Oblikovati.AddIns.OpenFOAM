@@ -46,6 +46,17 @@ func TestAWallThatMovesOnItselfIsAccepted(t *testing.T) {
 	}
 }
 
+// With a speed of 0 it is a wall without slip, and nothing goes through it.
+func TestAMovingWallThatStandsCanHaveEachDirection(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	s := flowtest.PipeStudy(snap)
+	s.Conditions = append(s.Conditions, study.Condition{ID: "belt", Kind: study.ConditionMovingWall, Patch: "F0001",
+		Value: study.Quantity{Unit: "mm/s"}, Direction: [3]float64{0, 1, 0}})
+	if _, err := casegen.NewInput(s, snap, 1); err != nil {
+		t.Errorf("got the error %v, want none for a speed of 0", err)
+	}
+}
+
 // The check of the direction needs a direction, and the study already says what is wrong.
 func TestAWallWithoutADirectionHasOneFinding(t *testing.T) {
 	_, err := inputWithBelt("F0001", [3]float64{})

@@ -21,7 +21,7 @@ const codeNotTangent = "condition.notTangent"
 func checkWallMotion(s study.Study, snap domain.Snapshot) []study.Finding {
 	var findings []study.Finding
 	for _, c := range s.Conditions {
-		if c.Kind != study.ConditionMovingWall {
+		if c.Kind != study.ConditionMovingWall || c.Value.Value == 0 { // a wall that stands moves nothing
 			continue
 		}
 		face := faceWithPatch(s, snap, c.Patch)
