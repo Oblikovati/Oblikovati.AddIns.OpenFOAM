@@ -80,10 +80,9 @@ func TestReadFacetsGivesEachFaceItsTriangles(t *testing.T) {
 
 func TestReadFacetsGivesTheAxesInMetres(t *testing.T) {
 	desk, want := pipeDesk()
-	desk.FailNext(wire.MethodBodyFaceGeometry, "the kernel has no answer")
 	got := readPipe(t, desk)
-	if got.Faces[0].Axis != nil {
-		t.Errorf("got the axis %v for the failed face, want none", got.Faces[0].Axis)
+	if axis := got.Faces[0].Axis; axis == nil || !isNear(axis.Origin[0], 0.02) {
+		t.Errorf("got the axis %v, want the origin at 0.02 m", axis)
 	}
 	if axis := got.Faces[1].Axis; axis == nil || *axis != *want.Faces[1].Axis {
 		t.Errorf("got the axis %v, want %v", axis, want.Faces[1].Axis)
@@ -91,8 +90,21 @@ func TestReadFacetsGivesTheAxesInMetres(t *testing.T) {
 	if got.Faces[2].Axis != nil || got.Faces[3].Axis != nil {
 		t.Error("got an axis for a flat face, want none")
 	}
-	if axis := readPipe(t, desk).Faces[0].Axis; axis == nil || !isNear(axis.Origin[0], 0.02) {
-		t.Errorf("got the axis %v, want the origin at 0.02 m", axis)
+}
+
+// A lost axis would change the check of a moving wall, so it is never left out in silence.
+func TestReadFacetsNamesTheFaceWithoutGeometry(t *testing.T) {
+	desk, _ := pipeDesk()
+	body := onlyBody(t, hostlink.New(desk))
+	refused := cannedHost{desk, map[string]string{wire.MethodBodyFaceGeometry: `{"surface":{"kind":"cylinder","origin":[0,0,0]}}`}}
+	desk.FailNext(wire.MethodBodyFaceGeometry, "the kernel has no answer")
+	for text, host := range map[string]client.Caller{"the kernel has no answer": desk, "3 numbers": refused} {
+		_, err := hostlink.New(host).ReadFacets(body, 0.01)
+		for _, part := range []string{text, `"bore"`, `"Solid1"`} {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Errorf("got the error %v, want the text %s", err, part)
+			}
+		}
 	}
 }
 
@@ -106,8 +118,11 @@ func TestGeometryIndexSkipsSurfaceBodies(t *testing.T) {
 		t.Fatalf("got %+v, want the pipe with the index 1 and the geometry index 0", body)
 	}
 	snap, err := l.ReadFacets(body, 0.01)
-	if err != nil || snap.Faces[0].Axis == nil || len(snap.Faces) != 4 {
-		t.Errorf("got %d faces, the axis %v, and the error %v, want the 4 faces of the pipe with an axis", len(snap.Faces), snap.Faces[0].Axis, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Faces) != 4 || snap.Faces[0].Axis == nil {
+		t.Errorf("got %+v, want the 4 faces of the pipe with an axis on the bore", snap.Faces)
 	}
 }
 
@@ -258,8 +273,12 @@ func TestToleranceFollowsTheSmallestOpening(t *testing.T) {
 		"no opening":     {study.New("S1", "Empty"), []float64{first}},
 	} {
 		host := &toleranceLog{Caller: desk}
-		if _, err := hostlink.New(host).ReadForStudy(c.s, "pipe"); err != nil {
+		read, err := hostlink.New(host).ReadForStudy(c.s, "pipe")
+		if err != nil {
 			t.Fatal(err)
+		}
+		if bore := read.Faces[0]; !isNear(domain.Area(bore), domain.Area(snap.Faces[0])) || bore.Axis == nil || !isNear(bore.Axis.Origin[0], 0.02) {
+			t.Errorf("%s: got a bore of %g m² with the axis %v, want %g m² and the axis from 0.02 m", name, domain.Area(bore), bore.Axis, domain.Area(snap.Faces[0]))
 		}
 		if !slices.EqualFunc(host.tolerances, c.want, func(a, b float64) bool { return math.Abs(a-b) <= 1e-9*b }) {
 			t.Errorf("%s: got the tolerances %v cm, want %v cm", name, host.tolerances, c.want)

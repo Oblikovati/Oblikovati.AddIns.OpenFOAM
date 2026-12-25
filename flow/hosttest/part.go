@@ -17,6 +17,8 @@ const (
 	solidBody           = "solid"
 	surfaceBody         = "surface"
 	centimetresPerMetre = 100
+	// sameLength is the largest difference of two equal lengths, as a part of the size.
+	sameLength = 1e-6
 )
 
 // deskBody has its faces in centimetres.
@@ -178,10 +180,13 @@ func (d *Desk) faceGeometry(args wire.BodyFaceGeometryArgs) (wire.BodyFaceGeomet
 	return wire.BodyFaceGeometryResult{Surface: surfaceOf(faces[i])}, nil
 }
 
-// surfaceOf gives the kind "bspline" to a face without an axis, because the snapshot does
-// not tell more. A face with an axis is a cylinder when all vertices have one distance from
-// the axis. The cone has no half angle.
+// surfaceOf gives the kind "bspline" to a curved face without an axis, because the snapshot
+// does not tell more. A curved face with an axis is a cylinder when all vertices have one
+// distance from the axis. The cone has no half angle.
 func surfaceOf(f domain.Face) types.BrepSurfaceDef {
+	if normal, flat := planeNormal(f); flat {
+		return types.BrepSurfaceDef{Kind: "plane", Origin: f.Vertices[0][:], Normal: normal[:]}
+	}
 	if f.Axis == nil {
 		return types.BrepSurfaceDef{Kind: "bspline"}
 	}
@@ -191,10 +196,31 @@ func surfaceOf(f domain.Face) types.BrepSurfaceDef {
 		nearest, farthest = min(nearest, radius), max(farthest, radius)
 	}
 	surface := types.BrepSurfaceDef{Kind: "cylinder", Origin: f.Axis.Origin[:], Axis: f.Axis.Direction[:], Radius: farthest}
-	if farthest-nearest > 1e-6*farthest {
+	if farthest-nearest > sameLength*farthest {
 		surface.Kind = "cone"
 	}
 	return surface
+}
+
+// planeNormal gives the normal with the length 1, and false when a vertex is not in the
+// plane of the others.
+func planeNormal(f domain.Face) (domain.Point, bool) {
+	var sum domain.Point
+	for _, t := range f.Triangles {
+		a, b, c := f.Vertices[t[0]], f.Vertices[t[1]], f.Vertices[t[2]]
+		for i := range sum {
+			j, k := (i+1)%3, (i+2)%3
+			sum[i] += (b[j]-a[j])*(c[k]-a[k]) - (b[k]-a[k])*(c[j]-a[j])
+		}
+	}
+	size := math.Hypot(math.Hypot(sum[0], sum[1]), sum[2])
+	if size == 0 {
+		return domain.Point{}, false
+	}
+	normal := domain.Point{sum[0] / size, sum[1] / size, sum[2] / size}
+	limit := sameLength * math.Sqrt(size)
+	outside := func(v domain.Point) bool { return math.Abs(domain.PlaneDistance(v, f.Vertices[0], normal)) > limit }
+	return normal, !slices.ContainsFunc(f.Vertices, outside)
 }
 
 func axisDistance(axis domain.Axis, p domain.Point) float64 {

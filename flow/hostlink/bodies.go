@@ -88,7 +88,7 @@ func (l Link) ReadFacets(b Body, toleranceCM float64) (domain.Snapshot, error) {
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	return l.withAxes(b, faces), nil
+	return l.withAxes(b, faces)
 }
 
 // ReadForStudy gives the facets that are fine enough for the smallest opening of a study.
@@ -113,7 +113,7 @@ func (l Link) ReadForStudy(s study.Study, bodyKey string) (domain.Snapshot, erro
 	if diameterM := smallestOpening(s, domain.FromCentimetres(b.Key, faces)); diameterM > 0 {
 		return l.ReadFacets(b, facetError*diameterM*centimetresPerMetre)
 	}
-	return l.withAxes(b, faces), nil
+	return l.withAxes(b, faces)
 }
 
 // diagonalCM does not come from facets, so it does not depend on an earlier tolerance.
@@ -156,26 +156,35 @@ func openingDiameter(snap domain.Snapshot, o study.Opening) float64 {
 }
 
 // withAxes takes the faces in centimetres.
-func (l Link) withAxes(b Body, faces []domain.Face) domain.Snapshot {
+func (l Link) withAxes(b Body, faces []domain.Face) (domain.Snapshot, error) {
 	for i := range faces {
-		faces[i].Axis = l.axis(b, faces[i].Key)
+		axis, err := l.axis(b, faces[i].Key)
+		if err != nil {
+			return domain.Snapshot{}, fmt.Errorf("read the geometry of face %q of body %q: %w", faces[i].Key, b.Name, err)
+		}
+		faces[i].Axis = axis
 	}
-	return domain.FromCentimetres(b.Key, faces)
+	return domain.FromCentimetres(b.Key, faces), nil
 }
 
-// axis is nil for a face that is no cylinder and no cone, and also when the host gives no
-// geometry. The checks of a motion then use the facets, which is less exact.
-func (l Link) axis(b Body, faceKey string) *domain.Axis {
+// axis is nil only for a face that is no cylinder and no cone. The host has an answer for
+// each kind of surface, so an error is never a normal "no axis". Without the axis, the check
+// of a moving wall would use the facets, which is less exact, and nobody would know.
+func (l Link) axis(b Body, faceKey string) (*domain.Axis, error) {
 	read, err := l.host.Body().FaceGeometry(wire.BodyFaceGeometryArgs{BodyIndex: b.GeometryIndex, BodyKey: b.Key, FaceKey: faceKey})
-	if err != nil || (read.Surface.Kind != "cylinder" && read.Surface.Kind != "cone") {
-		return nil
+	if err != nil {
+		return nil, err
 	}
-	origin, originOK := place(read.Surface.Origin)
-	direction, directionOK := place(read.Surface.Axis)
+	surface := read.Surface
+	if surface.Kind != "cylinder" && surface.Kind != "cone" {
+		return nil, nil
+	}
+	origin, originOK := place(surface.Origin)
+	direction, directionOK := place(surface.Axis)
 	if !originOK || !directionOK {
-		return nil
+		return nil, fmt.Errorf("the %s has the origin %v and the axis %v, expected 3 numbers for each", surface.Kind, surface.Origin, surface.Axis)
 	}
-	return &domain.Axis{Origin: origin, Direction: direction}
+	return &domain.Axis{Origin: origin, Direction: direction}, nil
 }
 
 func place(coordinates []float64) (domain.Point, bool) {

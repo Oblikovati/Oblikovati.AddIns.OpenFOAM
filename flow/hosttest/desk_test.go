@@ -5,6 +5,7 @@ package hosttest_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -113,14 +114,36 @@ func TestReplacedGeometryKeepsTheOtherBodies(t *testing.T) {
 func TestFaceGeometryHasTheKindOfTheFace(t *testing.T) {
 	snap := smallPipe()
 	axis := domain.Axis{Direction: domain.Point{1, 0, 0}}
-	snap.Faces[0].Axis, snap.Faces[2].Axis = &axis, &axis // a ring at one end is a flat cone
+	cone := snap.Faces[0]
+	cone.Key, cone.Axis, cone.Vertices = "cone", &axis, slices.Clone(cone.Vertices)
+	for i, v := range cone.Vertices {
+		cone.Vertices[i] = domain.Point{v[0], v[1] * (1 + v[0]), v[2] * (1 + v[0])}
+	}
+	snap.Faces[0].Axis = &axis
+	snap.Faces = append(snap.Faces, cone)
 	desk := hosttest.NewDesk()
 	desk.AddPart("Pipe", snap)
-	for key, want := range map[string]string{"bore": "cylinder", "end-0": "cone", "end-1": "bspline"} {
+	for key, want := range map[string]string{"bore": "cylinder", "cone": "cone", "outer": "bspline", "end-0": "plane", "end-1": "plane"} {
 		got, err := client.New(desk).Body().FaceGeometry(wire.BodyFaceGeometryArgs{FaceKey: key})
 		if err != nil || got.Surface.Kind != want {
 			t.Errorf("%s: got the kind %q and the error %v, want %q", key, got.Surface.Kind, err, want)
 		}
+	}
+}
+
+func TestPlaneHasAPlaceAndANormal(t *testing.T) {
+	desk := hosttest.NewDesk()
+	desk.AddPart("Pipe", smallPipe())
+	got, err := client.New(desk).Body().FaceGeometry(wire.BodyFaceGeometryArgs{FaceKey: "end-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plane := got.Surface
+	if len(plane.Origin) != 3 || math.Abs(plane.Origin[0]-10) > 1e-9 || len(plane.Axis) != 0 {
+		t.Errorf("got the origin %v and the axis %v, want a point at x = 10 cm and no axis", plane.Origin, plane.Axis)
+	}
+	if len(plane.Normal) != 3 || math.Abs(math.Abs(plane.Normal[0])-1) > 1e-9 {
+		t.Errorf("got the normal %v, want the x direction with the length 1", plane.Normal)
 	}
 }
 

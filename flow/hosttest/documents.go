@@ -40,14 +40,18 @@ func (d *Desk) addInterest(args wire.AddDocumentInterestArgs) error {
 	if record.InterestType == 0 {
 		record.InterestType = types.Interested
 	}
-	records := slices.Clone(part.interests)
+	d.editInterests(part, withRecord(part.interests, record))
+	return nil
+}
+
+// withRecord gives a new list, because the undo steps hold the old one.
+func withRecord(records []types.DocumentInterestRecord, record types.DocumentInterestRecord) []types.DocumentInterestRecord {
+	records = slices.Clone(records)
 	if i := interestIndex(records, record.ClientID, record.Name); i >= 0 {
 		records[i] = record
-	} else {
-		records = append(records, record)
+		return records
 	}
-	d.editInterests(part, records)
-	return nil
+	return append(records, record)
 }
 
 func checkInterest(record types.DocumentInterestRecord) error {
