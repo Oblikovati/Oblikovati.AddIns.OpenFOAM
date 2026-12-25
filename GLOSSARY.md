@@ -33,7 +33,7 @@ The volume that the fluid fills. Its kind is **Internal**, **External**, or **Fl
 _Avoid_: Control volume, enclosure, region
 
 **Opening**:
-A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**. The face can be the one around the opening, or the wall of the channel that ends there.
+A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**. The face can be the one around the opening, or the wall of the channel that ends there. The add-in refuses a loop that cannot be an end of a channel, but it accepts a loop inside the part where the channel goes into a wider chamber.
 _Avoid_: Port (Generative uses this word), hole, vent
 
 **Lid**:

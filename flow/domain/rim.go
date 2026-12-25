@@ -27,7 +27,8 @@ const (
 	// It is far above rounding errors, and far below the angle of a facet of a round edge.
 	flatAngle = 1e-3
 	// convexAngle is how much more than a half turn the empty space at an opening has. The
-	// facets of a round edge have more. Two parts of one channel have 0 in the mean.
+	// facets of a round edge have more. Two parts of one channel with the same width have 0 in
+	// the mean.
 	convexAngle = math.Pi / 180
 	// equalAngle is the largest difference of two equal angles, from rounding errors.
 	equalAngle = 1e-6
@@ -119,8 +120,9 @@ func (s angleSum) mean() float64 {
 
 // isWall tells if the face of the loop is the wall of the channel, and not a face around the
 // opening. The fluid is on the side of the lid with the smaller angle, because the space there
-// is narrower: outside the part, the space opens. With equal angles, as at a sharp edge in the
-// middle of a channel, the face counts as one around the opening.
+// is narrower: outside the part, the space opens. The same is true where a port goes into a wider
+// chamber of the part, and the side of the port then counts as the fluid. With equal angles, as
+// at a sharp edge in the middle of a channel, the face counts as one around the opening.
 //
 // The geometry of the face alone cannot give the answer. A countersink around a bore and a bore
 // that becomes wider can be the same cone, with the fluid on different sides of the same rim.
@@ -142,7 +144,11 @@ func isFlatAngle(angle float64) bool { return min(angle, 2*math.Pi-angle) < flat
 //   - The solid is in the plane of the lid, as at the foot of a boss. The angles then go through
 //     the solid and are more than a full turn.
 //   - The solid goes around the rim, as between a hole and its bottom, or the rim is between two
-//     parts of one channel. The angles are then a half turn or less.
+//     parts of one channel with the same width. The angles are then a half turn or less.
+//
+// The rule looks only at the angles. It thus also accepts a rim inside the part where a port goes
+// into a wider chamber: there the space opens in the same way as outside the part. The user sees
+// the lid and its arrow, and must not select such a rim.
 func (a rimAngles) isOpening() bool {
 	empty := a.own + a.other
 	return !a.isOnOwnFace() && !a.isOnNeighbour() && empty > math.Pi+convexAngle && empty < 2*math.Pi
