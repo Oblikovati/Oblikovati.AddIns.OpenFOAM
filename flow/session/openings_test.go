@@ -168,6 +168,10 @@ func (b bench) expectInlet(face string, value study.Quantity) {
 func TestTwoClicksMakeAReadyStudy(t *testing.T) {
 	picking(t, hexPipe(), func(b bench) {
 		b.addOpening("Flow.AddInlet", end0, "0.01")
+		b.expectBadge(panels.StudyRow("S1"), "1 missing")
+		if got := b.missing(); !slices.Equal(got, []string{"Add an outlet."}) {
+			t.Errorf("got the texts %q with an inlet, want only the outlet", got)
+		}
 		b.addOpening("Flow.AddOutlet", end1, "")
 		s := b.onlyStudy()
 		if len(s.Conditions) != 2 || s.Conditions[1].Kind != study.ConditionPressureOutlet || s.Conditions[1].Value != (study.Quantity{Unit: "Pa"}) || s.Conditions[0].ID == s.Conditions[1].ID {

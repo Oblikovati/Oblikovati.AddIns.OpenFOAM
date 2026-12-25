@@ -43,10 +43,22 @@ var checkCases = []checkCase{
 	{"no fluid", func(s *study.Study) { s.Fluid = study.Fluid{} }, []string{"fluid.missing fluid"}},
 	{"infinite viscosity", func(s *study.Study) { s.Fluid.KinematicViscosityM2S = math.Inf(1) },
 		[]string{"fluid.missing fluid"}},
-	{"one opening", func(s *study.Study) {
+	{"no opening", func(s *study.Study) { s.Openings, s.Conditions = nil, nil },
+		[]string{"opening.noInlet openings", "opening.noOutlet openings"}},
+	{"only an outlet", func(s *study.Study) {
 		s.RemoveOpening("L0001")
 		s.Conditions = s.Conditions[1:]
-	}, []string{"opening.tooFew openings"}},
+	}, []string{"opening.noInlet openings"}},
+	{"only an inlet", func(s *study.Study) {
+		s.RemoveOpening("L0002")
+		s.Conditions = s.Conditions[:1]
+	}, []string{"opening.noOutlet openings"}},
+	{"only an opening without a condition", func(s *study.Study) {
+		s.RemoveOpening("L0002")
+		s.Conditions = nil
+	}, []string{"condition.missing L0001", "opening.tooFew openings"}},
+	{"an inlet and an opening without a condition", func(s *study.Study) { s.Conditions = s.Conditions[:1] },
+		[]string{"condition.missing L0002"}},
 	{"opening without condition", func(s *study.Study) { s.AddOpening("end-2", 1) },
 		[]string{"condition.missing L0003"}},
 	{"wall on an opening", func(s *study.Study) { s.Conditions[0].Kind = study.ConditionSlipWall },

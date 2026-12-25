@@ -28,6 +28,8 @@ const CodeMeshRange = "mesh.range"
 const (
 	CodeFluidMissing        = "fluid.missing"
 	CodeOpeningTooFew       = "opening.tooFew"
+	CodeOpeningNoInlet      = "opening.noInlet"
+	CodeOpeningNoOutlet     = "opening.noOutlet"
 	CodeConditionMissing    = "condition.missing"
 	CodeConditionDuplicate  = "condition.duplicate"
 	CodeConditionPatch      = "condition.unknownPatch"
@@ -139,13 +141,9 @@ func isPositive(v float64) bool {
 }
 
 func checkOpenings(s Study) []Finding {
-	var findings []Finding
-	if len(s.Openings) < 2 {
-		message := fmt.Sprintf("the study has %d openings: expected 2 or more", len(s.Openings))
-		findings = append(findings, Finding{CodeOpeningTooFew, "openings", message})
-	}
+	findings := checkOpeningCount(s)
 	for _, o := range s.Openings {
-		if !slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == o.Patch && isFlow(c.Kind) }) {
+		if !s.hasFlow(o.Patch) {
 			message := fmt.Sprintf("opening %s has no condition: expected an inlet or an outlet", o.Patch)
 			findings = append(findings, Finding{CodeConditionMissing, string(o.Patch), message})
 		}
@@ -153,10 +151,40 @@ func checkOpenings(s Study) []Finding {
 	return findings
 }
 
+// checkOpeningCount names only what is missing, so that the number of the findings is the
+// number of the openings that the user must still add. Two openings can be two inlets with
+// different total pressures, so it does not judge a study with two or more.
+func checkOpeningCount(s Study) []Finding {
+	if len(s.Openings) >= 2 {
+		return nil
+	}
+	if len(s.Openings) == 1 && !s.hasFlow(s.Openings[0].Patch) {
+		return []Finding{{CodeOpeningTooFew, "openings", "the study has 1 opening: expected 2 or more"}}
+	}
+	hasInlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isInlet(c.Kind) })
+	hasOutlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isFlow(c.Kind) && !isInlet(c.Kind) })
+	var findings []Finding
+	if !hasInlet {
+		findings = append(findings, Finding{CodeOpeningNoInlet, "openings", "no opening is an inlet: expected one where fluid enters"})
+	}
+	if !hasOutlet {
+		findings = append(findings, Finding{CodeOpeningNoOutlet, "openings", "no opening is an outlet: expected one where fluid leaves"})
+	}
+	return findings
+}
+
+// hasFlow tells if an opening has a condition for fluid that enters or leaves.
+func (s Study) hasFlow(patch PatchID) bool {
+	return slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && isFlow(c.Kind) })
+}
+
 // isFlow tells if fluid can pass through a patch with this condition.
 func isFlow(kind ConditionKind) bool {
 	return kind == ConditionFlowRateInlet || kind == ConditionVelocityInlet || isPressure(kind)
 }
+
+// isInlet tells if fluid enters through a patch with this condition.
+func isInlet(kind ConditionKind) bool { return isFlow(kind) && kind != ConditionPressureOutlet }
 
 func isPressure(kind ConditionKind) bool {
 	return kind == ConditionTotalPressureInlet || kind == ConditionPressureOutlet
@@ -269,7 +297,13 @@ func checkDirection(c Condition) []Finding {
 	return []Finding{{CodeConditionDirection, c.ID, message}}
 }
 
+// checkPressureReference waits until each opening has its condition. A missing opening or
+// condition has its own finding, and its repair can bring the pressure.
 func checkPressureReference(s Study) []Finding {
+	isUnset := func(o Opening) bool { return !s.hasFlow(o.Patch) }
+	if len(s.Openings) < 2 || slices.ContainsFunc(s.Openings, isUnset) {
+		return nil
+	}
 	for _, c := range s.Conditions {
 		if s.hasOpening(c.Patch) && isPressure(c.Kind) {
 			return nil

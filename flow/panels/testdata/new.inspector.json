@@ -17,7 +17,7 @@
   {
    "kind": 17,
    "id": "state",
-   "text": "Select a fluid, or give a density and a viscosity above 0.\nAdd an inlet and an outlet.\nOne opening needs a pressure. Make one opening an outlet with a pressure.",
+   "text": "Select a fluid, or give a density and a viscosity above 0.\nAdd an inlet.\nAdd an outlet.",
    "title": "3 missing",
    "calloutSeverity": 2
   },

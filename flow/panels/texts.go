@@ -29,7 +29,9 @@ const (
 // findingTexts tells the user what to do. The messages of the engine name internal IDs.
 var findingTexts = map[string]string{
 	study.CodeFluidMissing:        "Select a fluid, or give a density and a viscosity above 0.",
-	study.CodeOpeningTooFew:       "Add an inlet and an outlet.",
+	study.CodeOpeningTooFew:       "Add one more opening. The fluid must enter and leave.",
+	study.CodeOpeningNoInlet:      "Add an inlet.",
+	study.CodeOpeningNoOutlet:     "Add an outlet.",
 	study.CodeConditionMissing:    "This opening has no condition. Remove it, or add an inlet or an outlet here.",
 	study.CodeConditionDuplicate:  "This opening has two conditions. Remove it and select it again.",
 	study.CodeConditionPatch:      "The opening of a condition is not in the study.",

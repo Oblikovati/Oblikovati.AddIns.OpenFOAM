@@ -198,9 +198,8 @@ func TestDraftGoesAwayWithItsOpening(t *testing.T) {
 			t.Fatalf("got the texts %q, want only the draft of the outlet", got)
 		}
 		b.menu(panels.OpeningRow("S1", "L0002"), "remove")
-		want := []string{"Add an inlet and an outlet.", "One opening needs a pressure. Make one opening an outlet with a pressure."}
-		if got := b.missing(); !slices.Equal(got, want) {
-			t.Errorf("got the texts %q after the removal, want %q", got, want)
+		if got := b.missing(); !slices.Equal(got, []string{"Add an outlet."}) {
+			t.Errorf("got the texts %q after the removal, want only the outlet", got)
 		}
 		b.desk.Undo()
 		b.flow.Settle()

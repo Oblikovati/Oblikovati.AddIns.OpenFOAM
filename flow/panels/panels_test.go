@@ -259,7 +259,7 @@ func findControl(controls []wire.PanelControlSpec, id string) *wire.PanelControl
 func TestEachFindingHasATextForTheUser(t *testing.T) {
 	s := readyStudy()
 	codes := []string{
-		study.CodeFluidMissing, study.CodeOpeningTooFew, study.CodeConditionMissing, study.CodeConditionDuplicate, study.CodeConditionPatch,
+		study.CodeFluidMissing, study.CodeOpeningTooFew, study.CodeOpeningNoInlet, study.CodeOpeningNoOutlet, study.CodeConditionMissing, study.CodeConditionDuplicate, study.CodeConditionPatch,
 		study.CodeConditionUnit, study.CodeConditionNotAbove0, study.CodePressureNoReference, study.CodeConditionPatchKind, study.CodeConditionDirection,
 		study.CodeDomainUnknown, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged,
 		panels.CodeFaceLost, panels.CodeBodyLost, panels.CodeMeshTooLarge,

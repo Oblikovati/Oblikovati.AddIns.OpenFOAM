@@ -31,7 +31,7 @@ func TestCheckPrintsFindingsAsJSON(t *testing.T) {
 	b := newBench(t)
 	s := flowtest.PipeStudy(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
 	s.ID, s.Conditions = "open", s.Conditions[:1]
-	b.expect(t, 2, `"code":"pressure.noReference"`, "", "check", b.writeStudy(t, s))
+	b.expect(t, 2, `"code":"condition.missing"`, "", "check", b.writeStudy(t, s))
 	if _, found := b.answer(t)["findings"]; !found {
 		t.Fatalf("got %s", b.stdout.String())
 	}

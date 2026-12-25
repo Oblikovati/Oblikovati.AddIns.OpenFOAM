@@ -19,7 +19,7 @@ func TestStudyThatIsNotReadyIsNamed(t *testing.T) {
 	p.study.Conditions = p.study.Conditions[:1]
 	_, err := p.engine.Run(context.Background(), p.study, p.snap, 1)
 	var notReady pipeline.NotReadyError
-	if !errors.As(err, &notReady) || errors.Unwrap(err) == nil || !strings.Contains(err.Error(), "pressure.noReference") {
+	if !errors.As(err, &notReady) || errors.Unwrap(err) == nil || !strings.Contains(err.Error(), "condition.missing") {
 		t.Fatalf("got %v, want a NotReadyError with the finding", err)
 	}
 	if len(p.runner.Commands()) != 0 {
