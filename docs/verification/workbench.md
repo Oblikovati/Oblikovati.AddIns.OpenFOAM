@@ -6,8 +6,8 @@ This page shows what the workbench does in the real desktop. The numbers come fr
 
 | OpenFOAM version | Runtime | Live tests |
 |---|---|---|
-| v2606 | `docker 2606 opencfd/openfoam-run:2606`, the official image | 32 of 32 pass, 806 s |
-| v2612 | `docker 2612 opencfd/openfoam-default:2612-local-build`, our own build ([origin](laminar-pipe.md#runtimes-of-the-version-window)) | 32 of 32 pass, 737 s |
+| v2606 | `docker 2606 opencfd/openfoam-run:2606`, the official image | 32 of 32 pass, 832 s |
+| v2612 | `docker 2612 opencfd/openfoam-default:2612-local-build`, our own build ([origin](laminar-pipe.md#runtimes-of-the-version-window)) | 32 of 32 pass, 749 s |
 
 AGENTS.md gives the command for the tests. The AI agent that made this page looked at each picture of the two runs, and no person did. The pictures are not in git.
 
@@ -17,7 +17,7 @@ AGENTS.md gives the command for the tests. The AI agent that made this page look
 |---|---|
 | `TestFromAPartToAPressureDrop` | A pipe (bore 10 mm, outer diameter 16 mm, length 100 mm), water at 20 °C, 2 mm/s at the inlet, and 0 Pa at the outlet. The run is **Complete**. The pressure drop is 0.0691958 Pa. |
 | `TestChangedPartIsStale` | With a length of 120 mm, the tree, the legend, the callout, and each row of the table say **Stale**. After Undo, all of them are fresh again. |
-| `TestDeactivateDuringARun` | No container, no window, and no legend stay. After the next activation, the workbench opens and solves again. |
+| `TestDeactivateDuringARun` | Flow is deactivated while the solver runs. No container, no window, and no legend stay. After the next activation, the workbench opens and solves again. |
 | `TestSaveAndOpenKeepsTheValues` | After save, close, and open, the table has the same values and the same outcome. |
 
 The pressure drop is 0.21 % above 0.0690489 Pa, the value of the same pipe without the desktop. `TestDefaultMeshIsAccurate` in `solvertest/` measures that value on both versions. The two pipes are not fully equal: the workbench uses the viscosity of water at 20 °C (1.0034e-6 m²/s) and `solvertest` uses 1e-6 m²/s.
@@ -27,22 +27,22 @@ The pressure drop is 0.21 % above 0.0690489 Pa, the value of the same pipe witho
 `TestSolveAfterACrash` ends the desktop with SIGKILL while the solver runs. It then starts a new desktop with the same settings and the same case store.
 
 - **The solver goes on after the crash.** Its container was there 15 s after the kill and also immediately before the next **Solve**. Flow has no time limit for it. By its design, it ends when the solver converges or gets to the largest iteration of the study, and Docker then removes the container. No test measured this end.
-- **The next Solve of the same study ends it.** It was gone 3.0 s (v2606) and 3.5 s (v2612) after **Solve**. The new run was Complete, and no container stayed.
+- **The next Solve of the same study ends it.** It was gone 3.0 s (v2606) and 3.4 s (v2612) after **Solve**. The new run was Complete, and no container stayed.
 - Until then, the solver uses the processor without a sign in the window. This is the decision of [ADR-0011](../adr/0011-study-in-the-document-and-cases-in-a-user-store.md).
 
-When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 2.5 s (v2606) and 2.4 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`).
+When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 2.6 s (v2606) and 2.8 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`).
 
 ## Limits
 
 | Measurement | v2606 | v2612 |
 |---|---:|---:|
-| Longest time without an answer of the window, no result | 58 ms | 58 ms |
-| The same, from **Solve** to the picture of 128,664 triangles | 924 ms | 744 ms |
-| Part with 303 faces: facets only | 394 ms | 275 ms |
-| Part with 303 faces: facets and the geometry of each face | 22.3 s | 20.0 s |
+| Longest time without an answer of the window, no result | 63 ms | 61 ms |
+| The same, from **Solve** to the picture of 128,664 triangles | 684 ms | 787 ms |
+| Part with 303 faces: facets only | 271 ms | 271 ms |
+| Part with 303 faces: facets and the geometry of each face | 19.7 s | 20.2 s |
 | Part with 303 faces: from **Solve** to the start of the mesher | 1.5 s | 1.5 s |
 
-- **Large result.** The wall has more triangles than the budget of 100,000. The view gets 88,710 of them, and the legend says "reduced". The test permits 1 s without an answer. The value of v2606 is near this limit, and a slow computer can go above it.
+- **Large result.** The wall has more triangles than the budget of 100,000. The view gets 88,710 of them, and the legend says "reduced". **The limit of 1 s is not safe.** `TestLargeResultIsReducedAndQuick` ran 9 times on this day, and 2 runs failed with 1.18 s and 1.36 s. The other 7 runs had 0.68 s to 0.92 s. Other programs used the processor during all runs. Flow now sends 7 digits for each number, which made the pause for 88,000 triangles 0.43 s and not 0.57 s in a separate measurement. One of the 2 failures came after this change. [ADR-0015](../adr/0015-results-in-the-overlay-lane.md) measured 0.20 s for 100,000 triangles, so its budget needs a new decision. In the same measurement, 44,000 triangles needed 0.26 s to 0.40 s.
 - **Many faces.** The desktop answers one call for each frame of its window, so the geometry of one face needs approximately 70 ms. Flow asked for each face, and the mesher started 21.1 s after **Solve**. Now Flow asks only for the walls that move. A study with many moving walls still waits for each of them.
 
 ## Colors Around the Reference Pressure
@@ -61,6 +61,7 @@ All of them are corrected, and each correction has a unit test.
 | All numbers of the legend were equal at a large reference pressure | The colors had no usable scale |
 | The table showed 101000 Pa for 101325 Pa | A value that the user typed looked wrong |
 | Flow read the geometry of each face | A wait of 21 s before the mesher, for 303 faces |
+| Flow sent all digits of each number of a surface | A longer pause of the window before the picture |
 
 ## Run Through MCPBridge
 
