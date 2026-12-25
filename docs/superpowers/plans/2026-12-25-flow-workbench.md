@@ -41,7 +41,8 @@
 
 | Path | Responsibility |
 |---|---|
-| `export.go`, `hostcaller.go`, `export_wasm.go`, `lifecycle.go`, `manifest.go`, `manifest.json`, `icon.svg` | C ABI and browser shell, start and end of the session |
+| `export.go`, `hostcaller.go`, `export_wasm.go`, `browser.go`, `lifecycle.go`, `journal.go`, `manifest.go`, `manifest.json`, `icon.svg` | C ABI and browser shell, start and end of the session, log without texts of the user |
+| `flow/guard/` | The only start of goroutines in the desktop. A panic stops Flow and not the desktop |
 | `flow/fluids/` | Fluid library with sources and temperature ranges |
 | `flow/studybook/` | All studies of a document: format, codec, random IDs, summary of the last run |
 | `flow/hostlink/` | Typed host functions: bodies, facets, axes, shelf, retry of cancelled calls |
@@ -267,7 +268,7 @@ func (e Entry) Freshness(fingerprint string) Freshness // NoRun, Fresh, Stale
 
 ### Task 7: Library Shell and Session Start
 
-**Files:** Create: `export.go`, `hostcaller.go`, `export_wasm.go`, `lifecycle.go`, `lifecycle_test.go`, `manifest.go`, `manifest.json`, `icon.svg`, `flow/session/{session,mailbox,workbench}.go`, tests; Modify: `Makefile`, `.gitignore`, `.golangci.yml` if cgo needs it, `AGENTS.md`.
+**Files:** Create: `export.go`, `hostcaller.go`, `export_wasm.go`, `browser.go`, `lifecycle.go`, `journal.go`, `manifest.go`, `manifest.json`, `icon.svg`, `flow/guard/guard.go`, `flow/session/{session,mailbox,workbench,hostline,events,automation}.go`, `flow/foamrun/{newrunner,process_other}.go`, `flow/pipeline/userstore.go`, `flow/hosttest/shell.go`, `boundary/goroutines_test.go`, tests; Modify: `flow/foamrun/runner.go`, `flow/pipeline/solve.go`, `cmd/flowcase`, `Makefile`, `.gitignore`, `.golangci.yml` if cgo needs it, `AGENTS.md`.
 
 **Interfaces:**
 

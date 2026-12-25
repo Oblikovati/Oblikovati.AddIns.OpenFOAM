@@ -76,15 +76,19 @@ func startLogged(spec ProcessSpec, log *os.File) (*program, error) {
 	return startProgram(cmd)
 }
 
-func (r runner) supervise(ctx context.Context, p *program, spec ProcessSpec, ladder StopLadder) (Exit, error) {
-	var stoppedBy string
-	fault := p.report(spec)
-	if fault == nil {
-		stoppedBy, fault = r.await(ctx, p, spec, ladder)
+// supervise ends the program in a deferred function: a panic in a hook of the caller must
+// not leave a program that nobody knows.
+func (r runner) supervise(ctx context.Context, p *program, spec ProcessSpec, ladder StopLadder) (exit Exit, fault error) {
+	defer func() {
+		stays := p.end()
+		fault = errors.Join(fault, stays, p.waitFault(), r.removeContainer(p, spec.RemoveArgv))
+		exit.Code = p.exitCode()
+	}()
+	if err := p.report(spec); err != nil {
+		return Exit{}, err
 	}
-	stays := p.end()
-	fault = errors.Join(fault, stays, p.waitFault(), r.removeContainer(p, spec.RemoveArgv))
-	return Exit{Code: p.exitCode(), StoppedBy: stoppedBy}, fault
+	stoppedBy, err := r.await(ctx, p, spec, ladder)
+	return Exit{StoppedBy: stoppedBy}, err
 }
 
 func (r runner) await(ctx context.Context, p *program, spec ProcessSpec, ladder StopLadder) (string, error) {

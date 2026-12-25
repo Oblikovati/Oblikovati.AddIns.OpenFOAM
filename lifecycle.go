@@ -17,6 +17,7 @@ import (
 	"oblikovati.org/api/client"
 
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/session"
 )
@@ -25,13 +26,31 @@ import (
 // methods on one thread that all add-ins share, so only deactivate waits.
 type addIn struct {
 	log     *slog.Logger
+	guard   *guard.Guard // each function that the host calls runs in it
 	mu      sync.Mutex
 	current *session.Session // nil while the add-in is not active
 	line    *cutLine         // that of the current session
 }
 
 func newAddIn(log io.Writer) *addIn {
-	return &addIn{log: slog.New(slog.NewJSONHandler(log, nil))}
+	a := &addIn{log: newJournal(log)}
+	a.guard = guard.New(a.log, a.fail)
+	return a
+}
+
+// fail stops the session after a panic in a function that the host called.
+func (a *addIn) fail() {
+	if current := a.active(); current != nil {
+		current.Fail()
+	}
+}
+
+// reply runs a function that answers the host. A panic becomes an error.
+func (a *addIn) reply(task string, work func() ([]byte, error)) (raw []byte, err error) {
+	if fault := a.guard.Do(task, func() { raw, err = work() }); fault != nil {
+		return nil, fault
+	}
+	return raw, err
 }
 
 // activate starts a session. A second call before the deactivation has no effect.
@@ -71,7 +90,7 @@ func (a *addIn) deactivate() {
 func (a *addIn) abandon() {
 	if ended, line := a.release(); ended != nil {
 		line.cut.Store(true)
-		go ended.Shutdown()
+		a.guard.Loose("the end of the session", ended.Shutdown)
 	}
 }
 

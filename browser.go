@@ -20,21 +20,21 @@ func (b browserAddIn) Manifest() string { return manifestText }
 
 // Activate implements wasmaddin.Handler.
 func (b browserAddIn) Activate(host client.Caller) error {
-	b.flow.activate(host)
-	return nil
+	return b.flow.guard.Do("activate", func() { b.flow.activate(host) })
 }
 
 // Deactivate implements wasmaddin.Handler. The dispatcher holds its lock during this call, and
 // each host call needs this lock. A wait for the session would thus never end.
 func (b browserAddIn) Deactivate() error {
-	b.flow.abandon()
-	return nil
+	return b.flow.guard.Do("deactivate", b.flow.abandon)
 }
 
 // Notify implements wasmaddin.Handler.
-func (b browserAddIn) Notify(event []byte) { b.flow.notify(event) }
+func (b browserAddIn) Notify(event []byte) {
+	_ = b.flow.guard.Do("notify", func() { b.flow.notify(event) }) // the guard logs the error
+}
 
 // Automation implements wasmaddin.AutomationHandler.
 func (b browserAddIn) Automation(method string, req []byte) ([]byte, error) {
-	return b.flow.automation(method, req)
+	return b.flow.reply("automation", func() ([]byte, error) { return b.flow.automation(method, req) })
 }

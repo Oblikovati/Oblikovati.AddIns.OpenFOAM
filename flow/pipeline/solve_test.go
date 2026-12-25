@@ -5,6 +5,7 @@ package pipeline_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -259,6 +260,36 @@ func TestProgressCountsTheIterations(t *testing.T) {
 	if !slices.Equal(calls, want) {
 		t.Fatalf("got %v, want %v", calls, want)
 	}
+}
+
+// The progress of the solver comes from a goroutine. Its panic must stop the solver and reach
+// the goroutine of the run, because a panic elsewhere ends the desktop.
+func TestPanicInTheProgressStopsTheSolver(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	pipe.engine.Progress = func(_ string, iteration, _ int) {
+		if iteration > 0 {
+			panic("progress")
+		}
+	}
+	monitor := flowtest.MonitorFile(5, 1)
+	pipe.change("simpleFoam", func(s *flowtest.Script) {
+		s.UntilCancel = true
+		s.AtStart = func(folder string) {
+			file := filepath.Join(folder, filepath.FromSlash(casegen.ResidualFile))
+			if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(monitor), 0o600)); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	defer func() {
+		if recover() == nil {
+			t.Error("got no panic in the goroutine of the run")
+		}
+		if events := pipe.runner.Events(); !strings.HasPrefix(events[len(events)-1], "end ") {
+			t.Errorf("got the events %q, want the end of the solver", events)
+		}
+	}()
+	pipe.run(t, context.Background(), 4)
 }
 
 // ladderRunner records the stop ladder of each program.

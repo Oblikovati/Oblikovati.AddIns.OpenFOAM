@@ -8,12 +8,13 @@ package session
 import (
 	"context"
 	"log/slog"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"oblikovati.org/api/client"
 
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/hostlink"
 )
 
@@ -38,13 +39,15 @@ type Deps struct {
 
 // Session is the workbench from the activation of the add-in to its deactivation.
 type Session struct {
-	deps    Deps
-	mail    *mailbox
-	workers sync.WaitGroup  // each goroutine of the session, but not a call that got no answer
-	running context.Context // ends with the start of the shutdown
-	stop    context.CancelFunc
-	giveUp  context.CancelFunc // no more wait for the host
-	bench   *workbench         // only the goroutine of the mailbox uses it
+	deps     Deps
+	mail     *mailbox
+	guard    *guard.Guard    // each goroutine of the session starts through it
+	failed   atomic.Bool     // an internal error stopped the session
+	running  context.Context // ends with the start of the shutdown, or after an internal error
+	stop     context.CancelFunc
+	patience context.Context // after its end, nobody waits for the host
+	giveUp   context.CancelFunc
+	bench    *workbench // only the goroutine of the mailbox uses it
 }
 
 // New makes a session that does nothing yet.
@@ -53,11 +56,14 @@ type Session struct {
 func New(d Deps) *Session {
 	running, stop := context.WithCancel(context.Background())
 	patience, giveUp := context.WithCancel(context.Background())
-	link := newLink(hostLine{host: d.Host, open: running, patience: patience})
-	return &Session{
-		deps: d, mail: newMailbox(), running: running, stop: stop, giveUp: giveUp,
-		bench: &workbench{link: link},
-	}
+	s := &Session{deps: d, mail: newMailbox(), running: running, stop: stop, patience: patience, giveUp: giveUp}
+	s.guard = guard.New(d.Log, s.Fail)
+	s.bench = &workbench{link: s.linkUntil(running, patience)}
+	return s
+}
+
+func (s *Session) linkUntil(open, patience context.Context) hostlink.Link {
+	return newLink(hostLine{host: s.deps.Host, open: open, patience: patience, guard: s.guard})
 }
 
 // Start shows the pane and registers the commands and the environment. It returns at once,
@@ -65,7 +71,8 @@ func New(d Deps) *Session {
 //
 //	flow.Start()
 func (s *Session) Start() {
-	s.workers.Go(s.mail.serve)
+	s.guard.Go("the owner of the state", s.mail.serve)
+	s.guard.Go("the message about a failure", s.tellFailure)
 	s.mail.post(letter{work: s.register})
 }
 
@@ -95,6 +102,29 @@ func (s *Session) Notify(raw []byte) {
 	}
 }
 
+// Fail stops the session after an internal error: the work that runs gets its cancel, and no
+// new work starts. The surfaces stay until the shutdown. It returns at once, and the guards
+// of the session and of the library call it.
+//
+//	keeper := guard.New(log, flow.Fail)
+func (s *Session) Fail() {
+	s.failed.Store(true)
+	s.mail.close()
+	s.stop()
+}
+
+// tellFailure waits for the end of the work. The mailbox is closed after a failure, so its
+// goroutine cannot give the message.
+func (s *Session) tellFailure() {
+	<-s.running.Done()
+	if !s.failed.Load() {
+		return
+	}
+	if err := tell(s.linkUntil(s.patience, s.patience), "Flow stopped after an internal error. Deactivate and activate the add-in."); err != nil {
+		s.deps.Log.Error("the user did not get a message", "error", err)
+	}
+}
+
 // Shutdown ends all work and then removes each surface of Flow from the desktop. It waits
 // without a limit for the workers, because a solver must not stay. It waits only a limited
 // time for the host: the host calls it on the thread that all add-ins share.
@@ -103,13 +133,13 @@ func (s *Session) Notify(raw []byte) {
 func (s *Session) Shutdown() {
 	s.mail.close()
 	s.stop()
-	late := time.AfterFunc(answerLimit, s.giveUp)
-	s.workers.Wait()
+	late := s.guard.After(answerLimit, "the end of the patience", s.giveUp)
+	s.guard.Wait()
 	late.Stop()
 	s.giveUp()
 	limited, cancel := context.WithTimeout(context.Background(), answerLimit)
 	defer cancel()
-	s.bench.link = newLink(hostLine{host: s.deps.Host, open: limited, patience: limited})
+	s.bench.link = s.linkUntil(limited, limited)
 	if err := s.bench.remove(); err != nil {
 		s.deps.Log.Warn("a surface of Flow can stay in the desktop", "error", err)
 	}

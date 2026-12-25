@@ -72,7 +72,7 @@ func (s *Session) request(failure string, work func() error) func() {
 			return
 		}
 		s.deps.Log.Error(failure, "error", err)
-		if err := s.bench.tell(fmt.Sprintf("Flow: %s: %v", failure, err)); err != nil {
+		if err := tell(s.bench.link, fmt.Sprintf("Flow: %s: %v", failure, err)); err != nil {
 			s.deps.Log.Error("the user did not get a message", "error", err)
 		}
 	}

@@ -170,6 +170,80 @@ func TestIconFollowsTheDesignSystem(t *testing.T) {
 	}
 }
 
+// failingLog panics in its first write, so the log of a damaged event fails inside Notify.
+type failingLog struct {
+	bytes.Buffer
+	failed bool
+}
+
+func (l *failingLog) Write(p []byte) (int, error) {
+	if !l.failed {
+		l.failed = true
+		panic("study Secret Pump")
+	}
+	return l.Buffer.Write(p)
+}
+
+func TestPanicInNotifyStopsOnlyFlow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, desk := &failingLog{}, newDesk()
+		flow := newAddIn(log)
+		shell := browserAddIn{flow}
+		if err := shell.Activate(desk); err != nil {
+			t.Fatal(err)
+		}
+		flow.current.Settle()
+		shell.Notify([]byte("{"))
+		synctest.Wait()
+		if text := desk.StatusText(); text != "Flow stopped after an internal error. Deactivate and activate the add-in." {
+			t.Errorf("got the status text %q", text)
+		}
+		if text := log.String(); !strings.Contains(text, "stack") || strings.Contains(text, "Secret") {
+			t.Errorf("got the log %s, want the stack and no text of the user", text)
+		}
+		flow.deactivate()
+		if err := shell.Activate(desk); err != nil {
+			t.Fatal(err)
+		}
+		flow.current.Settle()
+		shell.Notify([]byte(openStarted))
+		flow.current.Settle()
+		if _, open := desk.Environment(); !open {
+			t.Error("the workbench does not open after the second activation")
+		}
+		flow.deactivate()
+	})
+}
+
+func TestHostileEventsDoNotStopFlow(t *testing.T) {
+	flow, desk := newAddIn(io.Discard), newDesk()
+	flow.activate(desk)
+	flow.current.Settle()
+	shell := browserAddIn{flow}
+	for _, event := range [][]byte{
+		nil, {0xff, 0xfe, 0}, []byte("null"), []byte("[]"), []byte(`{"type":7}`),
+		[]byte(strings.Repeat("[", 1<<20)), []byte(strings.Repeat(`{"type":`, 1<<17)),
+		[]byte(`{"type":"browser.node","pane":{"a":[1e999]}}`),
+	} {
+		shell.Notify(event)
+	}
+	shell.Notify([]byte(openStarted))
+	flow.current.Settle()
+	if _, open := desk.Environment(); !open {
+		t.Error("the workbench does not open after the hostile events")
+	}
+	flow.deactivate()
+}
+
+// The host gives an automation error to a different add-in, so it is an error and no crash.
+func TestReplyAfterAPanic(t *testing.T) {
+	flow := newAddIn(io.Discard)
+	raw, err := flow.reply("automation", func() ([]byte, error) { panic("study Secret Pump") })
+	if raw != nil || err == nil || strings.Contains(err.Error(), "Secret") {
+		t.Errorf("got %s and the error %v, want only an error without the text of the panic", raw, err)
+	}
+}
+
 // browserDesk is the desk as the bridge of the browser build gives it. Each call waits for
 // the gate.
 type browserDesk struct {

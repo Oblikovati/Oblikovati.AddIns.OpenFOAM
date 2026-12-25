@@ -16,6 +16,7 @@ import (
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/foamlog"
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/study"
 )
 
@@ -38,22 +39,27 @@ func (r *caseRun) solve(ctx context.Context) StageReport {
 
 func (r *caseRun) stopFile() string { return filepath.Join(r.folder, casegen.StopFile) }
 
-// runSolver returns after the last progress call.
+// runSolver returns after the last progress call. A panic of the watcher stops the solver
+// and goes on in this goroutine.
 func (r *caseRun) runSolver(ctx context.Context) programEnd {
-	ended, watched := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(watched)
-		r.watchIterations(ended)
-	}()
+	watched, stop := context.WithCancel(ctx)
+	defer stop()
+	ended := make(chan struct{})
+	wait := guard.Relay(stop, func() { r.watchIterations(ended) })
+	end := r.solveUntil(watched, ended)
+	wait()
+	return end
+}
+
+// solveUntil closes ended after the end of the solver, also after a panic.
+func (r *caseRun) solveUntil(ctx context.Context, ended chan<- struct{}) programEnd {
+	defer close(ended)
 	ladder := foamrun.StopLadder{
 		Trigger: func() error { return os.WriteFile(r.stopFile(), nil, 0o600) },
 		Grace:   triggerGrace, KillAfter: killAfter,
 	}
 	request := foamrun.Request{Program: casegen.SimpleFoam.Program, Args: casegen.SimpleFoam.Args, Ranks: r.ranks}
-	end := r.start(ctx, request, r.logPath(casegen.SimpleFoam), ladder)
-	close(ended)
-	<-watched
-	return end
+	return r.start(ctx, request, r.logPath(casegen.SimpleFoam), ladder)
 }
 
 func (r *caseRun) watchIterations(ended <-chan struct{}) {

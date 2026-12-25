@@ -31,6 +31,15 @@ var (
 	infoText = C.CString(manifestText)
 )
 
+// guarded runs the work of a function of the ABI. A panic must not reach the host, because it
+// would end the desktop. The functions without a guard only give a constant or free memory.
+func guarded(task string, work func()) C.int {
+	if library.guard.Do(task, work) != nil {
+		return C.OBK_ERR
+	}
+	return C.OBK_OK
+}
+
 // ObkAddInId names the add-in.
 //
 //export ObkAddInId
@@ -58,31 +67,30 @@ func ObkAddInActivate(call C.ObkHostCall, free C.ObkHostFree) C.int {
 	if call == nil || free == nil {
 		return C.OBK_ERR
 	}
-	library.activate(hostFunctions{call: call, free: free})
-	return C.OBK_OK
+	return guarded("activate", func() { library.activate(hostFunctions{call: call, free: free}) })
 }
 
 // ObkAddInDeactivate returns after the end of the session.
 //
 //export ObkAddInDeactivate
 func ObkAddInDeactivate() C.int {
-	library.deactivate()
-	return C.OBK_OK
+	return guarded("deactivate", library.deactivate)
 }
 
 // ObkAddInNotify copies the event, because its memory belongs to the host, and returns at once.
 //
 //export ObkAddInNotify
 func ObkAddInNotify(event *C.uint8_t, length C.int) C.int {
-	library.notify(C.GoBytes(unsafe.Pointer(event), length))
-	return C.OBK_OK
+	return guarded("notify", func() { library.notify(C.GoBytes(unsafe.Pointer(event), length)) })
 }
 
 // ObkAddInAutomation answers a different add-in. The text of an error is also a reply.
 //
 //export ObkAddInAutomation
 func ObkAddInAutomation(method *C.char, req *C.uint8_t, reqLen C.int, resp **C.uint8_t, respLen *C.int) C.int {
-	reply, err := library.automation(C.GoString(method), C.GoBytes(unsafe.Pointer(req), reqLen))
+	reply, err := library.reply("automation", func() ([]byte, error) {
+		return library.automation(C.GoString(method), C.GoBytes(unsafe.Pointer(req), reqLen))
+	})
 	status := C.int(C.OBK_OK)
 	if err != nil {
 		reply, status = []byte(err.Error()), C.OBK_ERR

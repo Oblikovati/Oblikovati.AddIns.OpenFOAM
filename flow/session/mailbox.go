@@ -52,6 +52,7 @@ func (m *mailbox) post(l letter) bool {
 // serve does the work of one letter after the other until the mailbox closes. Only one
 // goroutine calls it, and this goroutine owns the state.
 func (m *mailbox) serve() {
+	defer m.rest() // a panic also ends the work
 	for work := m.next(); work != nil; work = m.next() {
 		work()
 	}
@@ -73,6 +74,13 @@ func (m *mailbox) next() func() {
 	m.waiting = slices.Delete(m.waiting, 0, 1)
 	m.working = true
 	return work
+}
+
+func (m *mailbox) rest() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.working = false
+	m.changed.Broadcast()
 }
 
 // close drops the letters that wait. The work that runs now goes on to its end.

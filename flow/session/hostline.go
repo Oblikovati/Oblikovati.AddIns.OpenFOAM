@@ -10,6 +10,7 @@ import (
 
 	"oblikovati.org/api/client"
 
+	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/hostlink"
 )
 
@@ -20,6 +21,7 @@ type hostLine struct {
 	host     client.Caller
 	open     context.Context // after its end, no new call goes to the host
 	patience context.Context // after its end, nobody waits for an answer
+	guard    *guard.Guard
 }
 
 // errNotSent marks a call that the host never saw, so it has no effect.
@@ -49,12 +51,16 @@ func (l hostLine) Call(method string, req []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %w: %w, expected a session that runs", method, errNotSent, err)
 	}
 	answered := make(chan hostAnswer, 1)
-	go func() {
+	l.guard.Loose("the host call "+method, func() {
+		defer close(answered)
 		reply, err := l.host.Call(method, req)
 		answered <- hostAnswer{reply, err}
-	}()
+	})
 	select {
-	case answer := <-answered:
+	case answer, complete := <-answered:
+		if !complete {
+			return nil, fmt.Errorf("%s: an internal error ended the call, expected an answer", method)
+		}
 		return answer.reply, answer.err
 	case <-l.patience.Done():
 		return nil, fmt.Errorf("%s: no answer of the host before the end of the session", method)

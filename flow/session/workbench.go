@@ -171,8 +171,8 @@ func (w *workbench) hideResult() error {
 	return errors.Join(deleteErr, err)
 }
 
-func (w *workbench) tell(text string) error {
-	_, err := w.link.Client().Status().SetText(text)
+func tell(link hostlink.Link, text string) error {
+	_, err := link.Client().Status().SetText(text)
 	return err
 }
 

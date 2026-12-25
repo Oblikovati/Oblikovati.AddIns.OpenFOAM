@@ -4,8 +4,10 @@ package session
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
+	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/hosttest"
 )
 
@@ -15,7 +17,7 @@ func TestSurfaceThatWasNotSentIsNotRemoved(t *testing.T) {
 	desk := hosttest.NewDesk()
 	ended, end := context.WithCancel(context.Background())
 	end()
-	bench := &workbench{link: newLink(hostLine{host: desk, open: ended, patience: context.Background()})}
+	bench := &workbench{link: newLink(hostLine{host: desk, open: ended, patience: context.Background(), guard: guard.New(slog.New(slog.DiscardHandler), func() {})})}
 	for _, show := range []func() error{bench.showPane, bench.addMenu, bench.showInspector} {
 		if show() == nil {
 			t.Error("got no error of a call after the end of the session")
