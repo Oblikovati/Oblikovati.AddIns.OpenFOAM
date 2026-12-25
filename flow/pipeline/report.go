@@ -40,8 +40,8 @@ type StageReport struct {
 
 // Report is the result of a run. Its outcome is that of the last stage. DryPatches
 // are the faces that are not in the fluid, and Warnings are facts that do not change
-// the outcome. Fingerprint is empty for a run that got no snapshot. The JSON names
-// are a contract for scripts and for the add-in.
+// the outcome. Fingerprint is empty for a run that got no snapshot. SurfaceCellM is
+// that of the case. The JSON names are a contract for scripts and for the add-in.
 type Report struct {
 	StudyDigest  string             `json:"studyDigest"`
 	Fingerprint  string             `json:"fingerprint"`
@@ -50,6 +50,7 @@ type Report struct {
 	Stages       []StageReport      `json:"stages"`
 	Values       []ReportedValue    `json:"values"`
 	Mesh         foamlog.MeshReport `json:"mesh"`
+	SurfaceCellM float64            `json:"surfaceCellM"`
 	DryPatches   []study.PatchID    `json:"dryPatches"`
 	Warnings     []string           `json:"warnings"`
 	Outcome      Outcome            `json:"outcome"`

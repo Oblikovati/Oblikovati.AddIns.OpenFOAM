@@ -40,6 +40,7 @@
       }
     ]
   },
+  "surfaceCellM": 0.0005,
   "dryPatches": [
     "F0002"
   ],

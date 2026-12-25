@@ -25,7 +25,9 @@ func pipeRequest() casegen.SampleRequest {
 
 // pipeSolved is the mesh of the usual pipe in OpenFOAM v2512.
 func pipeSolved() casegen.SampledMesh {
-	return casegen.SampledMesh{Cells: 23124, OpeningFaces: map[study.PatchID]int{"L0001": 222, "L0002": 206}}
+	return casegen.SampledMesh{Cells: 23124, SurfaceCellM: pipeCell, Openings: map[study.PatchID]casegen.SampledOpening{
+		"L0001": {Faces: 222, Corners: pipeRim(0)}, "L0002": {Faces: 206, Corners: pipeRim(0.1)},
+	}}
 }
 
 func samplingText(t *testing.T, req casegen.SampleRequest, mesh casegen.SampledMesh) (casegen.File, string) {

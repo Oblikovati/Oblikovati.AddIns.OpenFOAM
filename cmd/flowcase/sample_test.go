@@ -130,7 +130,16 @@ func TestSampleRefusesAStudyThatChangedAfterItsRun(t *testing.T) {
 	b := newSolvedBench(t)
 	s := flowtest.PipeStudy(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
 	s.Fluid.DensityKgM3 = 850
+	before := len(b.runner.Commands())
 	b.expect(t, 2, `"error":`, "has changed after", "sample", b.writeStudy(t, s), "-plane", midPlane)
+	if started := b.runner.Commands()[before:]; len(started) != 0 {
+		t.Errorf("got the programs %q, want the refusal before the first one", started)
+	}
+}
+
+func TestSampleRefusesAPlaneInAnOpening(t *testing.T) {
+	b := newSolvedBench(t)
+	b.expect(t, 2, `"error":`, "opening L0002", "sample", b.study, "-plane", "end:0.1,0,0:-3,0,0")
 }
 
 func TestSampleFaultsHaveTheCodeOfTheirOutcome(t *testing.T) {
@@ -152,22 +161,36 @@ func TestSampleOfARunThatDidNotConvergeSaysSo(t *testing.T) {
 	b.expect(t, 0, `"outcome":"NotConverged"`, "the last run is NotConverged", "sample", b.study, "-plane", midPlane)
 }
 
-// A result that is not a number has no JSON form.
-func TestSampleWithAnEndlessPressureIsAFault(t *testing.T) {
-	b := newSolvedBench(t)
-	half := flowtest.PipeInletPressure / 2
+// replaceSamples lets postProcess write a text into its files with a name below
+// postProcessing.
+func (b *bench) replaceSamples(t *testing.T, pattern, text string) {
 	script := b.runner.Scripts["postProcess"]
 	write := script.BeforeEnd
 	script.BeforeEnd = func(caseFolder string) {
 		write(caseFolder)
-		files, _ := filepath.Glob(filepath.Join(caseFolder, "postProcessing", "flowSample_*", "87", "*.vtp"))
+		files, _ := filepath.Glob(filepath.Join(caseFolder, "postProcessing", filepath.FromSlash(pattern)))
 		for _, file := range files {
-			text := strings.Replace(flowtest.PlaneFile(), fmt.Sprint(half, half, half), "inf 0 0", 1)
 			if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 				t.Error(err)
 			}
 		}
 	}
 	b.runner.Scripts["postProcess"] = script
-	b.expect(t, 6, `"error":`, "finite", "sample", b.study, "-plane", midPlane)
+}
+
+// A finite pressure can be too large for a number in Pa, which then has no JSON form.
+func TestSampleWithAnEndlessPressureIsAFault(t *testing.T) {
+	half := flowtest.PipeInletPressure / 2
+	for pressures, message := range map[string]string{"inf 0 0": "finite", "1e307 1e307 1e307": "no JSON form"} {
+		b := newSolvedBench(t)
+		b.replaceSamples(t, "flowSample_*/87/*.vtp", strings.Replace(flowtest.PlaneFile(), fmt.Sprint(half, half, half), pressures, 1))
+		b.expect(t, 6, `"error":`, message, "sample", b.study, "-plane", midPlane)
+	}
+}
+
+func TestSampleTellsOfLinesThatCanBeCut(t *testing.T) {
+	b := newSolvedBench(t)
+	b.expect(t, 0, `"warnings":[]`, "", "sample", b.study, "-streamlines", jetLines)
+	b.replaceSamples(t, "sets/*/87/track0.vtp", flowtest.LongTrackFile(6780))
+	b.expect(t, 0, `"warnings":["streamlines \"jet\": 1 of 2 lines`, "warning: streamlines", "sample", b.study, "-streamlines", jetLines)
 }

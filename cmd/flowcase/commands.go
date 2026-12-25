@@ -35,7 +35,8 @@ Flags can stand before, between, or after the files.
 export writes into a new or empty folder.
 sample makes sections and streamlines from the last run of the study, without a
 new run. X,Y,Z is a point of the plane in m, NX,NY,NZ is its normal, and PATCH is
-an opening such as L0001. Pressures are in Pa, areas in m2, and speeds in m/s.
+an opening such as L0001. A plane must be one cell or more away from an opening
+that is parallel to it. Pressures are in Pa, areas in m2, and speeds in m/s.
 Standard output has the result as JSON. Standard error has progress and messages.
 Exit codes: 0 complete, 2 usage or readiness, 3 not converged, 4 diverged,
 5 stopped, 6 failed.
@@ -99,6 +100,9 @@ func (t tool) answer(v verdict) int {
 		// A number that is not finite has no JSON form.
 		fmt.Fprintf(t.stderr, "flowcase: the result has no JSON form: %v\n", err)
 		encoded, _ = json.Marshal(errorResult{Error: err.Error()})
+		if v.code == exitComplete {
+			v.code = exitFailed
+		}
 	}
 	if _, err := fmt.Fprintf(t.stdout, "%s\n", encoded); err != nil {
 		fmt.Fprintf(t.stderr, "flowcase: standard output: %v\n", err)

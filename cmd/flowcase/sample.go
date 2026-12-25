@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -26,19 +25,15 @@ func (t tool) sample(ctx context.Context, args arguments) verdict {
 		return *refusal
 	}
 	req := casegen.SampleRequest{Planes: args.planes, Streamlines: args.streamlines, Fields: []string{"p", "U"}}
-	samples, err := engine.TakeSamples(ctx, s.ID, req)
+	samples, err := engine.TakeSamples(ctx, s, req)
 	if err != nil {
 		return sampleFaultVerdict(err)
 	}
 	return t.sampleVerdict(s, req, samples, folder)
 }
 
-// sampleVerdict refuses the result of a different study, because its pressures cannot
-// be changed into Pa with the density and the reference pressure of this one.
+// sampleVerdict also tells what makes the samples less than a final result.
 func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pipeline.Samples, folder string) verdict {
-	if samples.StudyDigest != s.Digest() {
-		return refused(exitRefused, fmt.Errorf("the study %s has changed after its last run, expected the study of that run: run it again", s.ID))
-	}
 	body, err := sampleValues(s, req, samples)
 	if err != nil {
 		return refused(exitFailed, err)
@@ -46,6 +41,9 @@ func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pi
 	body.CaseFolder = folder
 	if samples.Outcome != pipeline.Complete {
 		fmt.Fprintf(t.stderr, "the last run is %s: the samples are not a final result\n", samples.Outcome)
+	}
+	for _, warning := range samples.Warnings {
+		fmt.Fprintf(t.stderr, "warning: %s\n", warning)
 	}
 	return verdict{code: exitComplete, body: body}
 }
@@ -63,7 +61,7 @@ func sampleFaultVerdict(err error) verdict {
 }
 
 func sampleValues(s study.Study, req casegen.SampleRequest, samples pipeline.Samples) (sampleResult, error) {
-	body := sampleResult{Outcome: samples.Outcome, Planes: []planeResult{}, Streamlines: []streamlineResult{}}
+	body := sampleResult{Outcome: samples.Outcome, Planes: []planeResult{}, Streamlines: []streamlineResult{}, Warnings: append([]string{}, samples.Warnings...)}
 	for _, p := range req.Planes {
 		plane, err := planeValues(s, samples.Shapes[p.Name])
 		if err != nil {
@@ -92,18 +90,7 @@ func planeValues(s study.Study, shape vtp.PolyData) (planeResult, error) {
 	}
 	plane := planeResult{AreaM2: shape.Area(), MeanSpeedMS: meanSpeed, MaxSpeedMS: slices.Max(speed.Values),
 		MeanPressurePa: casegen.StudyPressurePa(pressure, s.Fluid.DensityKgM3, reference)}
-	return plane, plane.checkFinite()
-}
-
-// checkFinite finds a value that has no JSON form.
-func (p planeResult) checkFinite() error {
-	for _, v := range []float64{p.AreaM2, p.MeanPressurePa, p.MeanSpeedMS, p.MaxSpeedMS} {
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return fmt.Errorf("the area is %g m2, the mean pressure %g Pa, the mean speed %g m/s, and the largest speed %g m/s, expected finite values",
-				p.AreaM2, p.MeanPressurePa, p.MeanSpeedMS, p.MaxSpeedMS)
-		}
-	}
-	return nil
+	return plane, nil
 }
 
 // streamlineValues counts only the lines with a length.

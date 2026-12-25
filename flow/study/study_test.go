@@ -29,6 +29,18 @@ func TestBindFaceReturnsThePresentID(t *testing.T) {
 	}
 }
 
+func TestKindOfAPatchID(t *testing.T) {
+	var s study.Study
+	for id, want := range map[study.PatchID]study.PatchKind{
+		s.BindFace("a"): study.PatchFace, s.AddOpening("a", 1): study.PatchOpening, "L12345": study.PatchOpening,
+		"": "", "L": "", "L1": "", "L0000": "", "Lid": "", "background": "", "X0001": "",
+	} {
+		if got := id.Kind(); got != want {
+			t.Errorf("%q: got the kind %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestPatchIDIsNeverUsedAgain(t *testing.T) {
 	s := study.New("S1", "Pipe")
 	first := s.AddOpening("face-a", 1)

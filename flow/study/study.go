@@ -13,6 +13,30 @@ import (
 // never used again in one study.
 type PatchID string
 
+// PatchKind tells what a patch ID is for. It is "" for a text that is no patch ID.
+type PatchKind string
+
+// The kinds of patches.
+const (
+	PatchFace    PatchKind = "face"
+	PatchOpening PatchKind = "opening"
+)
+
+// Kind reads the kind from the form of the ID, so it also works for the names of
+// patches in a file of OpenFOAM, which can have other names too.
+//
+//	isLid := study.PatchID("L0001").Kind() == study.PatchOpening
+func (id PatchID) Kind() PatchKind {
+	prefix, _, ok := parsePatchID(id)
+	if !ok {
+		return ""
+	}
+	if prefix == 'L' {
+		return PatchOpening
+	}
+	return PatchFace
+}
+
 // DomainKind tells which volume the fluid fills.
 type DomainKind string
 

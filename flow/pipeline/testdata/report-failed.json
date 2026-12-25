@@ -27,6 +27,7 @@
     "failedChecks": [],
     "layers": []
   },
+  "surfaceCellM": 0,
   "dryPatches": [],
   "warnings": [],
   "outcome": "Failed"

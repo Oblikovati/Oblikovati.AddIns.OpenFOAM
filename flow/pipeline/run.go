@@ -109,6 +109,7 @@ func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scal
 	if err != nil {
 		return report, err
 	}
+	report.SurfaceCellM = c.SurfaceCellM
 	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
 	return keepReport(folder, run.stages(ctx)), nil
 }

@@ -172,6 +172,14 @@ func (p Point) dot(q Point) float64 {
 	return float64(p[0]*q[0]) + float64(p[1]*q[1]) + float64(p[2]*q[2])
 }
 
+// PlaneDistance is the distance of a point from a plane, on each side of it. The
+// normal can have each length that is not 0.
+//
+//	metres := domain.PlaneDistance(corner, origin, domain.Point{1, 0, 0})
+func PlaneDistance(p, origin, normal Point) float64 {
+	return math.Abs(p.minus(origin).dot(normal.unit()))
+}
+
 func (p Point) length() float64 { return math.Sqrt(p.dot(p)) }
 
 // unit has the length 1. A vector without a length stays zero.

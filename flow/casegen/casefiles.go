@@ -30,13 +30,15 @@ type SourceMap map[string]string
 // Case is all files of a case, their relation to the study, and the sizes of the
 // openings, which the checks after the solve need. ReferencePressurePa is the pressure
 // that is 0 in the case: add it to each pressure that comes from a file of the solver.
-// Ranks is the number of processors that the case is made for.
+// Ranks is the number of processors that the case is made for. SurfaceCellM is the
+// size of the cells at the surface, before the layers.
 type Case struct {
 	Ranks               int
 	Files               []File
 	Sources             SourceMap
 	Openings            OpeningSizes
 	ReferencePressurePa float64
+	SurfaceCellM        float64
 }
 
 // OpeningSizes are the hydraulic diameter and the area of each opening. They are
@@ -58,6 +60,9 @@ const (
 	surfaceFile = "domain.stl"
 	featureFile = "features.obj"
 )
+
+// SurfacePath is the closed surface of the fluid in the case, for domain.ReadSTL.
+const SurfacePath = "constant/triSurface/" + surfaceFile
 
 // MeshFiles gives the files that blockMesh, snappyHexMesh, and checkMesh need for
 // the mesh, without system/controlDict. The size comes from Size for the same
@@ -119,7 +124,7 @@ func geometryFiles(in Input) ([]File, error) {
 		return nil, fmt.Errorf("write %s: %w", featureFile, err)
 	}
 	return []File{
-		{"constant/triSurface/" + surfaceFile, surface.Bytes()},
+		{SurfacePath, surface.Bytes()},
 		{"constant/triSurface/" + featureFile, features.Bytes()},
 	}, nil
 }

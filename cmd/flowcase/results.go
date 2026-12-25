@@ -60,6 +60,7 @@ type sampleResult struct {
 	Outcome     pipeline.Outcome   `json:"outcome"`
 	Planes      []planeResult      `json:"planes"`
 	Streamlines []streamlineResult `json:"streamlines"`
+	Warnings    []string           `json:"warnings"` // lines that can be cut
 }
 
 func (errorResult) isResult()    {}

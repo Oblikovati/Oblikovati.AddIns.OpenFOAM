@@ -20,8 +20,7 @@ import (
 
 // PlaneSample is a section through the fluid. Origin is a point of the plane in
 // metres. Only the direction of Normal counts, and not its length. A plane must cut
-// the fluid: one that lies in an opening gives only a part of the section, because
-// the faces of the mesh are not exactly in the opening.
+// the fluid. One that lies in an opening, or less than one cell from it, is refused.
 type PlaneSample struct {
 	Name           string
 	Origin, Normal domain.Point
@@ -45,12 +44,22 @@ type SampleRequest struct {
 	Fields      []string
 }
 
-// SampledMesh is the size of the mesh of a solved case: its cells and the faces of
-// each opening.
+// SampledMesh is what a request needs of the mesh of a solved case. SurfaceCellM is
+// that of the Case. Openings has only those with faces in the mesh.
 type SampledMesh struct {
 	Cells        int
-	OpeningFaces map[study.PatchID]int
+	SurfaceCellM float64
+	Openings     map[study.PatchID]SampledOpening
 }
+
+// SampledOpening has the number of faces in the mesh and the corners of the surface
+// in metres. A corner can be in the list again.
+type SampledOpening struct {
+	Faces   int
+	Corners []domain.Point
+}
+
+func (m SampledMesh) openingIDs() []study.PatchID { return slices.Sorted(maps.Keys(m.Openings)) }
 
 const (
 	// maxSeeds limits the memory for one set of streamlines.
@@ -205,7 +214,7 @@ func streamlines(s StreamlineSample, fields []string, mesh SampledMesh) foamdict
 		With("direction", foamdict.Word("bidirectional")).
 		With("U", foamdict.Word(velocityField)).
 		With("fields", sampledFields(fields)).
-		With("lifeTime", foamdict.Integer(streamlineSteps(mesh))).
+		With("lifeTime", foamdict.Integer(StreamlineSteps(mesh))).
 		With("nSubCycle", foamdict.Integer(stepsPerCell)).
 		With("seedSampleSet", entryType("patchSeed").
 			With("patches", foamdict.List{foamdict.Word(s.FromPatch)}).
@@ -213,12 +222,22 @@ func streamlines(s StreamlineSample, fields []string, mesh SampledMesh) foamdict
 			With("maxPoints", foamdict.Integer(s.Count)))
 }
 
-// streamlineSteps limits a line that never leaves the fluid. The unit is cells and not
-// metres, so the limit is correct for each size of a part. The cells of the fluid
-// divided by the faces of the smallest opening are the length in cells of a pipe
-// with this section, and thus of the longest path through the fluid.
-func streamlineSteps(mesh SampledMesh) int {
-	smallest := slices.Min(slices.Collect(maps.Values(mesh.OpeningFaces)))
+// StreamlineSteps is the largest number of steps of one line. It ends a line that goes
+// round in a vortex and never leaves the fluid. The unit is cells and not metres, so
+// it does not change with the size of a part. The cells of the fluid divided by the
+// faces of the smallest opening are the length in cells of a pipe with this section.
+//
+// This is an estimate and no bound: a passage that is much narrower than each opening
+// can be longer in cells. A line has one point for each step, so a line with this
+// number of points can be cut (v2512). The number of all cells would be no bound for a
+// vortex either, and could need too much memory.
+//
+//	cut := len(line) >= casegen.StreamlineSteps(mesh)
+func StreamlineSteps(mesh SampledMesh) int {
+	smallest := math.MaxInt
+	for _, opening := range mesh.Openings {
+		smallest = min(smallest, opening.Faces)
+	}
 	pathCells := math.Ceil(float64(mesh.Cells) / float64(smallest))
 	return int(min(mostSteps, stepsPerCell*cellsPerLength*pathMargin*pathCells))
 }
@@ -231,7 +250,7 @@ func checkSampleRequest(req SampleRequest, mesh SampledMesh) error {
 		return err
 	}
 	for _, p := range req.Planes {
-		if err := checkPlane(p); err != nil {
+		if err := checkPlane(p, mesh); err != nil {
 			return err
 		}
 	}
@@ -286,7 +305,7 @@ func checkSampleFields(fields []string) error {
 	return nil
 }
 
-func checkPlane(p PlaneSample) error {
+func checkPlane(p PlaneSample, mesh SampledMesh) error {
 	for _, v := range slices.Concat(p.Origin[:], p.Normal[:]) {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return fmt.Errorf("plane %q has the origin %v m and the normal %v, expected finite numbers", p.Name, p.Origin, p.Normal)
@@ -295,14 +314,14 @@ func checkPlane(p PlaneSample) error {
 	if p.Normal == (domain.Point{}) {
 		return fmt.Errorf("plane %q has the normal %v, expected a direction with a length above 0", p.Name, p.Normal)
 	}
-	return nil
+	return checkPlaneNearOpenings(p, mesh)
 }
 
 func checkStreamlines(s StreamlineSample, mesh SampledMesh) error {
 	if s.Count < 1 || s.Count > maxSeeds {
 		return fmt.Errorf("streamlines %q: got %d points, expected 1 to %d", s.Name, s.Count, maxSeeds)
 	}
-	if mesh.OpeningFaces[s.FromPatch] < 1 {
+	if mesh.Openings[s.FromPatch].Faces < 1 {
 		return fmt.Errorf("streamlines %q start on the patch %q, expected an opening of the case: %s", s.Name, s.FromPatch, openingNames(mesh))
 	}
 	if mesh.Cells < 1 {
@@ -313,7 +332,7 @@ func checkStreamlines(s StreamlineSample, mesh SampledMesh) error {
 
 func openingNames(mesh SampledMesh) string {
 	var names []string
-	for _, patch := range slices.Sorted(maps.Keys(mesh.OpeningFaces)) {
+	for _, patch := range mesh.openingIDs() {
 		names = append(names, string(patch))
 	}
 	return strings.Join(names, ", ")

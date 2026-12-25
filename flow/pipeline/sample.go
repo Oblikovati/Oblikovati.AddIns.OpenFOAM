@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/study"
@@ -19,13 +18,13 @@ import (
 
 // Samples are the sections and the streamlines of one request, by their names. The
 // shapes have the raw fields of the files, as Sample tells. Files are the paths
-// relative to the case folder. StudyDigest and Outcome are those of the run that made
-// the result: a sample is not better than its solve.
+// relative to the case folder. Outcome is that of the run that made the result: a
+// sample is not better than its solve. Warnings name the lines that can be cut.
 type Samples struct {
-	StudyDigest string
-	Outcome     Outcome
-	Files       map[string]string
-	Shapes      map[string]vtp.PolyData
+	Outcome  Outcome
+	Files    map[string]string
+	Shapes   map[string]vtp.PolyData
+	Warnings []string
 }
 
 // SampleError is a request whose program or files have a fault, or that was stopped.
@@ -41,20 +40,38 @@ func (e SampleError) Error() string {
 // p is the kinematic pressure in m²/s² relative to the reference pressure of the case.
 // casegen.StudyPressurePa changes a value of p into Pa.
 //
+// The last run can also be NotConverged or Stopped. Its fields are then no final
+// result, and Sample does not tell it: use TakeSamples to get the outcome and the
+// warnings about lines that can be cut.
+//
 // A NotReadyError is a refusal: a wrong request, or a study whose last run has no
 // usable fields. A SampleError is a fault or a stop of the program.
 //
 //	shapes, err := engine.Sample(ctx, "S1", req)
 //	pressure, err := shapes["mid"].AreaMean("p")
 func (e Engine) Sample(ctx context.Context, studyID string, req casegen.SampleRequest) (map[string]vtp.PolyData, error) {
-	samples, err := e.TakeSamples(ctx, studyID, req)
+	samples, err := e.sample(ctx, studyID, req, func(Report) error { return nil })
 	return samples.Shapes, err
 }
 
-// TakeSamples is Sample with the files of the shapes and the source of the result.
+// TakeSamples is Sample with the outcome of the run, the files, and the warnings. It
+// refuses a study that is not equal to that of the last run, before a program starts:
+// the density and the reference pressure of a changed study would give wrong pressures.
 //
-//	samples, err := engine.TakeSamples(ctx, "S1", req)
-func (e Engine) TakeSamples(ctx context.Context, studyID string, req casegen.SampleRequest) (Samples, error) {
+//	samples, err := engine.TakeSamples(ctx, s, req)
+//	final := samples.Outcome == pipeline.Complete
+func (e Engine) TakeSamples(ctx context.Context, s study.Study, req casegen.SampleRequest) (Samples, error) {
+	digest := s.Digest() // "" for a study that cannot be encoded
+	return e.sample(ctx, s.ID, req, func(solved Report) error {
+		if digest == "" || digest != solved.StudyDigest {
+			return errors.New("it has changed after its last run, expected the study of that run: run it again")
+		}
+		return nil
+	})
+}
+
+// sample asks accept about the last run before it makes something.
+func (e Engine) sample(ctx context.Context, studyID string, req casegen.SampleRequest, accept func(Report) error) (Samples, error) {
 	if err := e.Window.Accept(e.Runtime.Version()); err != nil {
 		return Samples{}, err
 	}
@@ -68,7 +85,7 @@ func (e Engine) TakeSamples(ctx context.Context, studyID string, req casegen.Sam
 	if err != nil {
 		return Samples{}, err
 	}
-	sampling, err := e.openSampling(lock, studyID, req)
+	sampling, err := e.openSampling(lock, studyID, req, accept)
 	if err != nil {
 		return Samples{}, NotReadyError{err}
 	}
@@ -84,18 +101,22 @@ func sampleFault(report StageReport) error {
 type sampling struct {
 	run     *caseRun // only its folder, its lock, and the ID of its study
 	request casegen.SampleRequest
+	mesh    casegen.SampledMesh
 	file    casegen.File
 	time    string // the folder of the last result
 	solved  Report
 }
 
 // openSampling makes no file and no folder.
-func (e Engine) openSampling(lock *caseLock, studyID string, req casegen.SampleRequest) (*sampling, error) {
+func (e Engine) openSampling(lock *caseLock, studyID string, req casegen.SampleRequest, accept func(Report) error) (*sampling, error) {
 	folder, err := e.Store.CaseFolder(studyID)
 	if err != nil {
 		return nil, err
 	}
 	solved, time, err := solvedResult(folder)
+	if err == nil {
+		err = accept(solved)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("study %s: %w", studyID, err)
 	}
@@ -105,7 +126,7 @@ func (e Engine) openSampling(lock *caseLock, studyID string, req casegen.SampleR
 		return nil, err
 	}
 	file, err := casegen.SamplingFile(req, mesh)
-	return &sampling{run: run, request: req, file: file, time: time, solved: solved}, err
+	return &sampling{run: run, request: req, mesh: mesh, file: file, time: time, solved: solved}, err
 }
 
 // solvedResult finds the last run of a study and the folder with its last fields. The
@@ -123,19 +144,6 @@ func solvedResult(folder string) (solved Report, time string, err error) {
 	}
 	time, err = lastTime(folder)
 	return solved, time, err
-}
-
-// sampledMesh takes the openings from the mesh itself. Their patches are those with
-// the ID of a lid.
-func (r *caseRun) sampledMesh(solved Report) (casegen.SampledMesh, error) {
-	patches, err := r.meshPatches()
-	mesh := casegen.SampledMesh{Cells: solved.Mesh.Cells, OpeningFaces: map[study.PatchID]int{}}
-	for _, patch := range patches {
-		if strings.HasPrefix(patch.Name, "L") && patch.Faces > 0 {
-			mesh.OpeningFaces[study.PatchID(patch.Name)] = patch.Faces
-		}
-	}
-	return mesh, err
 }
 
 func (s *sampling) take(ctx context.Context) (Samples, error) {
@@ -180,7 +188,7 @@ func (s *sampling) prepare() error {
 // read takes only the files of this request at the last time. The end of the program
 // is no evidence for a result, so each name without one is in the error.
 func (s *sampling) read() (Samples, error) {
-	samples := Samples{StudyDigest: s.solved.StudyDigest, Outcome: s.solved.Outcome, Files: map[string]string{}, Shapes: map[string]vtp.PolyData{}}
+	samples := Samples{Outcome: s.solved.Outcome, Files: map[string]string{}, Shapes: map[string]vtp.PolyData{}}
 	var faults []error
 	for _, p := range s.request.Planes {
 		samples.Files[p.Name] = casegen.SectionFile(s.file, s.time, p.Name)
@@ -191,6 +199,7 @@ func (s *sampling) read() (Samples, error) {
 		samples.Files[l.Name] = casegen.StreamlineFile(s.file, s.time, l.Name)
 		shape, err := s.streamlines(l, samples.Files[l.Name])
 		samples.Shapes[l.Name], faults = shape, append(faults, err)
+		samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
 	}
 	if err := errors.Join(faults...); err != nil {
 		return Samples{}, sampleFault(failure(err.Error()))
@@ -222,7 +231,23 @@ func (s *sampling) streamlines(l casegen.StreamlineSample, name string) (vtp.Pol
 	return shape, nil
 }
 
-// shape reads one result file, which must have the fields of the request.
+// cutLines gives a warning when a line has as many points as the steps that it can
+// have. Such a line ends in the fluid, and not at a wall or an opening.
+func (s *sampling) cutLines(l casegen.StreamlineSample, shape vtp.PolyData) []string {
+	limit, cut := casegen.StreamlineSteps(s.mesh), 0
+	for _, line := range shape.Lines {
+		if len(line) >= limit {
+			cut++
+		}
+	}
+	if cut == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("streamlines %q: %d of %d lines have the largest number of points, %d, and can be cut", l.Name, cut, len(shape.Lines), limit)}
+}
+
+// shape reads one result file, which must have finite values of the fields of the
+// request.
 func (s *sampling) shape(name string) (vtp.PolyData, error) {
 	var shape vtp.PolyData
 	err := readFile(s.path(name), func(file io.Reader) (err error) {
@@ -232,10 +257,23 @@ func (s *sampling) shape(name string) (vtp.PolyData, error) {
 	if err != nil {
 		return vtp.PolyData{}, err
 	}
-	for _, field := range s.request.Fields {
-		if _, err := shape.Field(field); err != nil {
+	for _, name := range s.request.Fields {
+		if err := checkFinite(shape, name); err != nil {
 			return vtp.PolyData{}, err
 		}
 	}
 	return shape, nil
+}
+
+func checkFinite(shape vtp.PolyData, name string) error {
+	field, err := shape.Field(name)
+	if err != nil {
+		return err
+	}
+	for _, v := range field.Values {
+		if !isFinite(v) {
+			return fmt.Errorf("the field %q has the value %v, expected finite numbers", name, v)
+		}
+	}
+	return nil
 }

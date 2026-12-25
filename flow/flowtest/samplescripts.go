@@ -75,6 +75,22 @@ func TracksFile(lengthM float64) string {
 			"<PointData>"+dataArray("p", 1, "1 0 1")+dataArray("U", 3, strings.Repeat("0.002 0 0 ", 3))+"</PointData>")
 }
 
+// LongTrackFile is a VTP file with a line of 0.1 m that has a number of points, at
+// least 2, and a line that has only the seed.
+//
+//	text := flowtest.LongTrackFile(6780)
+func LongTrackFile(points int) string {
+	var places, indices strings.Builder
+	for i := range points {
+		fmt.Fprintf(&places, "%g 0 0 ", 0.1*float64(i)/float64(points-1))
+		fmt.Fprintf(&indices, "%d ", i)
+	}
+	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfLines='2'", points),
+		"<Points>"+dataArray("Points", 3, places.String())+"</Points>"+
+			"<Lines>"+dataArray("connectivity", 1, indices.String()+"0")+dataArray("offsets", 1, fmt.Sprint(points, points+1))+"</Lines>"+
+			"<PointData>"+dataArray("p", 1, strings.Repeat("0 ", points))+dataArray("U", 3, strings.Repeat("0.002 0 0 ", points))+"</PointData>")
+}
+
 func polyDataFile(counts, body string) string {
 	return "<VTKFile type='PolyData'><PolyData><Piece " + counts + ">" + body + "</Piece></PolyData></VTKFile>\n"
 }

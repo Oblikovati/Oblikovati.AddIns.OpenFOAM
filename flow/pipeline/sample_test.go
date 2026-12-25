@@ -48,7 +48,7 @@ func (p *scriptedPipe) caseFile(name string) string {
 
 func (p *scriptedPipe) sample(t *testing.T) pipeline.Samples {
 	t.Helper()
-	samples, err := p.engine.TakeSamples(context.Background(), "S1", pipeSamples())
+	samples, err := p.engine.TakeSamples(context.Background(), p.study, pipeSamples())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,8 +136,8 @@ func TestSampleLoadsTheFields(t *testing.T) {
 func TestSamplesHaveTheResultsAndTheirSource(t *testing.T) {
 	pipe := solvedPipe(t, 1)
 	samples := pipe.sample(t)
-	if samples.StudyDigest != pipe.study.Digest() || samples.Outcome != pipeline.Complete {
-		t.Errorf("got the digest %q and the outcome %s, want those of the solve", samples.StudyDigest, samples.Outcome)
+	if samples.Outcome != pipeline.Complete || len(samples.Warnings) != 0 {
+		t.Errorf("got the outcome %s and the warnings %q, want Complete without one", samples.Outcome, samples.Warnings)
 	}
 	if got := samples.Shapes[flowtest.PipePlane]; len(got.Triangles) != 1 || len(got.Fields) != 2 {
 		t.Errorf("got the plane %+v, want one triangle with p and U", got)

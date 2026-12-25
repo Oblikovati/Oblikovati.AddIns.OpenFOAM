@@ -64,7 +64,8 @@ func (f Field) onTriangle(i int, corners [3]int) float64 {
 }
 
 // Area returns the sum of the areas of all triangles, in the square of the unit of
-// the points (m² for OpenFOAM).
+// the points (m² for OpenFOAM). For a file with concave polygons it is too large, for
+// the reason that AreaMean gives.
 //
 //	squareMetres := plane.Area()
 func (p PolyData) Area() float64 {

@@ -22,7 +22,7 @@ func completeReport() pipeline.Report {
 		Values: []pipeline.ReportedValue{{Name: "pressureDrop", Unit: "Pa", Definition: "inlet minus outlet", Value: 0.5, Outcome: pipeline.Complete}},
 		Mesh: foamlog.MeshReport{OK: true, Cells: 100, FailedChecks: []string{"***check"},
 			Layers: []foamlog.LayerRow{{Patch: "F0001", Faces: 10, Requested: 3, Obtained: 2.5, ThicknessPercent: 90}}},
-		DryPatches: []study.PatchID{"F0002"}, Warnings: []string{"layers: thin"}, Outcome: pipeline.Complete,
+		SurfaceCellM: 0.0005, DryPatches: []study.PatchID{"F0002"}, Warnings: []string{"layers: thin"}, Outcome: pipeline.Complete,
 	}
 }
 
