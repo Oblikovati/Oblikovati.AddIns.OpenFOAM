@@ -24,6 +24,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 - [0014 — Enter the Workbench from the Menu of the Part](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)
 - [0015 — Results in the Overlay Lane, with a Budget of 100,000 Triangles](../adr/0015-results-in-the-overlay-lane.md)
 - [0016 — A Budget of 50,000 Triangles for Results](../adr/0016-budget-of-50000-triangles.md)
+- [0017 — A Release for Each API Version, Made by a Tool in Go](../adr/0017-a-release-for-each-api-version-from-a-tool-in-go.md)
 
 ---
 
@@ -64,8 +65,8 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 | [E09](09-parameters-and-design-points.md) | 3 | 5 | Parameters in and out, design-point tables, goals |
 | [E10](10-ecosystem-integration.md) | 5 | 8 | Generative, CalculiX, Elmer, OpenVSP, MotorDesigner, scripts, and agents |
 | [E11](11-expert-access-and-case-exchange.md) | 3 | 4 | Complete case export, expert overlay, mesh and case import |
-| [E12](12-host-integration-and-verification.md) | 4 | 5 | Isolation, verification cases, host prerequisites, live certification |
-| **Total** | **52** | **79** | |
+| [E12](12-host-integration-and-verification.md) | 5 | 6 | Isolation, verification cases, host prerequisites, live certification, checks and releases |
+| **Total** | **53** | **80** | |
 
 Each feature title has its milestone (M1 to M6). The roadmap describes the milestones.
 
@@ -79,7 +80,7 @@ Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in
 - The solver tests and the live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
 - The live tests used private builds of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
 
-Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
+Of the 80 stories, 12 are done, 33 are partly done, and 35 are not done.
 
 ### Done
 
@@ -134,6 +135,7 @@ Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
 | US-12.03 | the page for the [laminar pipe](../verification/laminar-pipe.md) on v2606 and v2612 | the cases of the later physics models |
 | US-12.04 | the [list of the host items](12-host-integration-and-verification.md#f123--host-prerequisites) with their state | an issue and a host test for each gap |
 | US-12.05 | live tests, and a run through MCPBridge with pictures | the click on **OK** through MCPBridge, and all [12 points of the Design System](../verification/workbench.md#the-12-points-of-the-design-system): 3 passed, 8 passed partly, and 1 failed |
+| US-12.06 | the checks of a pull request on GitHub, and all steps of a release as tasks with tests. `make rehearse` does them on a computer | a release. The workflow is off, and [no run on GitHub has proved it](../../RELEASING.md#what-is-not-proved) |
 
 ### Not Done
 

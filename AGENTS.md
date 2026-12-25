@@ -13,6 +13,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 - **Only `oblikovati.org/api` and the standard library.** Use `api/client` for each host call. A missing host function starts in `../Oblikovati.API`.
 - **No text from outside becomes a program.** Start programs with an argument list from the permitted list. Refuse dynamic dictionary code (ADR-0005).
 - **License:** GPL-3.0-or-later. Do not copy code from the GPL-2.0-only Elmer and CalculiX add-ins without the permission of the owner (ADR-0002).
+- **The logic of the build is in `tools/build`.** Workflow files only call its tasks. Give an action a fixed commit, put no `${{ }}` into a script, and use no `pull_request_target` (ADR-0017).
 - **Name:** the product is **Oblikovati Flow**. Do not use the OpenFOAM mark as the product name.
 
 ## Packages
@@ -38,29 +39,39 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, the check of each result against the part, the queue of the runs and their results, new openings by a pick, marks in the view, the pressure on the walls with its samples, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
-| `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
+| `boundary` | tests that the module imports only the standard library and itself, that only the host packages import `oblikovati.org/api`, and that the workflow files hold the rules of security |
+| `tools/build` | the tasks of the checks and of a release: `go run ./tools/build help` |
+| `tools/build/program` | the only start of programs in the build, with an argument list. `programtest` has its fake |
+| `tools/build/platform` | the six platforms of a release, and the runner of GitHub for each |
+| `tools/build/addin` | builds a library, reads its exports from the file, and makes and reads a bundle. `librarytest` makes small libraries for tests |
+| `tools/build/quality` | the limit of the duplication |
+| `tools/build/release` | the steps of a release: request, bump, preflight, publish, sync, catalogue, rehearsal |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 | `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs and the pressure on the walls with real OpenFOAM, a crash and a close of the desktop, and the times of large parts and results |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `fluids` imports only `study`. `studybook` uses `study`, `foamrun`, and `pipeline`. `hostlink` uses `study` and `domain`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls from `study`, `domain`, `fluids`, `studybook`, and `pipeline`, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome and for the freshness of `studybook`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `fluids` imports only `study`. `studybook` uses `study`, `foamrun`, and `pipeline`. `hostlink` uses `study` and `domain`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls from `study`, `domain`, `fluids`, `studybook`, and `pipeline`, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome and for the freshness of `studybook`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. `tools/build` imports no package of the product, and no package of the product imports it. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 
 | Target | Action |
 |---|---|
-| `make gate` | `spdx`, `lint`, `test`, `cover`, `symbols`, `build-wasm`, `cross`, `test-wasm`, and `docs-lint`. Run it before each commit |
+| `make gate` | `spdx`, `lint`, `dup`, `test`, `cover`, `symbols`, `build-wasm`, `cross`, `test-wasm`, `docs-lint`, and `actionlint`. Run it before each commit |
 | `make test` | unit tests: no network, no OpenFOAM, no container |
 | `make test-race` | unit tests with the race detector |
 | `make build` | library for the desktop: `build/oblikovati-flow.so` (`.dll`, `.dylib`) |
-| `make symbols` | builds the library and fails when it does not export a function of the ABI |
+| `make symbols` | the same as `make build`, which fails when the library does not export a function of the ABI |
+| `go run ./tools/build native` | unit tests and library on macOS and Windows, which have no `make` |
+| `make rehearse` | all steps of a release on this computer. It reads from GitHub and sends nothing |
 | `make build-wasm` | module for the browser: `build/oblikovati-flow.wasm` |
-| `make cross` | compiles `./flow/...` for the browser and for Windows |
+| `make cross` | compiles `./flow/...` for the browser, and all packages with their tests for Windows and macOS |
 | `make test-wasm` | the browser build refuses a solve (needs Node.js) |
 | `make install ADDINS_DIR=<folder>` | copies the library, the manifest, and the icon. There is no default folder |
 | `make lint` | `golangci-lint` (vet, format, duplication), also for the files of the browser build |
-| `make cover` | fails when the coverage of `./flow/...` is below 80 % |
+| `make cover` | fails when the coverage of `./flow/...` or of `./tools/...` is below 80 % |
+| `make dup` | fails when 3 % or more of the Go lines are duplicated (needs `npx`) |
 | `make spdx` | SPDX header of each Go file |
 | `make docs-lint` | markdownlint |
+| `make actionlint` | checks the workflow files |
 | `make test-solvers` | tests that start OpenFOAM |
 | `make test-live` | tests in the real desktop |
 
@@ -76,13 +87,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 
 Each live test that needs a desktop starts its own with its own settings, case store, and add-in folder. Use Docker or an installation as the runtime: Podman keeps the images of a user below `XDG_DATA_HOME`, and the harness changes this folder. `make gate` does not run the live tests and the solver tests, but it compiles and lints them.
 
-The linter finds duplicated code, but it gives no percentage. This command gives it, for all Go files of the repository:
-
-```sh
-npx --yes jscpd@5.4.4 --format go --reporters console --ignore "**/reference/**,**/build/**,.superpowers/**" .
-```
-
-It uses the usual limits of jscpd: 50 tokens and 5 lines. The last measurements are in [F12.2](docs/features/12-host-integration-and-verification.md#f122--verification-m1-and-each-milestone).
+The linter finds duplicated code, but it gives no percentage. `make dup` gives it for all Go files of the repository, also for the tests. It uses the usual limits of jscpd: 50 tokens and 5 lines. The last measurements are in [F12.2](docs/features/12-host-integration-and-verification.md#f122--verification-m1-and-each-milestone).
 
 The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand. Only `build`, `test-race`, and `lint` use `CGO_ENABLED=1`. They need a C compiler, and the target `header` copies the C header from the API module into `include/` (not in git).
 
@@ -91,7 +96,7 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
 1. **Ground.** Read `GLOSSARY.md`, the feature, its ADRs, and the related OpenFOAM source in `reference/OpenFOAM/` (local, not in git).
    - **Gate:** names agree with the glossary, and each dictionary entry exists in the source of all versions in the window.
 2. **Build the pure Go part** with tests first.
-   - **Gate:** `make test` and `make lint` pass, coverage is above 80 %, and duplication is below 3 %.
+   - **Gate:** `make test` and `make lint` pass, coverage is above 80 % (`make cover`), and duplication is below 3 % (`make dup`).
 3. **Prove it with OpenFOAM.** Add or extend a case in `solvertest/`.
    - **Gate:** `make test-solvers` passes on all versions in the window. Do not change a limit to make a test pass.
 4. **Connect the host** and drive the workflow in the desktop. During the work, add or extend a test in `livetest/`. Before a pull request, drive the workflow one time with `Oblikovati.AddIns.MCPBridge`.
@@ -102,6 +107,7 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
 - **Names of types, packages, and fields** → [`GLOSSARY.md`](GLOSSARY.md)
 - **Stories and acceptance criteria** → [`docs/features/INDEX.md`](docs/features/INDEX.md)
 - **Decisions** → [`docs/adr/`](docs/adr/)
+- **Releases** → [`RELEASING.md`](RELEASING.md)
 - **Order of the work** → [`docs/superpowers/plans/2026-12-24-roadmap.md`](docs/superpowers/plans/2026-12-24-roadmap.md)
 - **Current plan** → [`docs/superpowers/plans/2026-12-25-flow-workbench.md`](docs/superpowers/plans/2026-12-25-flow-workbench.md) (plan 2a). Plan 2b is not written yet
 - **State of the host and its gaps** → [F12.3](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites)

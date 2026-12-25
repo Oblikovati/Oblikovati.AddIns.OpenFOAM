@@ -31,7 +31,7 @@
 - Unit tests run without OpenFOAM and without the network. Solver tests have the build tag `solvers` and run for each version in the window.
 - Each physics model has an analytic case or a published case before a user can select it: laminar pipe (M1), turbulent flat plate and pipe friction (M2), heated channel (M4), rotating cylinder (M5).
 - The documentation shows, for each case: expected value, obtained value, mesh, and version.
-- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-25, both limits were kept: `make cover` gives 96.9 % of the statements of `./flow/...`, and `jscpd` 5.4.4 finds 0.31 % duplicated lines in all Go files (0.04 % without the tests). [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
+- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-25, both limits were kept: `make cover` gives 96.9 % of the statements of `./flow/...` and 89.4 % of `./tools/...`, and `make dup` finds 0.31 % duplicated lines in all Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
 
 ---
 
@@ -114,3 +114,21 @@ These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0. They are important for F1
 
 - A live test through `Oblikovati.AddIns.MCPBridge` makes the part, the study, the mesh, and the solve. It checks the numbers and takes screenshots of the viewport and the panels.
 - The add-in passes the 12-point list of the Design System before a release.
+
+---
+
+## F12.5 — Checks and Releases on GitHub (M1)
+
+### User Stories
+
+- **US-12.06:** As a maintainer, I want a tested build of Flow for each release of the API, so that a user finds an add-in that their desktop can load.
+
+### Functional Requirements and Acceptance Criteria
+
+- Each pull request runs `make gate` and the race detector on Linux, and the unit tests and the library with its exports on macOS and Windows. A pull request from a fork gets no secret and no token that can write.
+- A release has the tag `api-vX.Y.Z`, belongs to exactly one commit, and has all six platforms. The checks and the solver tests on v2606 pass before it is public ([ADR-0017](../adr/0017-a-release-for-each-api-version-from-a-tool-in-go.md)).
+- Two builds of one commit with the same tools give the same bytes.
+- A release that failed does not start again without an end, and the error tells what to do.
+- A developer can do all steps on their computer without a change on GitHub (`make rehearse`).
+
+**State on 2026-12-25:** the workflow for pull requests runs on GitHub: `make gate`, the race detector, and the checks on Windows passed there for commit 4c4f6e0d. The job for macOS waited for a runner. The workflows for the solver tests and for a release did not run on GitHub yet, and the release is switched off. [RELEASING.md](../../RELEASING.md#what-is-not-proved) has the list of the parts that are not proved.

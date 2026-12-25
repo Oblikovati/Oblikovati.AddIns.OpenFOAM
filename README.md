@@ -32,7 +32,7 @@ A fatal error in the solver ends a study and not the desktop. The case of each r
 - **OpenFOAM v2606 or v2612** from openfoam.com, **already installed**. Flow downloads and installs nothing. One of these is sufficient:
   - An openfoam.com installation: the environment of `WM_PROJECT_DIR`, or a package in `/usr/lib/openfoam/`. More than one rank also needs `mpirun`.
   - Docker or Podman with a local image `opencfd/openfoam-run`, `opencfd/openfoam-dev`, or `opencfd/openfoam-default`.
-- **To build the add-in:** Go 1.27, `make`, and a C compiler. There is no package to download. The first build needs the network for the module `oblikovati.org/api`.
+- **To build the add-in:** Go 1.27, `make`, and a C compiler. There is no package to download yet; [RELEASING.md](RELEASING.md) tells how releases will be made. The first build needs the network for the module `oblikovati.org/api`.
 
 You can prepare a study without OpenFOAM, but you cannot solve it.
 
@@ -249,7 +249,7 @@ The result files have the kinematic pressure in m²/s², relative to a reference
 
 ## Development
 
-`make gate` runs all local checks, and it needs Go, `golangci-lint`, Python 3, and `npx`. See [AGENTS.md](AGENTS.md).
+`make gate` runs all local checks, and it needs Go, a C compiler, `golangci-lint`, Python 3, Node.js, and `npx`. GitHub runs it for each pull request, with the unit tests on macOS and Windows. On these two systems, use `go run ./tools/build native`, which needs no `make`. See [AGENTS.md](AGENTS.md), and [RELEASING.md](RELEASING.md) for the releases.
 
 ## License and Trademark
 
