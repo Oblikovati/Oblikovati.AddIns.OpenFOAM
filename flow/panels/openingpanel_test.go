@@ -31,7 +31,10 @@ func drafts() map[string]panels.OpeningDraft {
 	one, two := inlet, outlet
 	one.FaceKey, one.Loops = "0c", []panels.LoopChoice{{DiameterMM: 9.987}}
 	two.FaceKey, two.Loops = "0e", []panels.LoopChoice{{DiameterMM: 6}, {DiameterMM: 2.5}, {Fault: "loop 3 is not flat"}}
+	inner := inlet
+	inner.FaceKey, inner.Loops, inner.Selected = "0f", []panels.LoopChoice{{DiameterMM: 10}, {DiameterMM: 10, FrontInPart: true}}, 1
 	return map[string]panels.OpeningDraft{
+		"opening.inner": edited(inner, "value=0.5"),
 		"opening.start": edited(inlet), "opening.novalue": edited(one), "opening.inlet": edited(one, "value=0.5"),
 		"opening.outlet": edited(two), "opening.fault": edited(two, "loop=3: not possible"),
 	}

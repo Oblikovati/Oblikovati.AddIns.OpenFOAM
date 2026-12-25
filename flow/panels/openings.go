@@ -38,17 +38,28 @@ func (f form) addButtons() wire.PanelControlSpec {
 func (f form) opening(o OpeningView, name string) wire.PanelControlSpec {
 	id := string(o.Patch)
 	group := wire.PanelControlSpec{Kind: types.PanelGroup, ID: "opening." + id, Title: name}
-	if o.Condition.ID == "" {
-		group.Children = append(group.Children, client.PanelLabel("noCondition."+id, findingTexts[study.CodeConditionMissing]))
-		return group
+	group.Children = f.condition(o)
+	if notice := f.study.noticeOf(o.Patch); notice != "" {
+		group.Children = append(group.Children, noticeCallout("notice."+id, notice))
 	}
-	c := o.Condition
-	group.Children = grid("opening."+id, append([]field{
+	return group
+}
+
+// noticeCallout is a text that the user must know and that stops nothing.
+func noticeCallout(id, text string) wire.PanelControlSpec {
+	return callout(id, "Examine this opening", text, types.CalloutWarning)
+}
+
+func (f form) condition(o OpeningView) []wire.PanelControlSpec {
+	id, c := string(o.Patch), o.Condition
+	if c.ID == "" {
+		return []wire.PanelControlSpec{client.PanelLabel("noCondition."+id, findingTexts[study.CodeConditionMissing])}
+	}
+	return grid("opening."+id, append([]field{
 		{"Condition", f.choice(controlKind+c.ID, flowKindNames(), kindText(c.Kind))},
 		{"Value", f.number(controlValue+c.ID, numberText(c.Value.Value, -1))},
 		{"Unit", f.choice(controlUnit+c.ID, study.Units(c.Kind), c.Value.Unit)},
 	}, measures(o)...))
-	return group
 }
 
 // measures shows the Reynolds number with the two values that it comes from. The speed in an

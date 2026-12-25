@@ -11,6 +11,7 @@ import (
 
 	"oblikovati.org/api/wire"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/study"
@@ -135,12 +136,14 @@ func (s *studio) judge(t *openingTool, of study.Study) {
 
 // judge compares the places of the face with the study.
 func (t *openingTool) judge(of study.Study) {
+	smallestM := t.book.readings[t.study].smallestM()
 	for i, c := range t.found {
+		cellM := casegen.SurfaceCellM(of.Mesh, min(smallestM, c.DiameterM)) // as after the OK
 		t.draft.Loops[i].Fault, t.draft.Loops[i].WholeFace = faultOf(c, of), of.IsWholeFace(c.Opening)
+		t.draft.Loops[i].FrontInPart = domain.HasFrontRoom(c.FrontRoomM, cellM)
 	}
 	if t.isNew && len(t.found) != 0 {
-		t.draft.Selected = max(slices.IndexFunc(t.draft.Loops, func(l panels.LoopChoice) bool { return l.Fault == "" }), 0)
-		t.isNew = false
+		t.draft.Selected, t.isNew = panels.FirstLoop(t.draft.Loops), false
 	}
 	t.draft.Problem = cmp.Or(t.refusal, panels.OpeningProblem(t.draft))
 }

@@ -76,7 +76,7 @@ func views() map[string]panels.View {
 	found.Found = &studybook.RunSummary{Outcome: pipeline.Complete}
 	return map[string]panels.View{
 		"running": running, "waiting": waiting, "blocked": blocked, "found": viewOf(found), "comes": comes, "shown": shown,
-		"complete": viewOf(solvedPipe(pipeline.Complete)), "failed": viewOf(failedPipe()),
+		"inner": viewOf(innerStudy()), "complete": viewOf(solvedPipe(pipeline.Complete)), "failed": viewOf(failedPipe()),
 		"empty": emptyView(), "nopart": {Row: panels.RootRow}, "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
 		"stale": viewOf(withRun(pipeline.Complete, studybook.Stale)), "readonly": readOnly,
 		"checking": viewOf(withRun(pipeline.Complete, studybook.Checking)), "unchecked": viewOf(withRun(pipeline.Complete, studybook.Unknown)),
@@ -274,7 +274,7 @@ func TestEachFindingHasATextForTheUser(t *testing.T) {
 	codes := []string{
 		study.CodeFluidMissing, study.CodeOpeningTooFew, study.CodeOpeningNoInlet, study.CodeOpeningNoOutlet, study.CodeConditionMissing, study.CodeConditionDuplicate, study.CodeConditionPatch,
 		study.CodeConditionUnit, study.CodeConditionNotAbove0, study.CodePressureNoReference, study.CodeConditionPatchKind, study.CodeConditionDirection,
-		study.CodeDomainUnknown, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged,
+		study.CodeDomainUnknown, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged, domain.CodeFrontInPart,
 		panels.CodeFaceLost, panels.CodeBodyLost, panels.CodeMeshTooLarge,
 	}
 	for _, code := range codes {

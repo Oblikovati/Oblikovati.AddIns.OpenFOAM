@@ -163,7 +163,7 @@ func (s *studio) view() panels.View {
 }
 
 func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
-	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Freshness: b.freshness(e)}
+	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Notices: b.notices(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
 	for _, o := range e.Study.Openings {
 		shown.Openings = append(shown.Openings, b.openingView(e, o.Patch))

@@ -110,11 +110,14 @@ func warningList(warnings []string, names map[study.PatchID]string) []wire.Panel
 	for i, warning := range warnings {
 		lines[i] = plainText(warning, names)
 	}
-	title := "1 warning"
-	if len(warnings) > 1 {
-		title = fmt.Sprintf("%d warnings", len(warnings))
+	return []wire.PanelControlSpec{callout("warnings", warningCount(len(warnings)), strings.Join(lines, "\n"), types.CalloutWarning)}
+}
+
+func warningCount(count int) string {
+	if count == 1 {
+		return "1 warning"
 	}
-	return []wire.PanelControlSpec{callout("warnings", title, strings.Join(lines, "\n"), types.CalloutWarning)}
+	return fmt.Sprintf("%d warnings", count)
 }
 
 // valueRows has the pressure drop first, because the user asks for it first. The reference

@@ -92,6 +92,7 @@ const (
 type StudyView struct {
 	Entry          studybook.Entry
 	Findings       []study.Finding
+	Notices        []study.Finding // facts about openings that the user must know and that do not stop a run
 	Freshness      studybook.Freshness
 	Found          *studybook.RunSummary // a result on this computer that the document does not have, or nil
 	Openings       []OpeningView

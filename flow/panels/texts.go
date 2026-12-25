@@ -57,9 +57,11 @@ var findingTexts = map[string]string{
 	study.CodeRegimeTurbulent:     "The flow is not laminar: the Reynolds number is above 2000. Use a smaller flow or a thicker fluid.",
 	study.CodeRegimeNoGeometry:    "The size of this opening is not known. Remove the opening and select it again.",
 	domain.CodeLoopChanged:        "The holes of the face changed. Remove the opening and select it again.",
-	CodeFaceLost:                  "The face is not in the part any more. Remove the opening and select it again.",
-	CodeBodyLost:                  "The body of this study is not in the part any more. Select a body.",
-	CodeMeshTooLarge:              "The mesh has too many cells. Use fewer cells across the opening.",
+	domain.CodeFrontInPart: "The space in front of this opening is within the outer limits of the part, and Flow does not calculate the flow there. " +
+		"If the channel goes on there, select the opening at its end.",
+	CodeFaceLost:     "The face is not in the part any more. Remove the opening and select it again.",
+	CodeBodyLost:     "The body of this study is not in the part any more. Select a body.",
+	CodeMeshTooLarge: "The mesh has too many cells. Use fewer cells across the opening.",
 }
 
 // rangeTexts are for the fields that have limits. The key is the target of the finding.

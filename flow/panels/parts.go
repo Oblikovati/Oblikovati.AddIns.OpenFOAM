@@ -78,6 +78,15 @@ func missingByPart(s StudyView) map[string]int {
 	return counts
 }
 
+// noticeOf gives the text for an opening, or "".
+func (s StudyView) noticeOf(patch study.PatchID) string {
+	i := slices.IndexFunc(s.Notices, func(f study.Finding) bool { return f.Target == string(patch) })
+	if i < 0 {
+		return ""
+	}
+	return findingText(s.Notices[i])
+}
+
 // partOfTarget reads the target of a finding. A target is a field of the study, a patch, or a
 // condition.
 func partOfTarget(target string, s study.Study) string {

@@ -41,9 +41,10 @@ type reading struct {
 	diameterM   map[study.PatchID]float64
 	areaM2      map[study.PatchID]float64
 	lids        map[study.PatchID]domain.Face
-	changed     []study.Finding       // the openings whose hole is a different one, or is not there
-	surface     *domain.Surface       // nil when a face or a hole is not there
-	found       *studybook.RunSummary // the result on this computer for this geometry, or nil
+	frontRoomM  map[study.PatchID]float64 // see domain.RoomsInFront
+	changed     []study.Finding           // the openings whose hole is a different one, or is not there
+	surface     *domain.Surface           // nil when a face or a hole is not there
+	found       *studybook.RunSummary     // the result on this computer for this geometry, or nil
 }
 
 func (b *openBook) basisOf(e studybook.Entry) basis {
@@ -170,7 +171,7 @@ func readingOf(of basis, snap domain.Snapshot) reading {
 	got := reading{
 		of: of, fingerprint: snap.Fingerprint(), changed: domain.CheckWitnesses(of.shape, snap), surface: surfaceOf(of.shape, snap),
 		faces: map[string]bool{}, diameterM: map[study.PatchID]float64{}, areaM2: map[study.PatchID]float64{},
-		lids: map[study.PatchID]domain.Face{},
+		lids: map[study.PatchID]domain.Face{}, frontRoomM: domain.RoomsInFront(of.shape, snap),
 	}
 	for _, f := range snap.Faces {
 		got.faces[f.Key] = true
@@ -313,15 +314,32 @@ func (r reading) cells(s study.Study) int {
 	if r.surface == nil {
 		return 0
 	}
-	smallest := math.Inf(1)
-	for _, diameter := range r.diameterM {
-		smallest = min(smallest, diameter)
-	}
-	size, err := casegen.Size(s, *r.surface, smallest)
+	size, err := casegen.Size(s, *r.surface, r.smallestM())
 	if err != nil {
 		return 0
 	}
 	return size.EstimatedCells
+}
+
+// smallestM is infinite without an opening.
+func (r reading) smallestM() float64 {
+	smallest := math.Inf(1)
+	for _, diameter := range r.diameterM {
+		smallest = min(smallest, diameter)
+	}
+	return smallest
+}
+
+// notices leaves out an opening that is not in the study any more.
+func (b *openBook) notices(e studybook.Entry) []study.Finding {
+	r, known := b.readingFor(e)
+	if !known {
+		return nil
+	}
+	found := domain.CheckFronts(r.frontRoomM, casegen.SurfaceCellM(e.Study.Mesh, r.smallestM()))
+	return slices.DeleteFunc(found, func(f study.Finding) bool {
+		return !slices.ContainsFunc(e.Study.Openings, func(o study.Opening) bool { return string(o.Patch) == f.Target })
+	})
 }
 
 func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.OpeningView {

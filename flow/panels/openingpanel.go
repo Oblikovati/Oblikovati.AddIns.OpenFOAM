@@ -47,6 +47,8 @@ type LoopChoice struct {
 	DiameterMM float64
 	Center     domain.Point // in metres
 	Fault      string       // why the user cannot have it, or ""
+	// FrontInPart tells that the space in front of the opening is in the box of the part.
+	FrontInPart bool
 }
 
 // NewOpeningDraft gives the first values. An inlet has no value, because nobody can guess the
@@ -125,7 +127,8 @@ func OpeningProblem(d OpeningDraft) string {
 }
 
 // OpeningPanel gives the task panel for a new opening. OK is disabled while the draft has a
-// problem. The problem is the last control, so that no field moves below the mouse.
+// problem. The warning and the problem are the last controls, so that no field moves below the
+// mouse.
 //
 //	_, err := link.Client().TaskPanels().Show(panels.OpeningPanel(draft))
 func OpeningPanel(d OpeningDraft) wire.TaskPanelSpec {
@@ -142,10 +145,29 @@ func OpeningPanel(d OpeningDraft) wire.TaskPanelSpec {
 		field{valueLabel(d.Kind), client.PanelValueEditor(ControlOpeningValue, "", d.Text)},
 		field{"Unit", client.PanelDropdown(draftUnit, "", study.Units(d.Kind), d.Value.Unit)},
 	))
+	if d.frontIsInPart() {
+		panel.Controls = append(panel.Controls, noticeCallout("notice", findingTexts[domain.CodeFrontInPart]))
+	}
 	if d.Problem != "" {
 		panel.Controls = append(panel.Controls, problemCallout(d.Problem))
 	}
 	return panel
+}
+
+func (d OpeningDraft) frontIsInPart() bool {
+	return len(d.Loops) != 0 && d.Loops[d.Selected].Fault == "" && d.Loops[d.Selected].FrontInPart
+}
+
+// FirstLoop gives the best first choice: an opening at the outer limits of the part, then one
+// that the user can have, then the first one.
+//
+//	draft.Selected = panels.FirstLoop(draft.Loops)
+func FirstLoop(loops []LoopChoice) int {
+	best := slices.IndexFunc(loops, func(l LoopChoice) bool { return l.Fault == "" && !l.FrontInPart })
+	if best < 0 {
+		best = slices.IndexFunc(loops, func(l LoopChoice) bool { return l.Fault == "" })
+	}
+	return max(best, 0)
 }
 
 func problemCallout(problem string) wire.PanelControlSpec {

@@ -52,6 +52,15 @@ func missing(count int) mark {
 	return mark{types.BrowserStatusWarning, fmt.Sprintf("%d missing", count)}
 }
 
+// openingMark is for the rows of the openings. What a run still needs goes before what the user
+// must only know.
+func openingMark(missingCount, notices int) mark {
+	if missingCount != 0 || notices == 0 {
+		return missing(missingCount)
+	}
+	return mark{types.BrowserStatusWarning, warningCount(notices)}
+}
+
 // Tree gives the pane with the runtime and all studies of the document.
 //
 //	_, err := link.Client().Browser().SetPane(panels.Tree(view))
@@ -153,7 +162,7 @@ func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 		row := partRow(s.Entry.Study.ID, part)
 		return wire.BrowserNodeSpec{ID: row, Label: partLabels[part], IconSVG: icon, Status: state.status, BadgeText: state.badge, Selected: v.Row == row}
 	}
-	openings := part(openingsPart, iconOpenings, missing(counts[openingsPart]))
+	openings := part(openingsPart, iconOpenings, openingMark(counts[openingsPart], len(s.Notices)))
 	openings.Expanded, openings.Children = true, openingNodes(v, s, counts)
 	walls := part(wallsPart, iconWalls, missing(counts[wallsPart]))
 	walls.Tooltip = textWalls
@@ -171,9 +180,10 @@ func openingNodes(v View, s StudyView, counts map[string]int) []wire.BrowserNode
 	names := openingNames(s)
 	var nodes []wire.BrowserNodeSpec
 	for _, o := range s.Openings {
-		row, state := OpeningRow(s.Entry.Study.ID, o.Patch), missing(counts[openingPrefix+string(o.Patch)])
+		row, notice := OpeningRow(s.Entry.Study.ID, o.Patch), s.noticeOf(o.Patch)
+		state := openingMark(counts[openingPrefix+string(o.Patch)], min(len(notice), 1))
 		nodes = append(nodes, wire.BrowserNodeSpec{
-			ID: row, Label: names[o.Patch], IconSVG: openingIcon(o.Condition.Kind), Status: state.status, BadgeText: state.badge,
+			ID: row, Label: names[o.Patch], IconSVG: openingIcon(o.Condition.Kind), Status: state.status, BadgeText: state.badge, Tooltip: notice,
 			Selected: v.Row == row, Menu: []wire.BrowserMenuItem{{ID: MenuRemove, Label: "Remove", Disabled: v.ReadOnly != ""}},
 		})
 	}
