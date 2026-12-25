@@ -4,7 +4,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 
 - **Glossary:** [GLOSSARY.md](../../GLOSSARY.md)
 - **Roadmap:** [2026-12-24-roadmap.md](../superpowers/plans/2026-12-24-roadmap.md)
-- **First implementation plan:** [2026-12-24-internal-laminar-flow.md](../superpowers/plans/2026-12-24-internal-laminar-flow.md)
+- **Implementation plans:** [plan 1, engine](../superpowers/plans/2026-12-24-internal-laminar-flow.md) and [plan 2a, workbench](../superpowers/plans/2026-12-25-flow-workbench.md)
 
 ## Architecture Decision Records
 
@@ -71,52 +71,75 @@ Each feature title has its milestone (M1 to M6). The roadmap describes the miles
 
 ---
 
-## State of the Stories after Plan 1
+## State of the Stories after Plan 2a
 
-Plan 1 made the engine and the command `flowcase`. It has no host connection and no panel. A story that needs the host or the panel is thus not done. The solver tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). A state is for the story; its feature can have more acceptance criteria.
+Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in the desktop. This is the state on 2026-12-25.
 
-### Done in the Engine
+- **Done** means that each acceptance criterion that belongs to the story has a test or a picture that somebody looked at. A story with one missing criterion is **partly done**.
+- The solver tests and the live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
+- The live tests used a test build of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
 
-| Story | What the engine does |
-|---|---|
-| US-02.04 | A version outside the window is refused before a case is written. The message names the version and the window |
-| US-03.07 | The engine finds and proves the inside point. The user types no coordinates |
-| US-05.03 | Each face without a condition is a wall without slip |
-| US-07.07 | Each run and each reported value has an outcome from evidence, and the exit code shows it |
-| US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` |
+Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
+
+### Done
+
+| Story | What the user has | Evidence |
+|---|---|---|
+| US-01.03 | More than one study in a part, a copy, a new name, and a question with the size of the results before a delete | `TestCopyIsIndependent`, `TestDeleteStudyWithResultsAsksFirst`, `TestQuestionBeforeADelete` (live) |
+| US-01.04 | The study and its reported values in the document. A save less than 0.4 s after a key does not have the last value | `TestSaveAndOpenKeepsTheValues` (live), `TestNewerBookIsNeverWritten` |
+| US-01.06 | **Stale** in the tree, the legend, and each row of the table | `TestChangedPartIsStale` (live), `TestNewColorIsNotStale`, `TestLostFaceIsAFindingOfItsOpening` |
+| US-01.07 | Undo for each edit of a study | `TestUndoRestoresADeletedCondition`, `TestTypingMakesOneUndoStep` |
+| US-03.04 | One click on the end face or on the wall of a bore closes the opening | `TestFromAPartToAPressureDrop` (live), `TestOneClickClosesAPipeEnd`, `TestDividedEndFacesAreTheSameFlow` (solver) |
+| US-03.06 | Conditions that are bound to face keys, and a witness for each opening. The [README](../../README.md#the-two-input-files) has the limits of the witness: a wrong hole can pass | `TestTwoHundredFacesKeepTheirArea` (solver), `TestWitnessFindsASwappedOrder` |
+| US-05.02 | An arrow with its value at each opening | `TestArrowsOfTheOpenings`, `TestMarksHaveLidsAndLabels`, live pictures |
+| US-05.03 | Each face without a condition is a wall without slip. The tree has their number, and a click highlights them | `TestEachFaceWithoutAConditionIsAWall`, `TestWallsNodeHighlightsTheDefaultWalls` |
+| US-07.02 | The number of ranks comes from the physical cores and the cells | `TestDefaultRanks`, `TestCountCoresCountsEachSiblingSetOnce` |
+| US-07.05 | **Stop** keeps the results, and the end of the desktop stops the solver | `TestStopARun` and `TestClosedWindowLeavesNoSolver` (live), `TestStopKeepsTheFields` (solver) |
+| US-07.07 | An outcome from evidence for each run and each value | `TestOnlyCompleteIsASuccess`, `TestMassBalanceIsAPercentageOfTheInflow`, `TestRealDivergenceIsReported` (solver) |
+| US-12.02 | One Go module that uses only the standard library and `oblikovati.org/api` | `TestModuleImportsOnlyStandardLibraryAndItself`, `TestOnlyHostPackagesImportTheHostAPI` |
 
 ### Partly Done
 
 | Story | Has now | Does not have |
 |---|---|---|
-| US-02.01 | `flowcase runtimes` finds installations and local images | a user setting and the display in the add-in |
-| US-02.02 | `-runtime LABEL` for each run; the report has the version | a choice that the study keeps |
-| US-03.01 | the fluid in the holes of a solid, from a snapshot file and the face keys | the selection of the part in the host |
-| US-03.02 | the domain kind `fluidBody`, with a solver test of a cylinder | the selection in the host |
-| US-03.04 | a lid for a loop that the study file names | the click on a face |
-| US-03.05 | one patch for each CAD face, with a check of its area | values for each face in the report |
-| US-03.06 | conditions that are bound to face keys; a refusal when the number of a hole can be on a different hole after a change of a dimension | the witness from a selection in the host |
-| US-03.08 | the outcome `leak` and a file with the leak path | the display and **Add opening** |
-| US-04.02 | the Reynolds number check: above 2000 is refused | the display of the number and a recommendation of a model |
-| US-05.01 | flow rate and pressure in user units in the study file | mass flow rate, flow rate at an outlet, the panel |
-| US-05.04 | slip wall and moving wall, with a solver test in a pipe | rotating wall, the panel |
-| US-05.07 | readiness checks before the run, and a check of the flow directions after it | a check before the mesh run for a condition on a face that is not in the fluid; a solver test for each pair of inlet and outlet kinds |
-| US-06.01 | the cell count across the opening in the study file, and a limit for the estimate | one control, and the display of the estimate |
-| US-07.05 | Ctrl+C stops the solver, and it writes its fields | the button |
-| US-07.08 | the report names the condition or the patch | the step from the report to the face in the panel |
+| US-01.01 | **Open Flow workbench** in the menu of the part, and **Finish Flow** in the inspector | the ribbon with its panels: the host does not draw it |
+| US-01.02 | one tree, one inspector, and one monitor | a picture of the icons in the light theme |
+| US-01.05 | the number of missing entries, and **Solve** goes to the first of them | a separate command for the mesh, and the list of the checks for automation |
+| US-02.01 | the search for installations and local images, and its result in the tree and in the inspector | the user setting |
+| US-02.02 | the choice in the inspector, and `-runtime LABEL` of `flowcase` | a choice that the study keeps, and the version in the shown results |
+| US-02.04 | a refusal that names the version and the window, also for openfoam.org | the expert setting |
+| US-03.01 | the selection of the body, and the fluid in its holes | the preview of the domain |
+| US-03.02 | the choice **The body** in the inspector, and a solver test of a cylinder | the preview of the domain, and a live test |
+| US-03.05 | one patch for each CAD face, with a check of its area | values for each face, and a name for a group of faces |
+| US-03.07 | the engine finds and proves the inside point | a control to move the point |
+| US-03.08 | the outcome Failed with the reason `leak`, and a file with the leak path | the path in the view, and **Add opening** |
+| US-04.01 | water, air, and one oil, with source and temperature range | host materials: they have no viscosity |
+| US-04.02 | the Reynolds number, the diameter, and the speed of each opening, and a refusal above 2000 | a recommendation of a flow model |
+| US-05.01 | volume flow, speed, and pressure in user units | mass flow rate, and flow rate at an outlet |
+| US-05.04 | slip wall and moving wall in the study file, with a solver test in a pipe | rotating wall, and controls in the workbench |
+| US-05.07 | readiness checks before the run, and a check of the flow directions after it | a check before the mesh run for a condition on a face that is not in the fluid, and a solver test for each pair of inlet and outlet kinds |
+| US-06.01 | the number of cells across the opening, and the estimate of the cells | the estimate of the memory, and a question when it is too large |
+| US-06.02 | the number of cells and of layers for all walls | values for one face or zone, and a control for the growth |
+| US-07.01 | runs in the background with their own facets, one after the other | a queue that the user can order |
+| US-07.03 | curves of the residuals and the log, each second | curves of the reported values |
+| US-07.08 | the error names the opening, and a button selects it | the original text in the inspector. It is only in the log of the panel **Flow run** and in the case folder |
+| US-08.01 | the pressure on the walls with its legend | velocity and wall shear stress |
 | US-08.02 | `flowcase sample -plane` without a new solve | the manipulator and the display |
 | US-08.03 | `flowcase sample -streamlines` from an opening | seeds from a line or a point, and the display |
-| US-08.05 | pressure drop, opening pressures, flow rates, mass balance | forces and coefficients in the report |
-| US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model |
-| US-12.01 | OpenFOAM runs in its own processes, and a crash is a report | the proof in the host |
-| US-12.02 | one Go module; a test permits only the standard library | the add-in and `oblikovati.org/api` |
-| US-12.03 | [the verification page](../verification/laminar-pipe.md) with the laminar pipe on v2606 and v2612 | the cases of the later physics models |
+| US-08.05 | a table with pressure drop, pressures, flow rates, and flow error | forces and coefficients, and the definition of each value |
+| US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model, and the methods `flow.*` |
+| US-10.08 | a run through MCPBridge that uses the panels of Flow | the methods `flow.*`. MCPBridge has no tool for **OK** in a task panel |
+| US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` | a test that starts `Allrun`, and a command in the workbench |
+| US-12.01 | OpenFOAM runs in its own processes, and the live tests stop, close, and crash during a run | the case export in the browser build, and a test in a browser |
+| US-12.03 | the page for the [laminar pipe](../verification/laminar-pipe.md) on v2606 and v2612 | the cases of the later physics models |
+| US-12.04 | the [list of the host items](12-host-integration-and-verification.md#f123--host-prerequisites) with their state | an issue and a host test for each gap |
+| US-12.05 | live tests, and a run through MCPBridge with pictures | the click on **OK** through MCPBridge, and all [12 points of the Design System](../verification/workbench.md#the-12-points-of-the-design-system): 3 passed, 8 passed partly, and 1 failed |
 
 ### Not Done
 
 | Plan | Stories |
 |---|---|
-| 2 | US-01.01 to US-01.07, US-02.03, US-04.01 (there is no fluid library), US-05.02, US-06.02, US-06.04, US-07.01 to US-07.04, US-07.06, US-08.01, US-08.04, US-08.08, US-10.01, US-10.08, US-12.04, US-12.05 |
+| 2b | US-02.03, US-06.04, US-07.04, US-07.06, US-08.04, US-08.08, US-10.01 |
 | 3 | US-03.03, US-04.03, US-05.05, US-06.03, US-11.02 |
 | 4 | US-03.09, US-06.05, US-08.06, US-08.07, US-09.01 to US-09.04, US-10.02, US-10.05 |
 | 5 | US-04.04, US-05.06, US-10.03, US-10.04, US-10.06 |

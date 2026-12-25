@@ -17,7 +17,7 @@
 - The entry is the row **Open Flow workbench** in the context menu of the part in the Model browser, until the host draws the environments list and the ribbon of an add-in ([ADR-0014](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)). Without a part in front, nothing opens, and the status bar shows "Open a part to use Flow."
 - The tree and the inspector exist only while the workbench is open. **Finish Flow** removes them.
 - Dock budget is `1 + 1 + 1`: study tree (left), inspector (right), monitor and log (bottom).
-- Activation makes no pane, no window, no dialog, no message, and no process start. The runtime search runs on a worker and shows its result only in the study tree.
+- Activation makes no pane, no window, no dialog, no message, and no process start. The runtime search runs on a worker and shows its result only in the study tree and in the section **Solve** of the inspector.
 - 3D picks use a task panel. Settings use a modal dialog. Each long operation has progress and a cancel control.
 - Icons are 3-layer SVG 1.1 files that are correct in the light and the dark theme.
 
@@ -32,11 +32,11 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- The study is stored as a versioned JSON envelope in the document attribute set `flow`. A save, a close, and an open give an equal study.
+- All studies of a document are in one versioned JSON envelope in a document interest record of Flow, because the host does not save attributes ([ADR-0013](../adr/0013-studies-in-a-document-interest-record.md)). A save, a close, and an open give an equal study.
 - A copy is independent. A change to the copy does not change the original.
 - Deletion of a study with results asks for confirmation and tells the user the size of the case folder that it removes.
-- An envelope from a newer add-in version opens as read-only with a message that names both versions. The add-in does not drop unknown entries.
-- Mesh and field files are not in the document. The document keeps the reported values and the case location.
+- An envelope from a newer add-in version opens as read-only with a message that names both format numbers. The add-in never writes such an envelope, so no entry gets lost.
+- Mesh and field files are not in the document. The document keeps the reported values. It has no path: the ID of the study names the case folder in the case store of the computer.
 
 ---
 

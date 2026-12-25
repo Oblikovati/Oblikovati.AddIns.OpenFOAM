@@ -6,7 +6,7 @@
 
 **Architecture:** A native C ABI library starts one session. One goroutine owns all state and gets events through a mailbox without a limit. Pure functions change a view model into host panels, tree, and graphics. The engine of plan 1 does the work on workers. A shelf stores the studies in an interest record of the document.
 
-**Tech Stack:** Go 1.27, `oblikovati.org/api v0.172.0`, cgo for the library only; OpenFOAM v2606 and v2612; the live desktop from the host branch `next/live` for live tests.
+**Tech Stack:** Go 1.27, `oblikovati.org/api v0.172.0`, cgo for the library only; OpenFOAM v2606 and v2612; for live tests, a desktop with API 0.172 or later ([F12.3](../../features/12-host-integration-and-verification.md#f123--host-prerequisites) tells which branch of the host has it).
 
 **Spec:** [docs/features/INDEX.md](../../features/INDEX.md) (E01, F02.1, F03.2–F03.4, F04.1, F05.1, F05.2, F06.1, F07.1–F07.4, F08.1, F12.1, F12.4), ADR-0004 to ADR-0015 in [docs/adr/](../../adr/), [GLOSSARY.md](../../../GLOSSARY.md)
 
