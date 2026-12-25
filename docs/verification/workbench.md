@@ -1,6 +1,6 @@
 # Verification: Workbench in the Desktop
 
-This page shows what the workbench does in the real desktop. The numbers come from the tests in `livetest/` and from one run through MCPBridge, on 2026-12-25. The desktop was a build of the branch `next/live` with a window of 1440 × 900 pixels, a display without a screen (Xvfb), and the software Vulkan driver. The computer had other load, so read each time as an approximate value.
+This page shows what the workbench does in the real desktop. The numbers come from the tests in `livetest/` and from one run through MCPBridge, on 2026-12-25. The desktop was a build of the branch `next/live` with a window of 1440 × 900 pixels, a display without a screen (Xvfb), and the software Vulkan driver. Other programs also used the computer. We recorded the load for the full runs and for all runs after them: 14 to 94 on 32 threads. Read each time as an approximate value.
 
 ## Runtimes
 
@@ -9,15 +9,17 @@ This page shows what the workbench does in the real desktop. The numbers come fr
 | v2606 | `docker 2606 opencfd/openfoam-run:2606`, the official image | 32 of 32 pass, 832 s |
 | v2612 | `docker 2612 opencfd/openfoam-default:2612-local-build`, our own build ([origin](laminar-pipe.md#runtimes-of-the-version-window)) | 32 of 32 pass, 749 s |
 
-AGENTS.md gives the command for the tests. The AI agent that made this page looked at each picture of the two runs, and no person did. The pictures are not in git.
+These two full runs used the code of commit 3a419c3, with a budget of 100,000 triangles. After the change of the budget to 50,000 ([ADR-0016](../adr/0016-budget-of-50000-triangles.md)), these tests ran again on both versions, and all of them passed: `TestDeactivateDuringARun`, `TestChangedPartIsStale`, `TestSolveAfterACrash`, `TestPressureOnTheWalls`, `TestColorsOnBothSidesOfTheReference`, and `TestPressureWithALargeReference`. The section [Limits](#limits) gives the runs of `TestLargeResultIsReducedAndQuick`, also the failed ones.
+
+AGENTS.md gives the command for the tests. The AI agent that made this page looked at the pictures, and no person did. It looked at most of them only as small pictures on a sheet. It looked at these in full size: the reduced result, the three pictures of the deactivation, and the part after a reversed change. The pictures are not in git.
 
 ## Workflow
 
 | Test | Result on v2606 and v2612 |
 |---|---|
 | `TestFromAPartToAPressureDrop` | A pipe (bore 10 mm, outer diameter 16 mm, length 100 mm), water at 20 °C, 2 mm/s at the inlet, and 0 Pa at the outlet. The run is **Complete**. The pressure drop is 0.0691958 Pa. |
-| `TestChangedPartIsStale` | With a length of 120 mm, the tree, the legend, the callout, and each row of the table say **Stale**. After Undo, all of them are fresh again. |
-| `TestDeactivateDuringARun` | Flow is deactivated while the solver runs. No container, no window, and no legend stay. After the next activation, the workbench opens and solves again. |
+| `TestChangedPartIsStale` | With a length of 120 mm, the tree, the legend, the callout, and each row of the table say **Stale**. After Undo, all of them are fresh again. The same is true after a change to 120 mm and back to 100 mm without Undo. |
+| `TestDeactivateDuringARun` | Flow is deactivated while the solver runs. No container, no window, and no legend stay. After the next activation, the workbench opens, and the solver of a new run writes its residuals. |
 | `TestSaveAndOpenKeepsTheValues` | After save, close, and open, the table has the same values and the same outcome. |
 
 The pressure drop is 0.21 % above 0.0690489 Pa, the value of the same pipe without the desktop. `TestDefaultMeshIsAccurate` in `solvertest/` measures that value on both versions. The two pipes are not fully equal: the workbench uses the viscosity of water at 20 °C (1.0034e-6 m²/s) and `solvertest` uses 1e-6 m²/s.
@@ -27,22 +29,33 @@ The pressure drop is 0.21 % above 0.0690489 Pa, the value of the same pipe witho
 `TestSolveAfterACrash` ends the desktop with SIGKILL while the solver runs. It then starts a new desktop with the same settings and the same case store.
 
 - **The solver goes on after the crash.** Its container was there 15 s after the kill and also immediately before the next **Solve**. Flow has no time limit for it. By its design, it ends when the solver converges or gets to the largest iteration of the study, and Docker then removes the container. No test measured this end.
-- **The next Solve of the same study ends it.** It was gone 3.0 s (v2606) and 3.4 s (v2612) after **Solve**. The new run was Complete, and no container stayed.
+- **The next Solve of the same study ends it.** It was gone 5.0 s (v2606) and 3.8 s (v2612) after **Solve**. The new run was Complete, and no container stayed.
 - Until then, the solver uses the processor without a sign in the window. This is the decision of [ADR-0011](../adr/0011-study-in-the-document-and-cases-in-a-user-store.md).
 
-When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 2.6 s (v2606) and 2.8 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`).
+When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 2.6 s (v2606) and 2.8 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`, code of commit 3a419c3).
 
 ## Limits
 
+The longest time without an answer of the window, for a wall with 128,664 triangles. The view gets 46,760 of them, and the legend says "reduced". The code is that of commit 30ac316, and each version ran two times.
+
+| Part of the workflow | v2606 | v2612 |
+|---|---:|---:|
+| Nothing | 90 and 79 ms | 75 and 208 ms |
+| Opening of the workbench | 675 and 776 ms | 798 and 827 ms |
+| Run | 178 and 223 ms | 248 and 263 ms |
+| Drawing of the result | 408 and 434 ms | 493 and 442 ms |
+
+A part with 303 faces, with the code of commit 3a419c3:
+
 | Measurement | v2606 | v2612 |
 |---|---:|---:|
-| Longest time without an answer of the window, no result | 63 ms | 61 ms |
-| The same, from **Solve** to the picture of 128,664 triangles | 684 ms | 787 ms |
-| Part with 303 faces: facets only | 271 ms | 271 ms |
-| Part with 303 faces: facets and the geometry of each face | 19.7 s | 20.2 s |
-| Part with 303 faces: from **Solve** to the start of the mesher | 1.5 s | 1.5 s |
+| Facets only | 271 ms | 271 ms |
+| Facets and the geometry of each face | 19.7 s | 20.2 s |
+| From **Solve** to the start of the mesher | 1.5 s | 1.5 s |
 
-- **Large result.** The wall has more triangles than the budget of 100,000. The view gets 88,710 of them, and the legend says "reduced". **The limit of 1 s is not safe.** `TestLargeResultIsReducedAndQuick` ran 9 times on this day, and 2 runs failed with 1.18 s and 1.36 s. The other 7 runs had 0.68 s to 0.92 s. Other programs used the processor during all runs. Flow now sends 7 digits for each number, which made the pause for 88,000 triangles 0.43 s and not 0.57 s in a separate measurement. One of the 2 failures came after this change. [ADR-0015](../adr/0015-results-in-the-overlay-lane.md) measured 0.20 s for 100,000 triangles, so its budget needs a new decision. In the same measurement, 44,000 triangles needed 0.26 s to 0.40 s.
+- **Large result.** The test permits 1 s without an answer. **The window does not always keep this limit when the computer has a high load.** With the budget of 50,000 triangles, the test ran 10 times for this page and failed 2 times, with 1.10 s and 1.46 s. The 1.46 s were at the opening. The 1.10 s started 4 s before the picture was there, which is near the drawing. These two runs were in the time with the highest load, up to 94 on 32 threads. The other 8 runs passed, 4 of them with a separate number for each part.
+- **The budget makes only the drawing shorter.** With 100,000 triangles, the drawing needed 699 to 758 ms in 4 runs with the same test. With all digits, the first drawing in a new desktop without a run needed 870 ms, and the next two 558 and 586 ms. With 7 digits, the three needed 409, 428, and 431 ms, but they were not the first in their desktop. [ADR-0016](../adr/0016-budget-of-50000-triangles.md) has all measurements.
+- **The pause at the opening comes from the desktop.** The first text and the first clear surface in a new desktop stop its window, also when the workbench is closed.
 - **Many faces.** The desktop answers one call for each frame of its window, so the geometry of one face needs approximately 70 ms. Flow asked for each face, and the mesher started 21.1 s after **Solve**. Now Flow asks only for the walls that move. A study with many moving walls still waits for each of them.
 
 ## Colors Around the Reference Pressure
@@ -65,7 +78,7 @@ All of them are corrected, and each correction has a unit test.
 
 ## Run Through MCPBridge
 
-One run drove the workflow with `Oblikovati.AddIns.MCPBridge` 0.4.0 on v2606. The desktop loads the two libraries from one folder, because the manifest of an add-in is in its library. The result was **Complete** with a pressure drop of 0.0692 Pa (+0.22 % with the 3 digits of the table).
+One run drove the workflow with `Oblikovati.AddIns.MCPBridge` 0.4.0 on v2606. It used the code before commit 0439d95, thus before the 7 digits and the budget of 50,000 triangles, and nobody repeated it. The desktop loads the two libraries from one folder, because the manifest of an add-in is in its library. The result was **Complete** with a pressure drop of 0.0692 Pa (+0.22 % with the 3 digits of the table).
 
 | Step | Tool |
 |---|---|
@@ -106,6 +119,7 @@ Flow does not correct these. The table gives the effect on a user of Flow.
 |---|---|
 | No ribbon, gallery, or Finish button for an add-in | The entry is only in the context menu of the part. A new user does not find it without the manual |
 | No add-in panels in **View ▸ User Interface** | A closed panel comes back only with **Open Flow workbench** |
+| The first text and the first clear surface of a new desktop stop the window for 0.45 s to 0.63 s and for 0.22 s | The first opening of the workbench has a pause of 0.7 s to 0.8 s, and of more than 1 s with a high load |
 | One answer for each frame of the window | Work with many calls is slow, approximately 70 ms for each call |
 | A late event after a deactivation | The status bar says "ObkAddInNotify in state Inactive: expected Active". Nothing is lost |
 | The readout control cuts long values | Flow uses labels |
