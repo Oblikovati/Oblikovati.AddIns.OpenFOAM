@@ -20,11 +20,15 @@ set -e
 
 // allrunClean removes what an earlier run made, so that the solver starts at time
 // 0 with the files of 0/: it continues from the last time folder otherwise. The
-// time folders of the case are whole numbers. Each other name is kept.
+// time folders of the case are whole numbers, but a person can change deltaT, and
+// then there are names such as 0.5 and 1e-05. Each other name is kept, and also 0.
+// The first check refuses a line end, because grep looks at each line alone.
 const allrunClean = `# Remove the results of an earlier run.
 rm -rf -- postProcessing constant/polyMesh
-for folder in [1-9]*; do
-  case $folder in *[!0-9]*) continue ;; esac
+for folder in [0-9]*; do
+  case $folder in *[!0-9.e+-]*) continue ;; esac
+  case ${folder%%e*} in *[1-9]*) ;; *) continue ;; esac
+  echo "$folder" | grep -Eq '^[0-9]+([.][0-9]+)?(e[+-]?[0-9]+)?$' || continue
   if [ -d "$folder" ]; then rm -rf -- "$folder"; fi
 done
 for folder in processor[0-9]* processors[0-9]*; do
@@ -73,7 +77,7 @@ Tested OpenFOAM versions (openfoam.com): %s.
 
 To run it, load the OpenFOAM environment and start: sh Allrun
 Allrun first removes the results of an earlier run: the time folders other than
-0, processor*, postProcessing, constant/polyMesh, and its logs.
+0 (for example 110, 0.5, or 1e-05), processor*, postProcessing, constant/polyMesh, and its logs.
 %s
 patches.txt relates each patch to its CAD face.
 

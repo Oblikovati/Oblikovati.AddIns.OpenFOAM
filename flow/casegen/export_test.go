@@ -137,7 +137,8 @@ func TestExportNotes(t *testing.T) {
 		in.Study.Conditions[1].Value.Value = 250
 	})
 	readme := files["README.txt"]
-	for _, part := range []string{"Cool[31mant loop", "SI units", "v2606, v2612", "kinematic pressure", "250 Pa", "250 + 998.2 * p"} {
+	for _, part := range []string{"Cool[31mant loop", "SI units", "v2606, v2612", "kinematic pressure", "250 Pa", "250 + 998.2 * p",
+		"time folders other than\n0 (for example 110, 0.5, or 1e-05)"} {
 		if !strings.Contains(readme, part) {
 			t.Errorf("README.txt has no %q: %s", part, readme)
 		}

@@ -55,16 +55,16 @@ func runAllrun(t *testing.T, folder string) (trace string, err error) {
 
 func TestAllrunStartsAtTimeZero(t *testing.T) {
 	folder, _ := exported(t, unchanged)
-	results := []string{"1", "25", "110", "20000", "processor0", "processor13", "processors4", "postProcessing", "constant/polyMesh"}
+	results := []string{"1", "25", "110", "20000", "0.5", "12.25", "1e-05", "2.5e-05", "1e+06", "processor0", "processor13", "processors4", "postProcessing", "constant/polyMesh"}
 	ofAPerson := []string{"0.orig", "2nd-try", "110.backup", "results 2024", "processorNotes", "processor2.bak", "postProcessingOld",
-		"constant/polyMeshOld", "VTK"}
+		"constant/polyMeshOld", "VTK", "0.0", "1.2.3", "0.5mm", "3e", "12.25.bak", "1e-05 old", "5\nnotes", "2026-12-25", "e5", ".5"}
 	plant(t, folder, append(append([]string{}, results...), ofAPerson...))
-	for _, name := range []string{"7", "FLOW_STOP", "log.simpleFoam", "log.mine"} {
+	for _, name := range []string{"7", "0.75", "FLOW_STOP", "log.simpleFoam", "log.mine"} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte("old"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	fakePrograms(t, map[string]string{"blockMesh": "for old in 110 processor0 postProcessing FLOW_STOP log.simpleFoam; do [ ! -e $old ] || exit 9; done"})
+	fakePrograms(t, map[string]string{"blockMesh": "for old in 110 0.5 1e-05 processor0 postProcessing FLOW_STOP log.simpleFoam; do [ ! -e $old ] || exit 9; done"})
 	if _, err := runAllrun(t, folder); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestAllrunStartsAtTimeZero(t *testing.T) {
 			t.Errorf("%s of the earlier run stays", name)
 		}
 	}
-	for _, name := range append(ofAPerson, "7", "log.mine", "0", "0/U", "system/controlDict", "constant/triSurface/domain.stl") {
+	for _, name := range append(ofAPerson, "7", "0.75", "log.mine", "0", "0/U", "system/controlDict", "constant/triSurface/domain.stl") {
 		if _, found := left[name]; !found {
 			t.Errorf("%s is removed", name)
 		}
