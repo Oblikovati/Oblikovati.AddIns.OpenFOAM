@@ -82,14 +82,15 @@ func (s *studio) clicked(t *openingTool, bodyKey, faceKey string) error {
 	}
 	t.reads++
 	key, isFace := hostlink.FaceKey(faceKey)
-	t.face, t.found, t.isNew = "", nil, true
+	t.face, t.isNew = "", true
 	switch {
 	case bodyKey != entry.BodyKey:
-		t.refusal = sayOtherBody
+		t.setPlaces(nil, sayOtherBody)
 	case !isFace:
-		t.refusal = sayUnread
+		t.setPlaces(nil, sayUnread)
 	default:
-		t.face, t.refusal = key, sayReading
+		t.face = key
+		t.setPlaces(nil, sayReading)
 		s.readFace(t)
 	}
 	return s.show()
@@ -112,7 +113,7 @@ func (s *studio) readFace(t *openingTool) {
 			if s.opening != t || t.reads != number {
 				return nil
 			}
-			t.found, t.refusal = found, refusal
+			t.setPlaces(found, refusal)
 			return errors.Join(err, s.show())
 		})
 	})

@@ -161,11 +161,14 @@ func (w *workbench) sendMarks(document uint64, marks wire.SetClientGraphicsArgs)
 	if !wasSent(err) {
 		return err
 	}
-	front, _, frontErr := w.link.ActiveDocument()
+	front, found, frontErr := w.link.ActiveDocument()
 	if w.marked == nil {
 		w.marked = map[uint64]wire.SetClientGraphicsArgs{}
 	}
-	w.marked[document], w.marked[front.ID] = wire.SetClientGraphicsArgs{}, wire.SetClientGraphicsArgs{}
+	w.marked[document] = wire.SetClientGraphicsArgs{}
+	if found {
+		w.marked[front.ID] = wire.SetClientGraphicsArgs{}
+	}
 	if err = errors.Join(err, frontErr); err != nil {
 		return err
 	}

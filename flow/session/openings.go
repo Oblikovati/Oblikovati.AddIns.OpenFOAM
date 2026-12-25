@@ -31,9 +31,9 @@ type openingTool struct {
 	study   string // ID
 	draft   panels.OpeningDraft
 	face    string             // the clicked face, or ""
-	found   []domain.Candidate // the places of draft.Loops
+	found   []domain.Candidate // the places of draft.Loops, see setPlaces
+	refusal string             // why the last click gave no place, or "", see setPlaces
 	isNew   bool               // no place of this face is selected yet
-	refusal string             // why the last click gave no place, or ""
 	reads   int                // the number of the last reading of a face
 	shown   bool               // the panel can be in the desktop
 	picking bool               // the pick can be active
@@ -72,8 +72,9 @@ func (s *studio) studyOf(t *openingTool) (*studybook.Entry, bool) {
 	return b.book.Find(t.study)
 }
 
-// showOpening makes the panel agree with the tool and the study. It waits for the end of the
-// typing, because a new panel could overwrite the next key.
+// showOpening makes the draft, and then the panel, agree with the tool and the study. Only the
+// panel waits for the end of the typing, because a new one could overwrite the next key. The
+// marks come from the draft at once.
 func (s *studio) showOpening() error {
 	t := s.opening
 	if t == nil {
@@ -83,10 +84,10 @@ func (s *studio) showOpening() error {
 	if !open {
 		return s.endOpening()
 	}
+	t.judge(entry.Study)
 	if t.pause != nil {
 		return nil
 	}
-	t.judge(entry.Study)
 	return s.sendOpening(t, panels.OpeningPanel(t.draft))
 }
 
@@ -107,21 +108,28 @@ func (s *studio) sendOpening(t *openingTool, panel wire.TaskPanelSpec) error {
 	return err
 }
 
-// judge compares the places of the face with the study.
-func (t *openingTool) judge(of study.Study) {
+// setPlaces is the only function that changes the places of the face. The list in the draft and
+// the places that it shows thus always have the same length and order.
+func (t *openingTool) setPlaces(found []domain.Candidate, refusal string) {
+	t.found, t.refusal = found, refusal
 	t.draft.FaceKey, t.draft.Loops = "", nil
-	for _, c := range t.found {
+	for _, c := range found {
 		center, _ := domain.LidAxis(c.Lid)
 		t.draft.FaceKey = t.face
-		t.draft.Loops = append(t.draft.Loops, panels.LoopChoice{
-			Loop: c.Opening.Loop, DiameterMM: c.DiameterM * mmPerMetre, Center: center, Fault: faultOf(c, of),
-		})
+		t.draft.Loops = append(t.draft.Loops, panels.LoopChoice{Loop: c.Opening.Loop, DiameterMM: c.DiameterM * mmPerMetre, Center: center})
+	}
+	t.draft.Selected = min(t.draft.Selected, max(len(found)-1, 0))
+}
+
+// judge compares the places of the face with the study.
+func (t *openingTool) judge(of study.Study) {
+	for i, c := range t.found {
+		t.draft.Loops[i].Fault = faultOf(c, of)
 	}
 	if t.isNew && len(t.found) != 0 {
 		t.draft.Selected = max(slices.IndexFunc(t.draft.Loops, func(l panels.LoopChoice) bool { return l.Fault == "" }), 0)
 		t.isNew = false
 	}
-	t.draft.Selected = min(t.draft.Selected, max(len(t.found)-1, 0))
 	t.draft.Problem = cmp.Or(t.refusal, panels.OpeningProblem(t.draft))
 }
 

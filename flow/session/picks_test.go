@@ -136,9 +136,15 @@ func withBody(snap domain.Snapshot, key string) domain.Snapshot {
 	return snap
 }
 
+func deskWithTheHexPipe() *hosttest.Desk {
+	desk := hosttest.NewDesk()
+	desk.AddPart("Pipe", hexPipe())
+	return desk
+}
+
 func TestFaceThatCannotBeReadIsAProblem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		b := startOn(t, func() *hosttest.Desk { d := hosttest.NewDesk(); d.AddPart("Pipe", hexPipe()); return d }())
+		b := startOn(t, deskWithTheHexPipe())
 		b.store(encoded(t, waterEntry()))
 		b.command("Flow.Open")
 		b.command("Flow.AddOutlet")
@@ -174,6 +180,45 @@ func TestOpenToolFollowsThePart(t *testing.T) {
 			t.Errorf("got the opening %q, want the wider bore", got)
 		}
 		b.desk.ReplaceGeometry(1, withKeys(widerPipe(), bore, outer, "9c", end1))
+		b.pause(time.Second)
+		b.expectProblem("not in the part any more")
+	})
+}
+
+// Flow holds the panel back while the user types. The marks must know the new face at once.
+func TestClickDuringTheTypingShowsTheNewFace(t *testing.T) {
+	picking(t, hexPipe(), func(b bench) {
+		b.command("Flow.AddInlet")
+		b.click(end0)
+		b.desk.TypeInTaskPanel("flow.opening", "value", "0.5")
+		b.click(end1)
+		if got := len(b.marks("triangles")); got != 2 {
+			t.Errorf("got %d shapes during the typing, want the lid and the arrow of the new face", got)
+		}
+		b.pause(time.Second)
+		b.expectProblem("")
+		if b.panel().OKDisabled {
+			return
+		}
+		b.end(true)
+		if o := b.onlyStudy().Openings; len(o) != 1 || o[0].FaceKey != end1 {
+			t.Errorf("got the openings %+v, want the face of the last click", o)
+		}
+	})
+}
+
+// The face goes away while the user types its value.
+func TestFaceGoesAwayDuringTheTyping(t *testing.T) {
+	picking(t, hexPipe(), func(b bench) {
+		b.command("Flow.AddInlet")
+		b.click(end0)
+		b.desk.ReplaceGeometry(1, withKeys(widerPipe(), bore, outer, "9c", end1))
+		b.pause(300 * time.Millisecond)
+		b.desk.TypeInTaskPanel("flow.opening", "value", "0.5")
+		b.pause(300 * time.Millisecond) // the part is read, and the pause of the key goes on
+		if _, drawn := b.desk.Graphics("flow.marks"); drawn {
+			t.Error("the lid of a face that is not there stays in the view")
+		}
 		b.pause(time.Second)
 		b.expectProblem("not in the part any more")
 	})
