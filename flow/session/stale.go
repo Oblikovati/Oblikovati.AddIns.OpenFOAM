@@ -29,7 +29,7 @@ const (
 type basis struct {
 	change  int // the number of the change of the part
 	bodyKey string
-	shape   study.Study // only its faces and openings
+	shape   study.Study // only its domain, faces, and openings
 }
 
 // reading is what Flow knows about the geometry of one study. After a reading that failed, it
@@ -47,7 +47,7 @@ type reading struct {
 
 func (b *openBook) basisOf(e studybook.Entry) basis {
 	return basis{change: b.change, bodyKey: e.BodyKey, shape: study.Study{
-		Faces: slices.Clone(e.Study.Faces), NextFace: e.Study.NextFace,
+		Domain: e.Study.Domain, Faces: slices.Clone(e.Study.Faces), NextFace: e.Study.NextFace,
 		Openings: slices.Clone(e.Study.Openings), NextLid: e.Study.NextLid,
 	}}
 }
@@ -144,19 +144,18 @@ func readingOf(of basis, snap domain.Snapshot) reading {
 		got.faces[f.Key] = true
 	}
 	for _, o := range of.shape.Openings {
-		got.addOpening(o, snap)
+		got.addOpening(o, snap, of.shape.Domain)
 	}
 	return got
 }
 
 // addOpening has a finding for a hole that is not there. A witness gives the same finding, but
 // a study can have none.
-func (r *reading) addOpening(o study.Opening, snap domain.Snapshot) {
-	i := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return f.Key == o.FaceKey })
-	if i < 0 {
+func (r *reading) addOpening(o study.Opening, snap domain.Snapshot, of study.DomainKind) {
+	if !r.faces[o.FaceKey] {
 		return
 	}
-	lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
+	lid, err := domain.LidForOpening(snap, o, of)
 	if err == nil {
 		r.diameterM[o.Patch], r.areaM2[o.Patch] = domain.HydraulicDiameter(lid), domain.Area(lid)
 		r.lids[o.Patch] = lid

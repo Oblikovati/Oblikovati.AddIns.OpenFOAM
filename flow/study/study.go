@@ -66,8 +66,9 @@ type Fluid struct {
 	KinematicViscosityM2S float64 `json:"kinematicViscosityM2S"`
 }
 
-// Opening is a patch through which fluid enters or leaves. Loop 0 means that
-// the face itself is the opening.
+// Opening is a patch through which fluid enters or leaves, at a loop of a face. When the body
+// is the fluid, loop 0 means that the face itself is the opening. When the fluid is inside the
+// part, loop 0 is the outline of the face, for example one end of the wall of a bore.
 type Opening struct {
 	Patch   PatchID      `json:"patch"`
 	FaceKey string       `json:"faceKey"`
@@ -159,7 +160,7 @@ func (s *Study) BindFace(faceKey string) PatchID {
 }
 
 // AddOpening returns the patch ID of one loop of a face, and makes one for a
-// new loop. Loop 0 makes the face itself the opening.
+// new loop. See Opening for the meaning of loop 0.
 //
 //	id := s.AddOpening("face-a", 1) // "L0001"
 func (s *Study) AddOpening(faceKey string, loop int) PatchID {
@@ -172,6 +173,12 @@ func (s *Study) AddOpening(faceKey string, loop int) PatchID {
 	s.Openings = append(s.Openings, Opening{Patch: id, FaceKey: faceKey, Loop: loop})
 	return id
 }
+
+// IsWholeFace tells if an opening of this study is a face itself, and not a lid over a loop.
+// The face is then no wall.
+//
+//	isWall := !s.IsWholeFace(s.Openings[0])
+func (s Study) IsWholeFace(o Opening) bool { return o.Loop == 0 && s.Domain == DomainFluidBody }
 
 // SetWitness stores what the loop of an opening is like now. It does nothing for a patch
 // ID that is no opening of the study.

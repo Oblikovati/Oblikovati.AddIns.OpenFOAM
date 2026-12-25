@@ -125,7 +125,13 @@ var checkCases = []checkCase{
 	}, nil},
 	{"fluid body", func(s *study.Study) { s.Domain = study.DomainFluidBody }, nil},
 	{"unknown domain", func(s *study.Study) { s.Domain = "external" }, []string{"domain.unknown domain"}},
+	{"wall of a bore with an opening at its end", func(s *study.Study) {
+		s.BindFace("bore")
+		addCondition(s, "out", s.AddOpening("bore", 0))
+		s.Conditions[2].Kind = study.ConditionVelocityInlet
+	}, nil},
 	{"face is a wall and an opening", func(s *study.Study) {
+		s.Domain = study.DomainFluidBody
 		s.BindFace("cap")
 		s.AddOpening("cap", 0)
 		addCondition(s, "cap-out", "L0003")

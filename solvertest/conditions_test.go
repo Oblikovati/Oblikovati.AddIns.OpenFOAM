@@ -104,6 +104,20 @@ func TestFluidBodyIsTheSameFlow(t *testing.T) {
 	}
 }
 
+// TestDividedEndFacesAreTheSameFlow has the usual pipe with two CAD faces at each end. No face
+// then has the hole, so the openings are the two ends of the bore.
+func TestDividedEndFacesAreTheSameFlow(t *testing.T) {
+	c := pipeCase("divided-ends", coarseCells, usualFacets, 1)
+	c.snap = flowtest.Halved(c.snap, "end-0", "end-1")
+	divided := flowtest.BoreStudy(c.snap)
+	c.study.Faces, c.study.Openings = divided.Faces, divided.Openings
+	run := c.run(t)
+	run.mustBe(t, pipeline.Complete)
+	checkPipeValues(t, run, wantDropPa, wantCenterMS)
+	checkNear(t, "pressure drop from the inlet to the outlet in Pa, compared with the usual pipe",
+		run.value(t, "pressureDrop"), usualPipe(t, coarseCells).value(t, "pressureDrop"), accuracy)
+}
+
 // TestReversedFlowIsFailed has the higher pressure at the outlet. The solver converges,
 // and its flow is too low: the fluid that enters through the outlet has no speed there.
 func TestReversedFlowIsFailed(t *testing.T) {

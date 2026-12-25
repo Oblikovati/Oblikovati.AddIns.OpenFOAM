@@ -33,11 +33,11 @@ The volume that the fluid fills. Its kind is **Internal**, **External**, or **Fl
 _Avoid_: Control volume, enclosure, region
 
 **Opening**:
-A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**.
+A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**. The face can be the one around the opening, or the wall of the channel that ends there.
 _Avoid_: Port (Generative uses this word), hole, vent
 
 **Lid**:
-The triangulated surface that the add-in makes to close an **Opening**. It is never a feature in the CAD model.
+The triangulated surface that the add-in makes to close an **Opening**. Its normal points out of the fluid. It is never a feature in the CAD model.
 _Avoid_: Cap, cover, plug
 
 **Loop Witness**:

@@ -66,6 +66,7 @@ type insideSearch struct {
 	surface Surface
 	cellM   float64
 	winding float64
+	isBody  bool // the body is the fluid, so loop 0 is the face itself
 }
 
 func findInside(s study.Study, snap Snapshot, surface Surface, cellM float64) (Point, error) {
@@ -80,7 +81,7 @@ func findInside(s study.Study, snap Snapshot, surface Surface, cellM float64) (P
 	if err != nil {
 		return Point{}, err
 	}
-	search := insideSearch{snap.Faces, surface, cellM, winding}
+	search := insideSearch{snap.Faces, surface, cellM, winding, s.Domain == study.DomainFluidBody}
 	if err := search.checkNotBlocked(paths); err != nil {
 		return Point{}, err
 	}
@@ -146,7 +147,7 @@ func (s insideSearch) checkNotBlocked(paths []inwardPath) error {
 func (s insideSearch) nearestBehind(p inwardPath) (key string, gapM float64) {
 	gapM = math.Inf(1)
 	for _, f := range s.faces {
-		isOwnLid := p.opening.Loop == 0 && f.Key == p.opening.FaceKey
+		isOwnLid := s.isBody && p.opening.Loop == 0 && f.Key == p.opening.FaceKey
 		depth, found := firstTouch(f.corners(), p.origin(isOwnLid), p.at(s.cellM))
 		if gap := max(depth-p.marginM, 0); found && gap < gapM {
 			key, gapM = f.Key, gap

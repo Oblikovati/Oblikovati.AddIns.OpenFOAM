@@ -145,15 +145,28 @@ func TestSeedsStayInTheBoxOfThePart(t *testing.T) {
 	checkError(t, err, "L0001", "box")
 }
 
-// The annular end face is the wall of the pipe and not the bore. Its center is
-// in the bore, but this proves nothing about the space behind the face.
+// The outline of the end ring is not a rim of the bore: a lid there would lie on the ring.
 func TestSeedsRefuseTheWallAsAnOpening(t *testing.T) {
 	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	for face, reason := range map[string]string{"end-0": "lies on this face", "outer": "blocked"} {
+		s := flowtest.PipeStudy(snap)
+		s.Openings = nil
+		s.AddOpening(face, 0)
+		_, err := domain.FindSeeds(s, snap, 0.0002)
+		checkError(t, err, face, "loop 0", reason)
+	}
+}
+
+// The shoulder of a shaft has a hole where the thin part begins, and there is metal behind it.
+func TestSeedsRefuseTheMetalBehindALid(t *testing.T) {
+	snap := flowtest.TurnedSnapshot(32,
+		turned("tip", 0, 0, 0, 10), turned("thin", 0, 10, 10, 10), turned("shoulder", 10, 10, 10, 20),
+		turned("thick", 10, 20, 40, 20), turned("back", 40, 20, 40, 0))
 	s := flowtest.PipeStudy(snap)
 	s.Openings = nil
-	s.AddOpening("end-0", 0)
+	s.AddOpening("shoulder", 1)
 	_, err := domain.FindSeeds(s, snap, 0.0002)
-	checkError(t, err, "end-0", "loop 0", "winding number", "expected 0")
+	checkError(t, err, "shoulder", "loop 1", "winding number", "expected 0")
 }
 
 // openFluidBody makes the two end faces of a fluid body its openings.
@@ -228,7 +241,10 @@ func TestSeedsRefuseWrongInput(t *testing.T) {
 		{"solid as fluid", seedCellM, func(s *study.Study) { s.Domain = study.DomainFluidBody }, []string{"L0001", "winding number", "expected 1"}},
 		{"no opening", seedCellM, func(s *study.Study) { s.Openings = nil }, []string{"no opening"}},
 		{"opening without a rim", seedCellM, func(s *study.Study) { s.Openings[0] = study.Opening{Patch: "L0001", FaceKey: "ball"} },
-			[]string{"L0001", "ball", "hydraulic diameter 0 m"}},
+			[]string{"L0001", "ball", "the face is closed"}},
+		{"closed face of a fluid body", seedCellM, func(s *study.Study) {
+			s.Domain, s.Openings[0] = study.DomainFluidBody, study.Opening{Patch: "L0001", FaceKey: "ball"}
+		}, []string{"L0001", "ball", "hydraulic diameter 0 m"}},
 		{"face without patch", seedCellM, func(s *study.Study) { s.Faces = nil }, []string{"bore", "patch ID"}},
 	}
 	for _, c := range cases {

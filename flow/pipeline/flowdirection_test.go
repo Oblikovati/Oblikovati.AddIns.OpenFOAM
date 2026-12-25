@@ -4,7 +4,6 @@ package pipeline_test
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 
@@ -97,16 +96,22 @@ func TestMissingGrossFlowFailsTheSolve(t *testing.T) {
 	expectStage(t, pipe.run(t, context.Background(), 1), pipeline.StageSolve, pipeline.Failed, "gross flow monitor of L0002")
 }
 
-// branchPipe has a second outlet L0003: the end face around the inlet. It is not at the
+// branchPipe has a second outlet L0003: the hole in a plate beside the pipe. It is not at the
 // fluid of a real pipe, but the scripts have a patch for it.
 func branchPipe(t *testing.T) *scriptedPipe {
 	t.Helper()
 	pipe := newScriptedPipe(t, 1)
-	pipe.study.Faces = slices.Delete(pipe.study.Faces, 2, 3)
+	plate := flowtest.PlateWithHoles(3)
+	lid, err := domain.LidForLoop(plate, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipe.snap.Faces = append(pipe.snap.Faces, plate)
+	pipe.study.BindFace(plate.Key)
 	pipe.study.Conditions = append(pipe.study.Conditions, study.Condition{ID: "branch", Kind: study.ConditionPressureOutlet,
-		Patch: pipe.study.AddOpening("end-0", 0), Value: study.Quantity{Unit: "Pa"}})
+		Patch: pipe.study.AddOpening(plate.Key, 1), Value: study.Quantity{Unit: "Pa"}})
 	pipe.meshOf(flowtest.MeshPatch{Name: "F0001", Faces: 9, AreaM2: 3.1403e-3}, flowtest.MeshPatch{Name: "L0001", Faces: 2, AreaM2: pipeLidM2},
-		flowtest.MeshPatch{Name: "L0002", Faces: 2, AreaM2: pipeLidM2}, flowtest.MeshPatch{Name: "L0003", Faces: 2, AreaM2: domain.Area(pipe.snap.Faces[2])})
+		flowtest.MeshPatch{Name: "L0002", Faces: 2, AreaM2: pipeLidM2}, flowtest.MeshPatch{Name: "L0003", Faces: 2, AreaM2: domain.Area(lid)})
 	return pipe
 }
 

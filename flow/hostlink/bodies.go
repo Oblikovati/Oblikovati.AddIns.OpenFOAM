@@ -162,19 +162,15 @@ func (l Link) diagonalCM(b Body) (float64, error) {
 func smallestOpening(s study.Study, snap domain.Snapshot) float64 {
 	smallest := 0.0
 	for _, o := range s.Openings {
-		if d := openingDiameter(snap, o); d > 0 && (smallest == 0 || d < smallest) {
+		if d := openingDiameter(snap, o, s.Domain); d > 0 && (smallest == 0 || d < smallest) {
 			smallest = d
 		}
 	}
 	return smallest
 }
 
-func openingDiameter(snap domain.Snapshot, o study.Opening) float64 {
-	i := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return f.Key == o.FaceKey })
-	if i < 0 {
-		return 0
-	}
-	lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
+func openingDiameter(snap domain.Snapshot, o study.Opening, kind study.DomainKind) float64 {
+	lid, err := domain.LidForOpening(snap, o, kind)
 	if err != nil {
 		return 0
 	}

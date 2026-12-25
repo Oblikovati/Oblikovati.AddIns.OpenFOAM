@@ -23,10 +23,17 @@ type Surface struct {
 	Min, Max Point
 }
 
-// loopSource is a loop of a CAD face. Loop 0 is the face itself.
+// loopSource is a loop of a CAD face.
 type loopSource struct {
 	faceKey string
 	loop    int
+}
+
+// regionSource is a CAD face, or an opening at a loop of a face.
+type regionSource struct {
+	patch  study.PatchID
+	at     loopSource
+	isFace bool // the region has the facets of the face, and loop is 0
 }
 
 // Assemble gives one region for each CAD face and for each opening, in the order
@@ -36,8 +43,7 @@ type loopSource struct {
 //
 //	surface, err := domain.Assemble(s, snap)
 func Assemble(s study.Study, snap Snapshot) (Surface, error) {
-	faces, err := facesByKey(snap)
-	if err != nil {
+	if _, err := facesByKey(snap); err != nil {
 		return Surface{}, err
 	}
 	sources := regionSources(s)
@@ -45,9 +51,10 @@ func Assemble(s study.Study, snap Snapshot) (Surface, error) {
 		return Surface{}, err
 	}
 	surface := Surface{Regions: make([]Region, len(sources))}
+	var err error
 	for i, source := range sources {
-		if surface.Regions[i], err = regionOf(faces, source); err != nil {
-			return Surface{}, fmt.Errorf("patch %s: %w", source.Patch, err)
+		if surface.Regions[i], err = regionOf(snap, source, s.Domain); err != nil {
+			return Surface{}, fmt.Errorf("patch %s: %w", source.patch, err)
 		}
 	}
 	surface.Min, surface.Max = box(surface.Regions)
@@ -68,55 +75,60 @@ func facesByKey(snap Snapshot) (map[string]Face, error) {
 	return faces, nil
 }
 
-// regionSources gives the faces that are not an opening, then the openings. A
-// face has the same form as an opening with loop 0.
-func regionSources(s study.Study) []study.Opening {
+// regionSources gives the faces that are not an opening, then the openings. Only a body that is
+// the fluid has a face that is an opening as a whole. A bore stays a wall when an opening is at
+// its outline.
+func regionSources(s study.Study) []regionSource {
 	isOpening := map[string]bool{}
+	var openings []regionSource
 	for _, o := range s.Openings {
-		isOpening[o.FaceKey] = isOpening[o.FaceKey] || o.Loop == 0
+		isFace := s.IsWholeFace(o)
+		isOpening[o.FaceKey] = isOpening[o.FaceKey] || isFace
+		openings = append(openings, regionSource{o.Patch, loopSource{o.FaceKey, o.Loop}, isFace})
 	}
-	var sources []study.Opening
+	var sources []regionSource
 	for _, b := range s.Faces {
 		if !isOpening[b.FaceKey] {
-			sources = append(sources, study.Opening{Patch: b.Patch, FaceKey: b.FaceKey})
+			sources = append(sources, regionSource{b.Patch, loopSource{b.FaceKey, 0}, true})
 		}
 	}
-	return append(sources, s.Openings...)
+	return append(sources, openings...)
 }
 
 // checkSources makes sure that each face has one region, and each region one
 // name.
-func checkSources(snap Snapshot, sources []study.Opening) error {
-	owners := make(map[loopSource]study.PatchID, len(sources))
+func checkSources(snap Snapshot, sources []regionSource) error {
+	owners := make(map[regionSource]study.PatchID, len(sources))
 	used := make(map[study.PatchID]bool, len(sources))
 	for _, s := range sources {
-		at := loopSource{s.FaceKey, s.Loop}
-		if owner, taken := owners[at]; taken {
-			return fmt.Errorf("loop %d of face %q has the patches %s and %s, expected one patch", s.Loop, s.FaceKey, owner, s.Patch)
+		unnamed := regionSource{at: s.at, isFace: s.isFace}
+		if owner, taken := owners[unnamed]; taken {
+			return fmt.Errorf("loop %d of face %q has the patches %s and %s, expected one patch", s.at.loop, s.at.faceKey, owner, s.patch)
 		}
-		if used[s.Patch] {
-			return fmt.Errorf("the patch ID %s is in the study again, expected each ID one time", s.Patch)
+		if used[s.patch] {
+			return fmt.Errorf("the patch ID %s is in the study again, expected each ID one time", s.patch)
 		}
-		owners[at], used[s.Patch] = s.Patch, true
+		owners[unnamed], used[s.patch] = s.patch, true
 	}
 	for _, f := range snap.Faces {
-		if _, bound := owners[loopSource{f.Key, 0}]; !bound {
+		if _, bound := owners[regionSource{at: loopSource{f.Key, 0}, isFace: true}]; !bound {
 			return fmt.Errorf("the face %q has no patch ID, expected a binding or an opening in the study", f.Key)
 		}
 	}
 	return nil
 }
 
-func regionOf(faces map[string]Face, source study.Opening) (Region, error) {
-	face, known := faces[source.FaceKey]
-	if !known {
-		return Region{}, fmt.Errorf("the face key %q is not in the snapshot, expected a face of the body", source.FaceKey)
+// regionOf gives the facets of a face, or the lid of an opening. The opening of a body that is
+// the fluid can be the face itself, and LidForOpening then gives the face.
+func regionOf(snap Snapshot, source regionSource, kind study.DomainKind) (Region, error) {
+	if source.isFace {
+		kind = study.DomainFluidBody
 	}
-	facets, err := LidForLoop(face, source.Loop)
+	facets, err := LidForOpening(snap, study.Opening{FaceKey: source.at.faceKey, Loop: source.at.loop}, kind)
 	if err != nil {
 		return Region{}, err
 	}
-	return Region{Patch: source.Patch, Triangles: facets.corners(), AreaM2: Area(facets)}, nil
+	return Region{Patch: source.patch, Triangles: facets.corners(), AreaM2: Area(facets)}, nil
 }
 
 func box(regions []Region) (low, high Point) {

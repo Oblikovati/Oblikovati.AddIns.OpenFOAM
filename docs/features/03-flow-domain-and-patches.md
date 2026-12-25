@@ -29,7 +29,9 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- One click on a face finds its inner boundary loops. One loop: the opening is accepted. More loops: the task panel lists them with a highlight for each.
+- One click on a face finds the openings whose rim the face touches. A click on the end face of a pipe, or on a part of a divided one, gives the end of the bore. A click on the wall of the bore gives its two ends. One opening: it is accepted. More openings: the task panel lists them with a highlight for each.
+- An opening needs one CAD face that has the complete rim: the face around the opening, or the wall in it. When both have two or more parts, the add-in tells the user that it cannot close the opening.
+- The lid looks out of the fluid, also when the face is the wall of the channel. The two angles at the rim, between the lid and the faces at each side, decide which side is the wall.
 - The lid uses the same boundary points as the face facets. The surface of the domain then has no free edge at the lid.
 - A loop that is not flat within the resolution of the facets gives a named decline and suggests a fluid body.
 - An opening keeps its identity after a parameter change when its face key stays. The number of a hole comes from the sizes of the holes in the face. The study thus also keeps a witness: the area center and the area of the lid, and the number of holes in the face. When the hole with this number is not clearly the nearest one to the witness, the study is refused before the run with the code `opening.loopChanged`, and the user selects the opening again. The same occurs when the number of holes changed and the hole does not have almost the same place and size. If a face had and has one hole, this hole can move and grow. It is refused when the outline is clearly nearer to the witness, or has almost its place and size and the hole has not. The README gives the limits of this check. An opening that is a complete face always passes.

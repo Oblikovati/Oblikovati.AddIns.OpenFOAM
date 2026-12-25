@@ -29,8 +29,8 @@ func edited(d panels.OpeningDraft, edits ...string) panels.OpeningDraft {
 func drafts() map[string]panels.OpeningDraft {
 	inlet, outlet := panels.NewOpeningDraft(true), panels.NewOpeningDraft(false)
 	one, two := inlet, outlet
-	one.FaceKey, one.Loops = "0c", []panels.LoopChoice{{Loop: 1, DiameterMM: 9.987}}
-	two.FaceKey, two.Loops = "0e", []panels.LoopChoice{{Loop: 1, DiameterMM: 6}, {Loop: 2, DiameterMM: 2.5}, {Loop: 3, Fault: "loop 3 is not flat"}}
+	one.FaceKey, one.Loops = "0c", []panels.LoopChoice{{DiameterMM: 9.987}}
+	two.FaceKey, two.Loops = "0e", []panels.LoopChoice{{DiameterMM: 6}, {DiameterMM: 2.5}, {Fault: "loop 3 is not flat"}}
 	return map[string]panels.OpeningDraft{
 		"opening.start": edited(inlet), "opening.novalue": edited(one), "opening.inlet": edited(one, "value=0.5"),
 		"opening.outlet": edited(two), "opening.fault": edited(two, "loop=3: not possible"),
@@ -121,7 +121,7 @@ func TestListOfTheOpeningsOfAFace(t *testing.T) {
 	if one := controlOf(t, panels.OpeningPanel(d).Controls, "loop"); one.Kind != types.PanelLabel || one.Text != "6 mm" {
 		t.Errorf("got the control %+v for one opening, want only its diameter", one)
 	}
-	d.Loops[0].Loop = 0
+	d.Loops[0].WholeFace = true
 	if whole := controlOf(t, panels.OpeningPanel(d).Controls, "loop"); whole.Text != "Complete face, 6 mm" {
 		t.Errorf("got the text %q for the face itself", whole.Text)
 	}

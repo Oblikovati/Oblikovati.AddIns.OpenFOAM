@@ -25,16 +25,20 @@ const (
 )
 
 // Witness measures the lid of a loop, its area center and its area, and counts the holes
-// of the face. Loop 0 is the face itself, and gives the area center and the area of all
-// its facets. CheckWitnesses does not compare loop 0.
+// of the face. Loop 0 is the face itself, as in a body that is the fluid, and gives the area
+// center and the area of all its facets. OpeningsAt gives the witness for each kind of domain.
 //
 //	witness, err := domain.Witness(endFace, 1)
 func Witness(f Face, loop int) (study.LoopWitness, error) {
-	loops, err := BoundaryLoops(f)
+	lid, err := LidForLoop(f, loop)
 	if err != nil {
 		return study.LoopWitness{}, err
 	}
-	lid, err := LidForLoop(f, loop)
+	return witnessOfLid(f, loop, lid)
+}
+
+func witnessOfLid(f Face, loop int, lid Face) (study.LoopWitness, error) {
+	loops, err := BoundaryLoops(f)
 	if err != nil {
 		return study.LoopWitness{}, err
 	}
@@ -69,13 +73,15 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 // These openings give no finding:
 //
 //   - An opening without a witness, because there is nothing to compare.
-//   - An opening with loop 0. It is the complete face, and the face key identifies it. No
-//     size and no place of it can make it a different one.
+//   - An opening with loop 0 of a body that is the fluid. It is the complete face, and the face
+//     key identifies it. No size and no place of it can make it a different one.
 //   - An opening whose face is not in the snapshot, or has facets that are not valid.
-//     Assemble and LidForLoop give the reason.
+//     Assemble and LidForOpening give the reason.
 //
 // The outline is also a loop that can be the nearest one. On a curved face it can change
-// places with a hole (see BoundaryLoops).
+// places with a hole (see BoundaryLoops). For the fluid inside a part, an opening can be the
+// outline, for example one end of a bore. The rules are then the same, with the outline and
+// the hole in exchanged roles.
 //
 // This check has limits, see TestCheckWitnessesHasItsStatedLimits. A wrong hole can pass
 // in these cases:
@@ -99,11 +105,14 @@ func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
 	}
 	var findings []study.Finding
 	for _, o := range s.Openings {
+		if s.IsWholeFace(o) {
+			continue
+		}
 		change := changeOfLoop(o, faces[o.FaceKey])
 		if change == "" {
 			continue
 		}
-		message := fmt.Sprintf("opening %s is hole %d of the CAD face %q, and the holes of this face changed: %s. Select the opening again",
+		message := fmt.Sprintf("opening %s is loop %d of the CAD face %q, and the loops of this face changed: %s. Select the opening again",
 			o.Patch, o.Loop, o.FaceKey, change)
 		findings = append(findings, study.Finding{Code: CodeLoopChanged, Target: string(o.Patch), Message: message})
 	}
@@ -112,7 +121,7 @@ func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
 
 // changeOfLoop tells what is different from the witness, or "" when the loop is the same.
 func changeOfLoop(o study.Opening, f Face) string {
-	if o.Witness == nil || o.Loop < 1 {
+	if o.Witness == nil || o.Loop < 0 {
 		return ""
 	}
 	loops, err := BoundaryLoops(f)

@@ -14,6 +14,7 @@ import (
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/hosttest"
+	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/study"
 )
 
@@ -221,5 +222,38 @@ func TestFaceGoesAwayDuringTheTyping(t *testing.T) {
 		}
 		b.pause(time.Second)
 		b.expectProblem("not in the part any more")
+	})
+}
+
+// dividedPipe has two faces at each end, as after two extrusions or a split of the face.
+func dividedPipe() domain.Snapshot {
+	return withKeys(flowtest.Halved(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16), "end-0", "end-1"), bore, outer, "8a", "8b", "8c", "8d")
+}
+
+func TestPipeWithDividedEndsIsReadyAfterTwoClicks(t *testing.T) {
+	picking(t, dividedPipe(), func(b bench) {
+		b.addOpening("Flow.AddInlet", "8a", "0.01")
+		b.addOpening("Flow.AddOutlet", "8d", "")
+		b.pause(time.Second)
+		s := b.onlyStudy()
+		if len(s.Openings) != 2 || s.Openings[0].FaceKey != bore || s.Openings[1].FaceKey != bore || s.Openings[0].Loop == s.Openings[1].Loop {
+			t.Errorf("got the openings %+v, want the two ends of the bore", s.Openings)
+		}
+		b.expectBadge(panels.StudyRow("S1"), "Ready")
+		b.command("Flow.AddOutlet")
+		b.click("8b") // the second half of the first ring
+		b.expectProblem("has a condition already")
+	})
+}
+
+// The bore has two ends for the fluid in the part, and is no opening of a body that is the fluid.
+func TestDomainDecidesWhatTheFaceMeans(t *testing.T) {
+	picking(t, dividedPipe(), func(b bench) {
+		b.command("Flow.AddOutlet")
+		b.click(bore)
+		b.expectProblem("")
+		b.key("domain", "The body")
+		b.pause(time.Second)
+		b.expectProblem("looks to all sides")
 	})
 }

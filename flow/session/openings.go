@@ -35,6 +35,7 @@ type openingTool struct {
 	refusal string             // why the last click gave no place, or "", see setPlaces
 	isNew   bool               // no place of this face is selected yet
 	reads   int                // the number of the last reading of a face
+	domain  study.DomainKind   // of the study at the last reading of a face
 	shown   bool               // the panel can be in the desktop
 	picking bool               // the pick can be active
 	pause   *time.Timer        // nil when no key waits for the panel
@@ -84,7 +85,7 @@ func (s *studio) showOpening() error {
 	if !open {
 		return s.endOpening()
 	}
-	t.judge(entry.Study)
+	s.judge(t, entry.Study)
 	if t.pause != nil {
 		return nil
 	}
@@ -116,15 +117,26 @@ func (t *openingTool) setPlaces(found []domain.Candidate, refusal string) {
 	for _, c := range found {
 		center, _ := domain.LidAxis(c.Lid)
 		t.draft.FaceKey = t.face
-		t.draft.Loops = append(t.draft.Loops, panels.LoopChoice{Loop: c.Opening.Loop, DiameterMM: c.DiameterM * mmPerMetre, Center: center})
+		t.draft.Loops = append(t.draft.Loops, panels.LoopChoice{DiameterMM: c.DiameterM * mmPerMetre, Center: center})
 	}
 	t.draft.Selected = min(t.draft.Selected, max(len(found)-1, 0))
+}
+
+// judge reads the face again when the study has a different domain than at the last reading,
+// because the domain decides what an opening of a face is.
+func (s *studio) judge(t *openingTool, of study.Study) {
+	if t.face != "" && t.domain != of.Domain {
+		t.isNew = true
+		t.setPlaces(nil, sayReading)
+		s.readFace(t)
+	}
+	t.judge(of)
 }
 
 // judge compares the places of the face with the study.
 func (t *openingTool) judge(of study.Study) {
 	for i, c := range t.found {
-		t.draft.Loops[i].Fault = faultOf(c, of)
+		t.draft.Loops[i].Fault, t.draft.Loops[i].WholeFace = faultOf(c, of), of.IsWholeFace(c.Opening)
 	}
 	if t.isNew && len(t.found) != 0 {
 		t.draft.Selected = max(slices.IndexFunc(t.draft.Loops, func(l panels.LoopChoice) bool { return l.Fault == "" }), 0)
@@ -143,7 +155,7 @@ func faultOf(c domain.Candidate, of study.Study) string {
 		}
 	}
 	for _, f := range of.Faces {
-		if _, isWall := conditionOn(of, f.Patch); isWall && f.FaceKey == c.Opening.FaceKey && c.Opening.Loop == 0 {
+		if _, isWall := conditionOn(of, f.Patch); isWall && f.FaceKey == c.Opening.FaceKey && of.IsWholeFace(c.Opening) {
 			return sayIsWall
 		}
 	}
@@ -205,7 +217,7 @@ func (s *studio) acceptOpening(t *openingTool) error {
 	if !open {
 		return s.show()
 	}
-	if t.judge(entry.Study); t.draft.Problem != "" {
+	if s.judge(t, entry.Study); t.draft.Problem != "" {
 		return s.show()
 	}
 	patch := t.addTo(&entry.Study)
@@ -222,7 +234,7 @@ func (t *openingTool) addTo(s *study.Study) study.PatchID {
 	place := t.found[t.draft.Selected].Opening
 	patch := s.AddOpening(place.FaceKey, place.Loop)
 	s.SetWitness(patch, *place.Witness)
-	if place.Loop == 0 {
+	if s.IsWholeFace(place) {
 		s.Faces = slices.DeleteFunc(s.Faces, func(f study.PatchBinding) bool { return f.FaceKey == place.FaceKey })
 	}
 	s.Conditions = append(s.Conditions, study.Condition{ID: freeConditionID(*s, patch), Kind: t.draft.Kind, Patch: patch, Value: t.draft.Value})

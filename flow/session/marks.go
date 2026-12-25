@@ -129,7 +129,7 @@ func (r reading) facesOfRow(row string, s study.Study) []string {
 func (r reading) defaultWalls(s study.Study) []string {
 	walls := maps.Clone(r.faces)
 	for _, o := range s.Openings {
-		if o.Loop == 0 {
+		if s.IsWholeFace(o) {
 			delete(walls, o.FaceKey)
 		}
 	}

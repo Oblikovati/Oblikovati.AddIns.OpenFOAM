@@ -129,7 +129,7 @@ func faceOf(s study.Study, patch study.PatchID) string {
 		}
 	}
 	for _, o := range s.Openings {
-		if o.Patch == patch && o.Loop == 0 {
+		if o.Patch == patch && s.IsWholeFace(o) {
 			return fmt.Sprintf(" (CAD face %q)", o.FaceKey)
 		}
 		if o.Patch == patch {

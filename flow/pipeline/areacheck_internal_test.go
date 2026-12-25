@@ -42,10 +42,14 @@ func TestFaceOfAPatch(t *testing.T) {
 	s.AddOpening("side", 0)
 	s.AddOpening("top", 2)
 	for patch, want := range map[study.PatchID]string{
-		"F0001": ` (CAD face "wall")`, "L0001": ` (CAD face "side")`, "L0002": ` (loop 2 of the CAD face "top")`, "F0009": "",
+		"F0001": ` (CAD face "wall")`, "L0001": ` (loop 0 of the CAD face "side")`, "L0002": ` (loop 2 of the CAD face "top")`, "F0009": "",
 	} {
 		if got := faceOf(s, patch); got != want {
 			t.Errorf("%s: got %q, want %q", patch, got, want)
 		}
+	}
+	s.Domain = study.DomainFluidBody
+	if got := faceOf(s, "L0001"); got != ` (CAD face "side")` {
+		t.Errorf("got %q for a fluid body, want the face itself", got)
 	}
 }

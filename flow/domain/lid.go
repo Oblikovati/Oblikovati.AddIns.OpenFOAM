@@ -7,6 +7,8 @@ import (
 	"math"
 	"math/big"
 	"slices"
+
+	"oblikovati.org/flow/flow/study"
 )
 
 // flatnessLimit is the largest distance of a loop vertex from the mean plane,
@@ -15,28 +17,85 @@ import (
 // within the limit is wrong by less than a cell.
 const flatnessLimit = 1e-3
 
-// LidForLoop gives the triangles that close one loop of a face. It uses only
-// vertices of the loop, and its normal continues the normal of the face. Loop 0
-// means the face itself, as in study.Opening, and gives the face.
+// LidForOpening gives the triangles that close an opening. Their normal looks out of
+// the fluid.
 //
-//	lid, err := domain.LidForLoop(endFace, 1)
-func LidForLoop(f Face, loop int) (Face, error) {
-	loops, err := BoundaryLoops(f)
+// For a body that is the fluid, loop 0 gives the face itself. For the fluid inside a
+// part, each loop gives a lid over this loop, and loop 0 is the outline of the face. The
+// face can be around the opening, as an end ring, or it can be the wall of the channel,
+// see rimAngles.isWall. The lid of a wall is turned over.
+//
+//	lid, err := domain.LidForOpening(snap, s.Openings[0], s.Domain)
+func LidForOpening(snap Snapshot, o study.Opening, kind study.DomainKind) (Face, error) {
+	i := slices.IndexFunc(snap.Faces, func(f Face) bool { return f.Key == o.FaceKey })
+	if i < 0 {
+		return Face{}, fmt.Errorf("the face key %q is not in the snapshot, expected a face of the body", o.FaceKey)
+	}
+	if kind == study.DomainFluidBody {
+		return LidForLoop(snap.Faces[i], o.Loop)
+	}
+	lid, rim, err := lidOverLoop(snap.Faces[i], o.Loop)
 	if err != nil {
 		return Face{}, err
 	}
+	return lookOut(snap, o, lid, rim)
+}
+
+// lookOut turns a lid whose normal points into the fluid. It refuses a lid that lies on a face
+// of the body, because no fluid is there.
+func lookOut(snap Snapshot, o study.Opening, lid Face, rim []Point) (Face, error) {
+	facets := facetsAt(snap.Faces, rimEdges(rim))
+	angles := anglesAt(facets, rim)
+	if angles.isOnOwnFace() {
+		return Face{}, fmt.Errorf("face %q: the lid over loop %d lies on this face, expected the rim of an opening", o.FaceKey, o.Loop)
+	}
+	if angles.isOnNeighbour() {
+		neighbour := facets[rimEdges(rim)[0].reversed()].faceKey
+		return Face{}, fmt.Errorf("face %q: the opening at loop %d is blocked: the face %q lies on its lid, expected a free opening", o.FaceKey, o.Loop, neighbour)
+	}
+	if angles.isWall() {
+		turnOver(lid)
+	}
+	return lid, nil
+}
+
+func turnOver(lid Face) {
+	for i, t := range lid.Triangles {
+		lid.Triangles[i] = [3]int{t[0], t[2], t[1]}
+	}
+}
+
+// LidForLoop gives the triangles that close one loop of a face. It uses only
+// vertices of the loop, and its normal continues the normal of the face. Loop 0
+// means the face itself, and gives the face.
+//
+//	lid, err := domain.LidForLoop(endFace, 1)
+func LidForLoop(f Face, loop int) (Face, error) {
 	if loop == 0 {
-		return f, nil
+		_, err := BoundaryLoops(f)
+		return f, err
+	}
+	lid, _, err := lidOverLoop(f, loop)
+	return lid, err
+}
+
+// lidOverLoop also gives the points of the loop in its direction.
+func lidOverLoop(f Face, loop int) (lid Face, rim []Point, err error) {
+	loops, err := BoundaryLoops(f)
+	if err != nil {
+		return Face{}, nil, err
+	}
+	if len(loops) == 0 {
+		return Face{}, nil, fmt.Errorf("face %q has no loop %d: the face is closed, expected a face with a rim", f.Key, loop)
 	}
 	if loop < 0 || loop >= len(loops) {
-		return Face{}, fmt.Errorf("face %q has no loop %d, expected a loop from 0 to %d", f.Key, loop, max(len(loops)-1, 0))
+		return Face{}, nil, fmt.Errorf("face %q has no loop %d, expected a loop from 0 to %d", f.Key, loop, len(loops)-1)
 	}
-	lid, err := closeLoop(loopPoints(f, loops[loop]))
-	if err != nil {
-		return Face{}, fmt.Errorf("face %q: loop %d %w", f.Key, loop, err)
+	if lid, err = closeLoop(loopPoints(f, loops[loop])); err != nil {
+		return Face{}, nil, fmt.Errorf("face %q: loop %d %w", f.Key, loop, err)
 	}
 	lid.Key = f.Key
-	return lid, nil
+	return lid, loopPoints(f, loops[loop]), nil
 }
 
 // closeLoop makes a lid. The lid uses each edge of the rim in the direction

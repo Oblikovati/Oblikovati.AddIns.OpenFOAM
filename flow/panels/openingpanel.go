@@ -41,9 +41,9 @@ type OpeningDraft struct {
 	Problem  string // why OK is not possible, or ""
 }
 
-// LoopChoice is one opening of the face. Loop 0 is the face itself.
+// LoopChoice is one opening of the face.
 type LoopChoice struct {
-	Loop       int
+	WholeFace  bool // the opening is the face itself, for a body that is the fluid
 	DiameterMM float64
 	Center     domain.Point // in metres
 	Fault      string       // why the user cannot have it, or ""
@@ -192,7 +192,7 @@ func loopText(l LoopChoice) string {
 	if l.DiameterMM == 0 {
 		size = "not possible"
 	}
-	if l.Loop == 0 {
+	if l.WholeFace {
 		return "Complete face, " + size
 	}
 	return size

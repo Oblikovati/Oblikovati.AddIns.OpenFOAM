@@ -15,12 +15,14 @@ import (
 )
 
 const (
-	sayPick         = "Click the face around the opening. Press Escape to cancel."
-	sayOtherBody    = "This face is on a different body. Click a face of the body of this study."
-	sayReading      = "Flow reads this face."
-	sayUnread       = "Flow cannot read this face. Click it again."
-	sayFaceGone     = "This face is not in the part any more. Click a different face."
-	sayNoOpeningIn  = "There is no opening in this face. Click the face around the opening. If the body is the fluid, first select \"The body\" in the inspector."
+	sayPick        = "Click the face around the opening. Press Escape to cancel."
+	sayOtherBody   = "This face is on a different body. Click a face of the body of this study."
+	sayReading     = "Flow reads this face."
+	sayUnread      = "Flow cannot read this face. Click it again."
+	sayFaceGone    = "This face is not in the part any more. Click a different face."
+	sayNoOpeningIn = "There is no opening in this face. Click the face around the opening, or the wall in it. " +
+		"Flow cannot close an opening when both of them have two or more parts. " +
+		"If the body is the fluid, first select \"The body\" in the inspector."
 	failedPick      = "the face cannot be read"
 	failedOpeningUI = "the panel of the opening cannot be shown"
 )
@@ -106,7 +108,7 @@ func (s *studio) readFace(t *openingTool) {
 	t.reads++
 	number, face, link, document := t.reads, t.face, s.bench.link, t.book.document.ID
 	of := t.book.basisOf(*entry)
-	of.shape.Domain = entry.Study.Domain
+	t.domain = of.shape.Domain
 	s.aside("the openings of a face", func() func() {
 		found, refusal, err := openingsOf(link, document, of, face)
 		return s.request(failedPick, func() error {

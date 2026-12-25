@@ -117,7 +117,7 @@ func (s Study) hasFace(patch PatchID) bool {
 func checkFaceRoles(s Study) []Finding {
 	var findings []Finding
 	for _, b := range s.Faces {
-		i := slices.IndexFunc(s.Openings, func(o Opening) bool { return o.FaceKey == b.FaceKey && o.Loop == 0 })
+		i := slices.IndexFunc(s.Openings, func(o Opening) bool { return o.FaceKey == b.FaceKey && s.IsWholeFace(o) })
 		if i >= 0 {
 			message := fmt.Sprintf("face %q is patch %s and also opening %s: expected one of the two",
 				b.FaceKey, b.Patch, s.Openings[i].Patch)

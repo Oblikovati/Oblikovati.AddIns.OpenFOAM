@@ -116,11 +116,7 @@ func readyOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) {
 func measureOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) {
 	sizes := OpeningSizes{map[study.PatchID]float64{}, map[study.PatchID]float64{}}
 	for _, o := range s.Openings {
-		i := slices.IndexFunc(snap.Faces, func(f domain.Face) bool { return f.Key == o.FaceKey })
-		if i < 0 {
-			return OpeningSizes{}, fmt.Errorf("opening %s is on the face %q, expected a face of the snapshot", o.Patch, o.FaceKey)
-		}
-		lid, err := domain.LidForLoop(snap.Faces[i], o.Loop)
+		lid, err := domain.LidForOpening(snap, o, s.Domain)
 		if err != nil {
 			return OpeningSizes{}, fmt.Errorf("opening %s: %w", o.Patch, err)
 		}
