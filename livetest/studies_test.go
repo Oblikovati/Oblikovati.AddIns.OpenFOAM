@@ -273,10 +273,10 @@ func (d *Desktop) waitForBadge(want string) {
 	d.WaitFor("the badge "+want, answerLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == want })
 }
 
-func (d *Desktop) setLength(name, expression string) {
+func (d *Desktop) setPipeLength(expression string) {
 	d.t.Helper()
-	_, err := d.Client().Parameters().Set(wire.ParameterSetArgs{Name: name, Expression: expression})
-	d.check("change "+name, err)
+	_, err := d.Client().Parameters().Set(wire.ParameterSetArgs{Name: PipeLength, Expression: expression})
+	d.check("change the length of the pipe", err)
 }
 
 // solvedPipe opens the workbench on a study with a result that belongs to the part.
@@ -302,7 +302,7 @@ func TestChangedPartAfterAnOwnSaveIsStale(t *testing.T) {
 	if got := d.badge(panels.StudyRow("SLIVE")); got != "Complete" {
 		t.Errorf("got the badge %q after a new name, want Complete", got)
 	}
-	d.setLength(PipeLength, "120 mm")
+	d.setPipeLength("120 mm")
 	d.waitForBadge("Stale")
 	d.Picture("stale")
 }
@@ -311,9 +311,9 @@ func TestChangedPartAfterAnOwnSaveIsStale(t *testing.T) {
 func TestChangedPartMakesTheResultStale(t *testing.T) {
 	d := Open(t)
 	d.solvedPipe()
-	d.setLength(PipeLength, "120 mm")
+	d.setPipeLength("120 mm")
 	d.waitForBadge("Stale")
 	d.Picture("stale")
-	d.setLength(PipeLength, "100 mm")
+	d.setPipeLength("100 mm")
 	d.waitForBadge("Complete")
 }
