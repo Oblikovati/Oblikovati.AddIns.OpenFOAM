@@ -416,7 +416,7 @@ func Marks(arrows []Arrow, lids []domain.Face) wire.SetClientGraphicsArgs // cli
 - A select of an opening node or of `walls` in the tree highlights its faces.
 - [ ] **Step 1:** Failing tests with the desk: `TestOneClickClosesAPipeEnd`, `TestFaceWithTwoHolesAsks`, `TestCancelLeavesNoTrace` (raw book is equal), `TestPickOfAnotherAddInEndsTheTool`, `TestSecondConditionOnOneOpeningIsRefused`, `TestArrowPointsIntoTheFluid`, `TestArrowLengthsInCentimetres`, `TestWallsNodeHighlightsTheDefaultWalls`.
 - [ ] **Steps 2–4:** FAIL, implement, `make gate` PASS, commit.
-- [ ] **Step 5:** Live: `TestPickBothEnds`: `viewport.click` on each end face; the readiness list is empty. Look at the picture `openings`.
+- [ ] **Step 5:** Live: `TestPickBothEnds` (from Task 13 a part of `TestFromAPartToAPressureDrop`): `viewport.click` on each end face; the readiness list is empty. Look at the picture `openings`.
 
 ### Task 11: Run, Monitor, and Outcome
 
