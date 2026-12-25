@@ -24,23 +24,23 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/domain` | facets, loops, lids, the openings at a clicked face, closed surface, STL, fingerprint, inside and outside points, snapshot file |
 | `flow/casegen` | study and surface to case files, source map, export, sample requests |
 | `flow/foamrun` | runtimes, version window, process start and stop |
-| `flow/foamlog` | fatal blocks, monitors, mesh tables, convergence |
+| `flow/foamlog` | fatal blocks, monitors, new lines of a log, mesh tables, convergence |
 | `flow/vtp` | reader for sampled surfaces, streamlines, and leak paths |
 | `flow/pipeline` | case store, stages, evidence, outcomes, samples |
 | `flow/flowtest` | pipe geometry and fake runner for tests |
 | `flow/hostlink` | typed calls to the host: documents, bodies, facets, stored studies |
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `flow/guard` | the only start of goroutines in the desktop; a panic is logged and stops only Flow |
-| `flow/panels` | the tree, the inspector, and the panel for a new opening as pure functions of a view, the edits of a study, the texts and icons |
+| `flow/panels` | the tree, the inspector with the results, the monitor, and the panel for a new opening as pure functions of a view, the edits of a study, the texts and icons |
 | `flow/picture` | graphics for the view of the desktop as pure functions, in centimetres: lids and arrows |
-| `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, stale state, new openings by a pick, marks in the view, events of the host, start and shutdown |
+| `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, stale state, the queue of the runs and their results, new openings by a pick, marks in the view, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
-| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys |
+| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs with real OpenFOAM |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls, `picture` makes graphics from the geometry of `domain`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls, `picture` makes graphics from the geometry of `domain`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, and `foamrun`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 
