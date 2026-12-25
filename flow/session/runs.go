@@ -24,6 +24,9 @@ const (
 	sayNoFound = "This result is not there any more."
 )
 
+// errLockedBook is for a book that a different program changed during the run.
+var errLockedBook = errors.New("the studies of this document cannot change. Flow keeps the result on this computer")
+
 // refusedRun is the error of a run that gave no report. Its text can name a condition and its
 // value, so the log gets only the fact.
 type refusedRun struct{ error }
@@ -106,10 +109,12 @@ func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	r.phase, s.runs.current = runEnded, nil
 	r.close(report, err)
 	s.startNext()
-	if err != nil || len(report.Stages) == 0 {
-		return errors.Join(err, s.showRun())
+	var told error
+	if err == nil && len(report.Stages) != 0 {
+		told = s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study})
 	}
-	return s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study})
+	s.request(failedShow, s.showRun)() // its fault is not one of the run
+	return errors.Join(err, told)
 }
 
 // runResult is a result on its way to the document. The study is that of the run, with the
@@ -124,14 +129,14 @@ type runResult struct {
 func (s *studio) deliver(key runKey, result runResult) error {
 	if b, open := s.books[key.document]; open {
 		b.results[key.study] = result
-		return s.showRun()
+		return nil
 	}
 	for _, b := range s.books {
 		if _, isThere := b.book.Find(key.study); isThere { // the user opened the document again
 			s.partChanged(b) // the next reading also finds the report
 		}
 	}
-	return errors.Join(s.bench.say(sayKept), s.showRun())
+	return s.bench.say(sayKept)
 }
 
 // showRun is for a change that does not come from the user. The monitor has no field for a
@@ -143,19 +148,39 @@ func (s *studio) showRun() error {
 	return s.show()
 }
 
-// takeResults writes the results that waited. A study that the user deleted takes none. After
-// an error the report is still in the case folder, and the next reading finds it.
-func (s *studio) takeResults() error {
+// heldResults is why results still wait, as Flow told the user after their last command.
+type heldResults struct {
+	book   *openBook
+	reason string
+}
+
+// takeResults keeps the results that it cannot write, and the next show tries again. During a
+// run that is each second, so Flow tells each reason only one time.
+func (s *studio) takeResults() {
 	b := s.front
 	if b == nil || len(b.results) == 0 {
-		return nil
+		return
 	}
-	results := b.results
-	b.results = map[string]runResult{}
-	if err := s.readAgain(b); err != nil || b.locked != "" {
+	err := s.writeResults(b)
+	if err == nil {
+		b.results, s.held = map[string]runResult{}, heldResults{}
+		return
+	}
+	if now := (heldResults{b, err.Error()}); now != s.held {
+		s.held = now
+		s.request(failedResult, func() error { return err })()
+	}
+}
+
+// writeResults can run again after an error. A study that the user deleted takes no result.
+func (s *studio) writeResults(b *openBook) error {
+	if err := s.readAgain(b); err != nil {
 		return err
 	}
-	for id, result := range results {
+	if b.locked != "" {
+		return errLockedBook
+	}
+	for id, result := range b.results {
 		if entry, found := b.book.Find(id); found {
 			b.setRun(entry, result.summary)
 			result.nameWalls(&entry.Study)

@@ -155,7 +155,7 @@ func (s *Session) rowChosen(e wire.BrowserNodeEvent) func() {
 func (s *studio) command(failure string, work func(*studio) error) func() {
 	return s.request(failure, func() error {
 		before := s.bench.said
-		s.bench.said = ""
+		s.bench.said, s.held = "", heldResults{} // a success removes the text, so a fault must tell it again
 		err := errors.Join(s.flush(), work(s))
 		if err != nil || before == "" || s.bench.said != "" {
 			return err

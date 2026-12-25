@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package session_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/pipeline"
+)
+
+const newerBook = `{"format":2,"studies":[]}`
+
+// One host call that fails at the end of a long run must not cost the user the result.
+func TestResultSurvivesAFailedReading(t *testing.T) {
+	solving(t, func(b solverBench) {
+		release := b.hold()
+		b.press("Flow.Solve")
+		b.desk.FailNext(wire.MethodDocumentsListInterests, "no answer")
+		release()
+		b.expectStatus("the result cannot be shown: ")
+		b.choose(pipeRow)
+		b.expectOutcome("Complete")
+		if run := b.savedRun(); run.Outcome != pipeline.Complete {
+			t.Errorf("got the run %+v in the document, want the result", run)
+		}
+	})
+}
+
+// The run is good also when the desktop refuses to show it.
+func TestFailedShowIsNoFailedRun(t *testing.T) {
+	solving(t, func(b solverBench) {
+		release := b.hold()
+		b.press("Flow.Solve")
+		for range 20 { // also for the stages after the solver
+			b.desk.FailNext(wire.MethodBrowserSetPane, "no answer")
+		}
+		release()
+		b.expectStatus("the studies cannot be shown: ")
+		if text := b.log.String(); strings.Contains(text, "the study cannot run") {
+			t.Errorf("got the log %s, want no fault of the run", text)
+		}
+		if run := b.savedRun(); run.Outcome != pipeline.Complete {
+			t.Errorf("got the run %+v in the document, want the result", run)
+		}
+	})
+}
+
+func TestResultSurvivesAFailedSave(t *testing.T) {
+	solving(t, func(b solverBench) {
+		release := b.hold()
+		b.press("Flow.Solve")
+		b.desk.FailNext(wire.MethodDocumentsAddInterest, "the document is busy")
+		release()
+		b.expectStatus("the result cannot be shown: ")
+		b.expectOutcome("Complete")
+		b.choose(pipeRow)
+		if run := b.savedRun(); run.Outcome != pipeline.Complete {
+			t.Errorf("got the run %+v in the document, want the result", run)
+		}
+	})
+}
+
+// A different program can write a newer book during the run, and an undo removes it again.
+func TestResultWaitsForALockedBook(t *testing.T) {
+	solving(t, func(b solverBench) {
+		release := b.hold()
+		b.press("Flow.Solve")
+		b.store(newerBook)
+		b.pause(time.Second)
+		release()
+		b.expectStatus("Flow keeps the result on this computer")
+		if b.stored() != newerBook {
+			t.Errorf("got the text %s, want the newer book without a change", b.stored())
+		}
+		b.store(encoded(t, pipeEntry()))
+		b.pause(time.Second)
+		b.expectOutcome("Complete")
+		if run := b.savedRun(); run.Outcome != pipeline.Complete {
+			t.Errorf("got the run %+v in the document, want the result", run)
+		}
+	})
+}
+
+// A run shows its progress each second, and each time Flow tries to write the result that waits.
+func TestResultThatWaitsIsToldOneTime(t *testing.T) {
+	solving(t, func(b solverBench) {
+		b.untilStop()
+		b.press("Flow.Solve")
+		b.choose(otherRow)
+		b.press("Flow.Solve")
+		b.choose(pipeRow)
+		for range 100 {
+			b.desk.FailNext(wire.MethodDocumentsAddInterest, "the document is busy")
+		}
+		b.press("Flow.Stop")
+		b.pause(5 * time.Second)
+		if got := strings.Count(b.log.String(), "the result cannot be shown"); got != 1 {
+			t.Errorf("got %d messages without a command of the user, want 1", got)
+		}
+		b.press("Flow.ShowCause")
+		b.press("Flow.Stop") // the messages of these commands stay
+		b.expectStatus("No run")
+		b.press("Flow.Open")
+		b.expectStatus("the result cannot be shown: ")
+	}, pipeEntry(), named(pipeEntry(), "S2", "Second"))
+}

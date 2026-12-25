@@ -35,6 +35,7 @@ type studio struct {
 	reading   bool                 // a worker reads the geometry
 	programs  programs
 	runs      runQueue
+	held      heldResults
 	questions map[string]deletion // the open questions to the user
 
 	opening    *openingTool // nil when the user adds no opening
@@ -101,9 +102,9 @@ func (s *studio) show() error {
 	if s.typing != nil {
 		return nil
 	}
-	resultErr := s.takeResults()
+	s.takeResults()
 	s.measure()
-	return errors.Join(resultErr, s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
