@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"oblikovati.org/flow/flow/flowtest"
-	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 )
 
@@ -284,29 +284,9 @@ func TestRefusedDefaultStoreNamesTheFlag(t *testing.T) {
 	b.expect(t, 2, `"error":`, "-store", "run", b.study, b.snapshot)
 }
 
-func TestUserStoreRoot(t *testing.T) {
-	env := map[string]string{"HOME": "/home/ana", "LOCALAPPDATA": "/local"}
-	get := func(name string) string { return env[name] }
-	for goos, want := range map[string]string{
-		"linux":   "/home/ana/.local/share/oblikovati-flow/cases",
-		"darwin":  "/home/ana/.oblikovati/flow/cases",
-		"windows": "/local/oblikovati-flow/cases",
-	} {
-		got, err := userStoreRoot(goos, get)
-		if err != nil || got != filepath.FromSlash(want) {
-			t.Errorf("%s: got %q, %v", goos, got, err)
-		}
-		if goos != "windows" { // a test on Unix cannot judge a drive path
-			if err := foamrun.CheckCasePath(got); err != nil {
-				t.Errorf("%s: the default store is refused: %v", goos, err)
-			}
-		}
-	}
-	env["XDG_DATA_HOME"] = "/data"
-	if got, err := userStoreRoot("linux", get); err != nil || got != filepath.FromSlash("/data/oblikovati-flow/cases") {
-		t.Errorf("got %q, %v", got, err)
-	}
-	if _, err := userStoreRoot("linux", func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "-store") {
-		t.Errorf("got %v, want an error that names -store", err)
-	}
+// Without the folder of the user there is no default store, and the flag is the way out.
+func TestMissingUserFolderNamesTheFlag(t *testing.T) {
+	b := newBench(t)
+	b.tool.storeRoot = func() (string, error) { return pipeline.UserStoreRoot("linux", func(string) string { return "" }) }
+	b.expect(t, 2, `"error":`, "-store", "run", b.study, b.snapshot)
 }

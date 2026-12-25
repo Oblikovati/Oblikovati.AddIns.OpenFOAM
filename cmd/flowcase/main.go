@@ -9,13 +9,14 @@ import (
 	"runtime"
 
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/pipeline"
 )
 
 func main() {
 	flowcase := tool{
 		stdout: os.Stdout, stderr: &lockedWriter{to: os.Stderr},
 		probe: foamrun.NewSystemProbe(), runner: foamrun.NewRunner(), window: foamrun.TestedWindow,
-		storeRoot: func() (string, error) { return userStoreRoot(runtime.GOOS, os.Getenv) },
+		storeRoot: func() (string, error) { return pipeline.UserStoreRoot(runtime.GOOS, os.Getenv) },
 		watch:     watchProcessSignals,
 	}
 	os.Exit(flowcase.execute(context.Background(), os.Args[1:]))

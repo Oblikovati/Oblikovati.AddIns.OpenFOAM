@@ -47,12 +47,6 @@ const containerLimit = 10 * time.Second
 
 type runner struct{ containerLimit time.Duration }
 
-// NewRunner is the runner for the programs of this computer.
-//
-// Example: exit, err := foamrun.NewRunner().Run(ctx, spec, "/cases/s1/log.simpleFoam",
-// foamrun.StopLadder{Trigger: writeStopFile, Grace: time.Minute, KillAfter: 15 * time.Second})
-func NewRunner() Runner { return runner{containerLimit: containerLimit} }
-
 func (r runner) Run(ctx context.Context, spec ProcessSpec, logPath string, ladder StopLadder) (Exit, error) {
 	notStarted := Exit{Code: -1}
 	if err := ctx.Err(); err != nil {

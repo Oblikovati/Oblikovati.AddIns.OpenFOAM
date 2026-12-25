@@ -77,15 +77,19 @@ func (t tool) openStore(root, studyID string) (pipeline.Store, string, error) {
 // defaultStore tells how to select a different folder, when the one of the user
 // cannot be used, for example below a home folder with a space.
 func (t tool) defaultStore(studyID string) (pipeline.Store, string, error) {
-	root, err := t.storeRoot()
-	if err != nil {
-		return pipeline.Store{}, "", err
-	}
-	store, folder, err := storeAt(root, studyID)
+	store, folder, err := t.userStore(studyID)
 	if err != nil {
 		err = fmt.Errorf("the default case store: %w; select a different folder with -store", err)
 	}
 	return store, folder, err
+}
+
+func (t tool) userStore(studyID string) (pipeline.Store, string, error) {
+	root, err := t.storeRoot()
+	if err != nil {
+		return pipeline.Store{}, "", err
+	}
+	return storeAt(root, studyID)
 }
 
 func storeAt(root, studyID string) (pipeline.Store, string, error) {

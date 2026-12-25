@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package main
+package pipeline
 
 import (
 	"fmt"
 	"path/filepath"
 )
 
-// userStoreRoot is the case store in the data folder of the user (ADR-0011).
-// Without a document the study ID alone names the case. The data folder of macOS,
-// "Library/Application Support", has a space, which OpenFOAM cannot use.
-func userStoreRoot(goos string, env func(string) string) (string, error) {
+// UserStoreRoot is the case store in the data folder of the user (ADR-0011). The add-in and
+// the command line use the same one. The data folder of macOS, "Library/Application
+// Support", has a space, which OpenFOAM cannot use.
+//
+//	root, err := pipeline.UserStoreRoot(runtime.GOOS, os.Getenv)
+func UserStoreRoot(goos string, env func(string) string) (string, error) {
 	name, below := "HOME", ".local/share/oblikovati-flow"
 	switch goos {
 	case "windows":
@@ -24,7 +26,7 @@ func userStoreRoot(goos string, env func(string) string) (string, error) {
 	}
 	base := env(name)
 	if base == "" {
-		return "", fmt.Errorf("the variable %s is %q, expected the folder of the user; or select the case store with -store", name, base)
+		return "", fmt.Errorf("the variable %s is %q, expected the folder of the user", name, base)
 	}
 	return filepath.Join(base, filepath.FromSlash(below), "cases"), nil
 }
