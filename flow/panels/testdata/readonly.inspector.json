@@ -317,22 +317,6 @@
         {
          "id": "diameter.L0002",
          "text": "9.99 mm"
-        },
-        {
-         "id": "label.speed.L0002",
-         "text": "Speed"
-        },
-        {
-         "id": "speed.L0002",
-         "text": "not known"
-        },
-        {
-         "id": "label.reynolds.L0002",
-         "text": "Reynolds number"
-        },
-        {
-         "id": "reynolds.L0002",
-         "text": "not known"
         }
        ],
        "columns": [

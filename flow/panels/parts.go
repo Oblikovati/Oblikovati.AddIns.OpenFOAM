@@ -4,6 +4,7 @@ package panels
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,28 +14,54 @@ import (
 // studyPart is the part of a study without a row of its own, for example the body.
 const studyPart = ""
 
-// controlParts gives the row of each control that names no condition.
-var controlParts = map[string]string{
-	"name": studyPart, "body": studyPart, "domain": studyPart,
-	"fluid": fluidPart, "temperature": fluidPart, "density": fluidPart, "viscosity": fluidPart,
-	"cells": meshPart, "layers": meshPart, "iterations": solvePart,
+// typedFields gives the row and the name of each typed control that names no condition.
+var typedFields = map[string]struct{ part, name string }{
+	"name":        {studyPart, "Name"},
+	"temperature": {fluidPart, "Temperature"},
+	"density":     {fluidPart, "Density"},
+	"viscosity":   {fluidPart, "Viscosity"},
+	"cells":       {meshPart, "Cells across the opening"},
+	"layers":      {meshPart, "Layers at the walls"},
+	"iterations":  {solvePart, "Iterations"},
 }
 
-// missingByPart counts the findings and the drafts for each row. The row of all openings also
-// has those of each opening, because the user can close it.
-func missingByPart(s StudyView) map[string]int {
-	counts := map[string]int{}
-	add := func(part string) {
-		counts[part]++
-		if strings.HasPrefix(part, openingPrefix) {
-			counts[openingsPart]++
+// shortcoming is one thing that a run still needs. The list has one line for it, and each
+// count has it one time, so the user finds as many lines as the number says.
+type shortcoming struct{ part, text string }
+
+// shortcomings has the findings in their order, and then the texts that the user must correct.
+func shortcomings(s StudyView) []shortcoming {
+	var all []shortcoming
+	names := openingNames(s)
+	add := func(part, field, text string) {
+		if patch, isOpening := strings.CutPrefix(part, openingPrefix); isOpening {
+			field = names[study.PatchID(patch)]
+		}
+		if field != "" {
+			text = field + ": " + text
+		}
+		if one := (shortcoming{part, text}); !slices.Contains(all, one) {
+			all = append(all, one)
 		}
 	}
 	for _, f := range s.Findings {
-		add(partOfTarget(f.Target, s.Entry.Study))
+		add(partOfTarget(f.Target, s.Entry.Study), "", findingText(f))
 	}
-	for control := range s.Drafts {
-		add(partOfControl(control, s.Entry.Study))
+	for _, control := range slices.Sorted(maps.Keys(s.Drafts)) {
+		add(partOfControl(control, s.Entry.Study), typedFields[control].name, textDraft)
+	}
+	return all
+}
+
+// missingByPart gives the count of each row. The row of all openings also has those of each
+// opening, because the user can close it.
+func missingByPart(s StudyView) map[string]int {
+	counts := map[string]int{}
+	for _, one := range shortcomings(s) {
+		counts[one.part]++
+		if strings.HasPrefix(one.part, openingPrefix) {
+			counts[openingsPart]++
+		}
 	}
 	return counts
 }
@@ -62,11 +89,19 @@ func partOfTarget(target string, s study.Study) string {
 }
 
 func partOfControl(control string, s study.Study) string {
-	_, condition, isCondition := strings.Cut(control, ":")
-	if isCondition {
+	if condition, isOfOne := ConditionOf(control); isOfOne {
 		return partOfTarget(condition, s)
 	}
-	return controlParts[control]
+	return typedFields[control].part
+}
+
+// ConditionOf gives the ID of the condition that a control changes. The other controls are for
+// the full study.
+//
+//	id, isOfOne := panels.ConditionOf("value:C1") // "C1", true
+func ConditionOf(control string) (id string, isOfOne bool) {
+	_, id, isOfOne = strings.Cut(control, ":")
+	return id, isOfOne
 }
 
 // partOfPatch gives the row of all openings for an opening that the study does not have.

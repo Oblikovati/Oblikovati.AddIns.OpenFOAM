@@ -57,18 +57,22 @@ func (f form) opening(o OpeningView, name string) wire.PanelControlSpec {
 }
 
 // measures shows the Reynolds number with the two values that it comes from. The speed in an
-// opening with a pressure is a result, so its number is not known before a run.
+// outlet is a result, so an outlet without a known speed has only its diameter.
 func measures(o OpeningView) []field {
 	id := string(o.Patch)
 	diameter, speed, reynolds := notKnown, notKnown, notKnown
 	if o.DiameterM > 0 {
 		diameter = readable(o.DiameterM*mmPerMetre) + " mm"
 	}
+	size := readout("diameter."+id, "Diameter", diameter)
+	if !o.Known && !isInlet(o.Condition.Kind) {
+		return []field{size}
+	}
 	if o.Known {
 		speed, reynolds = readable(o.SpeedMS*mmPerMetre)+" mm/s", readable(o.Reynolds)
 	}
 	return []field{
-		readout("diameter."+id, "Diameter", diameter),
+		size,
 		readout("speed."+id, "Speed", speed),
 		readout("reynolds."+id, "Reynolds number", reynolds),
 	}

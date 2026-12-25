@@ -112,7 +112,7 @@ func studyMark(v View, s StudyView) mark {
 	if v.Run.StudyID == s.Entry.Study.ID {
 		return mark{types.BrowserStatusActive, v.Run.Stage}
 	}
-	if count := len(s.Findings) + len(s.Drafts); count != 0 {
+	if count := len(shortcomings(s)); count != 0 {
 		return missing(count)
 	}
 	if s.Entry.Run == nil {

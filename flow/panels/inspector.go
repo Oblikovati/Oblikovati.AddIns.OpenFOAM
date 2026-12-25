@@ -4,7 +4,7 @@ package panels
 
 import (
 	"cmp"
-	"fmt"
+	"strconv"
 	"strings"
 
 	"oblikovati.org/api/client"
@@ -15,7 +15,8 @@ import (
 	"oblikovati.org/flow/flow/studybook"
 )
 
-const inspectorWidth = 300 // pixels, from the design system
+// InspectorWidth is the width of the inspector in pixels, from the design system.
+const InspectorWidth = 300
 
 // EnvironmentID is the workbench in which the host shows the inspector.
 const EnvironmentID = "com.oblikovati.flow.workbench"
@@ -28,7 +29,7 @@ func Inspector(v View) wire.DockableWindowSpec {
 	window := wire.DockableWindowSpec{
 		ID: InspectorWindow, Title: "Flow", IconSVG: iconFlow, Visible: true, Dock: types.DockRight, HeaderCommandIDs: []string{CommandFinish},
 		Placement: &wire.DockPlacementSpec{
-			Slot: types.DockRight, PreferredWidth: inspectorWidth, Startup: types.StartupWithEnvironment, EnvironmentID: EnvironmentID,
+			Slot: types.DockRight, PreferredWidth: InspectorWidth, Startup: types.StartupWithEnvironment, EnvironmentID: EnvironmentID,
 		},
 	}
 	if v.ReadOnly != "" {
@@ -70,11 +71,10 @@ type form struct {
 // state is the first thing of the window: what is missing, or that the study is ready.
 func (f form) state() wire.PanelControlSpec {
 	texts := Missing(f.study)
-	count := len(f.study.Findings) + len(f.study.Drafts)
-	if count == 0 {
+	if len(texts) == 0 {
 		return callout("state", "Ready", "The study has all that a run needs.", types.CalloutSuccess)
 	}
-	return callout("state", fmt.Sprintf("%d missing", count), strings.Join(texts, "\n"), types.CalloutWarning)
+	return callout("state", missing(len(texts)).badge, strings.Join(texts, "\n"), types.CalloutWarning)
 }
 
 // field is one row of a section: the label and its control.
@@ -199,14 +199,14 @@ func (f form) mesh() wire.PanelControlSpec {
 		estimate = "at most " + countText(f.study.EstimatedCells)
 	}
 	return section("mesh", "Mesh", []field{
-		{"Cells across the opening", f.number("cells", numberText(float64(mesh.CellsAcrossOpening), -1))},
-		{"Layers at the walls", f.number("layers", numberText(float64(mesh.Layers), -1))},
+		{"Cells across the opening", f.number("cells", strconv.Itoa(mesh.CellsAcrossOpening))},
+		{"Layers at the walls", f.number("layers", strconv.Itoa(mesh.Layers))},
 		readout("estimate", "Cells", estimate),
 	})
 }
 
 func (f form) solve() wire.PanelControlSpec {
-	fields := []field{{"Iterations", f.number("iterations", numberText(float64(f.study.Entry.Study.Stop.MaxIterations), -1))}}
+	fields := []field{{"Iterations", f.number("iterations", strconv.Itoa(f.study.Entry.Study.Stop.MaxIterations))}}
 	var below []wire.PanelControlSpec
 	switch {
 	case len(f.view.Runtimes) != 0:

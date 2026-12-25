@@ -310,7 +310,7 @@ func TestMeasuresNeedTheGeometry(t *testing.T) {
 	s := readyStudy()
 	controls := panels.Inspector(viewOf(s)).Controls
 	for id, want := range map[string]string{
-		"diameter.L0001": "9.99 mm", "speed.L0001": "2 mm/s", "reynolds.L0001": "20", "reynolds.L0002": "not known", "estimate": "at most 132 456",
+		"diameter.L0001": "9.99 mm", "speed.L0001": "2 mm/s", "reynolds.L0001": "20", "diameter.L0002": "9.99 mm", "estimate": "at most 132 456",
 	} {
 		if got := controlOf(t, controls, id).Text; got != want {
 			t.Errorf("%s: got %q, want %q", id, got, want)
@@ -322,6 +322,60 @@ func TestMeasuresNeedTheGeometry(t *testing.T) {
 	for _, id := range []string{"diameter.L0001", "speed.L0001", "reynolds.L0001", "estimate"} {
 		if got := controlOf(t, controls, id).Text; got != "not known" {
 			t.Errorf("%s: got %q, want not known", id, got)
+		}
+	}
+}
+
+// The flow through an outlet is a result, so before a run the inspector has only its size.
+func TestOutletWithoutASpeedHasOnlyItsDiameter(t *testing.T) {
+	controls := panels.Inspector(viewOf(readyStudy())).Controls
+	for _, id := range []string{"speed.L0002", "label.speed.L0002", "reynolds.L0002", "label.reynolds.L0002"} {
+		if findControl(controls, id) != nil {
+			t.Errorf("got the control %s of an outlet, want none", id)
+		}
+	}
+	s := readyStudy()
+	s.Openings[1].Known, s.Openings[1].SpeedMS, s.Openings[1].Reynolds = true, 0.002, 20
+	if got := controlOf(t, panels.Inspector(viewOf(s)).Controls, "speed.L0002").Text; got != "2 mm/s" {
+		t.Errorf("got the speed %q of an outlet with a known speed, want 2 mm/s", got)
+	}
+}
+
+func TestLargeCountsHaveNoExponent(t *testing.T) {
+	s := readyStudy()
+	s.Entry.Study.Mesh.CellsAcrossOpening, s.Entry.Study.Mesh.Layers, s.Entry.Study.Stop.MaxIterations = 1_000_000, 2_000_000, 30_000_000
+	controls := panels.Inspector(viewOf(s)).Controls
+	for id, want := range map[string]string{"cells": "1000000", "layers": "2000000", "iterations": "30000000"} {
+		if got := controlOf(t, controls, id).Value; got != want {
+			t.Errorf("%s: got %q, want %q", id, got, want)
+		}
+	}
+}
+
+// The user compares the number with the list, so two findings with one text are one.
+func TestCountAgreesWithTheList(t *testing.T) {
+	s := readyStudy()
+	s.Findings = []study.Finding{
+		{Code: study.CodeConditionPatch, Target: "gone"}, {Code: study.CodeConditionPatch, Target: "gone too"},
+		{Code: study.CodeFluidMissing, Target: "fluid.density"}, {Code: study.CodeFluidMissing, Target: "fluid.viscosity"},
+	}
+	s.Drafts = map[string]string{"value:inlet": "x", "cells": "x", "iterations": "x"}
+	want := []string{
+		"The opening of a condition is not in the study.", "Select a fluid, or give a density and a viscosity above 0.",
+		"Cells across the opening: Correct the marked entry.", "Iterations: Correct the marked entry.", "Inlet 1: Correct the marked entry.",
+	}
+	if got := panels.Missing(s); !slices.Equal(got, want) {
+		t.Errorf("got the texts %q, want %q", got, want)
+	}
+	if state := controlOf(t, panels.Inspector(viewOf(s)).Controls, "state"); state.Title != "5 missing" {
+		t.Errorf("got the title %q, want 5 missing", state.Title)
+	}
+	nodes := panels.Tree(viewOf(s)).Nodes
+	for row, badge := range map[string]string{
+		"study/S1": "5 missing", "study/S1/openings": "2 missing", "study/S1/fluid": "1 missing", "study/S1/mesh": "1 missing", "study/S1/solve": "1 missing",
+	} {
+		if got := rowOf(t, nodes, row).BadgeText; got != badge {
+			t.Errorf("%s: got %q, want %q", row, got, badge)
 		}
 	}
 }

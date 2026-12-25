@@ -20,11 +20,10 @@ const (
 	resultGraphics = "flow.result"
 	resultLegend   = "flow.legend"
 
-	menuKind       = "document"
-	partType       = "part"
-	openLabel      = "Open Flow workbench"
-	finishLabel    = "Finish Flow"
-	inspectorWidth = 300 // pixels
+	menuKind    = "document"
+	partType    = "part"
+	openLabel   = "Open Flow workbench"
+	finishLabel = "Finish Flow"
 )
 
 // workbench is what the user sees of Flow. A surface counts as shown after each call that went
@@ -100,7 +99,7 @@ func (w *workbench) addEnvironment() error {
 		Ribbons: []types.RibbonKey{types.PartRibbon},
 		Layout: &wire.WorkspaceLayoutSpec{
 			EnvironmentID: panels.EnvironmentID, LeftBrowserPaneID: panels.TreePane,
-			RightWindowIDs: []string{panels.InspectorWindow}, RightActiveID: panels.InspectorWindow, RightWidthPx: inspectorWidth,
+			RightWindowIDs: []string{panels.InspectorWindow}, RightActiveID: panels.InspectorWindow, RightWidthPx: panels.InspectorWidth,
 		},
 	})
 	return err

@@ -195,7 +195,7 @@ func TestLostBodyIsAFinding(t *testing.T) {
 
 func TestSizesOfTheOpenings(t *testing.T) {
 	inTime(t, func(b bench) {
-		for id, want := range map[string]string{"diameter.L0001": "9.81 mm", "speed.L0001": "2.05 mm/s", "reynolds.L0001": "20.1", "reynolds.L0002": "not known"} {
+		for id, want := range map[string]string{"diameter.L0001": "9.81 mm", "speed.L0001": "2.05 mm/s", "reynolds.L0001": "20.1", "diameter.L0002": "9.81 mm"} {
 			if got := b.control(id).Text; got != want {
 				t.Errorf("%s: got %q, want %q", id, got, want)
 			}

@@ -31,7 +31,8 @@ func (p *programs) choose(label string) {
 	}
 }
 
-// searchPrograms starts no search while one goes on, or after one that found a program. The user can install a program and then open the workbench again.
+// searchPrograms starts no search while one goes on, or after one that found a program. The
+// user can install a program and then open the workbench again.
 func (s *studio) searchPrograms() {
 	if s.programs.searching || len(s.programs.found) != 0 {
 		return
