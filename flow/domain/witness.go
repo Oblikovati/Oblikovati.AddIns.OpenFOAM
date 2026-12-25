@@ -13,8 +13,8 @@ const (
 	// codeLoopChanged is the finding for an opening whose loop number is possibly on a
 	// different hole now.
 	codeLoopChanged = "opening.loopChanged"
-	// nearestLoopGap is the largest distance of a witness to its own loop, as a part of
-	// the distance to the next loop. With more, the two loops are too equal to decide.
+	// nearestLoopGap makes one loop clearly nearer to a witness than a different one: its
+	// distance is a smaller part than this of the other distance.
 	nearestLoopGap = 0.8
 	// sameHoleLimit is the largest distance of a witness to a loop that has almost the same
 	// place and size, as a part of the side of a square with the area of the witness.
@@ -54,6 +54,11 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 // time of the selection. The hole with the stored number must be the loop of the face
 // that is nearest to the witness, and clearly nearer than the next one.
 //
+// The only hole of a face can move and grow, and the outline is the one different loop.
+// There is thus only a finding when the outline is clearly nearer to the witness than the
+// hole, or when the outline has almost the place and size of the witness and the hole has
+// not. This finds the two ends of a cylinder side that changed their numbers.
+//
 // When the face has more or fewer holes than at that time, a different hole can have the
 // number, also when it is the nearest loop. The hole must then also have almost the same
 // place and size. A witness without a number of holes has 0 and is compared in this way.
@@ -63,20 +68,23 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 //   - An opening without a witness, because there is nothing to compare.
 //   - An opening with loop 0. It is the complete face, and the face key identifies it. No
 //     size and no place of it can make it a different one.
-//   - Loop 1 of a face that had one hole and has one hole. It can move and grow without a
-//     limit, but the outline must not have almost the place and size of the witness. This
-//     finds the two ends of a cylinder side that changed their numbers.
 //   - An opening whose face is not in the snapshot, or has facets that are not valid.
 //     Assemble and LidForLoop give the reason.
 //
 // The outline is also a loop that can be the nearest one. On a curved face it can change
 // places with a hole (see BoundaryLoops).
 //
-// This check has limits. When a hole is removed and a different one is added, the number
-// of holes stays equal: on a face with one hole the new hole always passes, and on a face
-// with more holes a wrong hole passes when it has the stored number and is clearly the
-// nearest one. The ends of a cylinder side can also change their numbers when the part
-// turns, and this is found only if the selected end stays at its place.
+// This check has limits, and TestCheckWitnessesHasItsStatedLimits shows each of them. A
+// wrong hole passes in these cases:
+//
+//   - A hole is removed and a different one is added, so the number of holes stays equal.
+//     The hole that then has the stored number passes by the rules above.
+//   - A cylinder side turns, its ends change their numbers, and the selected end is not
+//     clearly nearer to its old place than the other end.
+//
+// The correct hole can also give a finding, and a new selection repairs it. For one hole
+// this occurs when the hole moves far along a narrow face, when a cylinder side moves far
+// along its axis, or when the outline gets the size that the hole had, as in a thin ring.
 //
 //	findings := domain.CheckWitnesses(s, snap)
 func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {
@@ -121,11 +129,20 @@ func changeOfDistance(w study.LoopWitness, holes int, own, next float64) string 
 	if holes != w.Holes && !(own <= limit) {
 		return fmt.Sprintf("the number of holes was %d and is %d, and this hole is %.3g m from the selected place and size, expected %.3g m or less", w.Holes, holes, own, limit)
 	}
-	otherIsSame := next <= limit && !(own <= limit)
-	if otherIsSame || (holes > 1 && !(own < nearestLoopGap*next)) {
+	if isOtherLoop(holes, own, next, limit) {
 		return fmt.Sprintf("this hole is %.3g m from the selected place and size, and a different loop is %.3g m from them, expected this hole to be clearly the nearest", own, next)
 	}
 	return ""
+}
+
+// isOtherLoop has a different question for the only hole of a face, because the distance of
+// the outline tells little about it. The rule for the limit is for two ends that are near
+// each other: they can both be near the witness, and none of them clearly nearer.
+func isOtherLoop(holes int, own, next, limit float64) bool {
+	if holes > 1 {
+		return !(own < nearestLoopGap*next)
+	}
+	return next < nearestLoopGap*own || (next <= limit && own > limit)
 }
 
 // loopDistances gives the distance from the witness of an opening to its own loop, and

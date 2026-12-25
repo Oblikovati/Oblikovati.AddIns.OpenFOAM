@@ -20,13 +20,25 @@ const (
 
 // drilledPlate is a row of square cells of 20 mm, each with one round hole in its center.
 func drilledPlate(diametersMM ...float64) domain.Face {
+	return drilledCells(1000*witnessCellM, diametersMM...)
+}
+
+// drilledCells is a drilledPlate with a different size of the square cells.
+func drilledCells(sideMM float64, diametersMM ...float64) domain.Face {
+	scale := sideMM / 10 // plateWithHoles has cells of 10 mm
 	radii := make([]float64, len(diametersMM))
 	for i, diameter := range diametersMM {
-		radii[i] = diameter / 4 // plateWithHoles has cells of 10 mm
+		radii[i] = diameter / 2 / scale
 	}
-	face := plateWithHoles(radii...)
+	return placed(plateWithHoles(radii...), func(p domain.Point) domain.Point {
+		return domain.Point{scale * p[0], scale * p[1], scale * p[2]}
+	})
+}
+
+// placed moves each vertex of a face that no other test uses.
+func placed(face domain.Face, place func(domain.Point) domain.Point) domain.Face {
 	for i, p := range face.Vertices {
-		face.Vertices[i] = domain.Point{2 * p[0], 2 * p[1], 2 * p[2]}
+		face.Vertices[i] = place(p)
 	}
 	return face
 }
@@ -162,9 +174,17 @@ func TestWitnessFindsASwappedOrder(t *testing.T) {
 }
 
 func TestWitnessWithOneHole(t *testing.T) {
-	before, now := drilledPlate(10), drilledPlate(10)
-	shiftHole(now, 0, 0.100)
-	expectChanged(t, studyOfHoles(t, before, 1), now)
+	for _, c := range []struct{ sideMM, moveM float64 }{{200, 0.100}, {20, 0.004}} {
+		before, now := drilledCells(c.sideMM, 10), drilledCells(c.sideMM, 10)
+		shiftHole(before, 0, -c.moveM/2)
+		shiftHole(now, 0, c.moveM/2)
+		expectChanged(t, studyOfHoles(t, before, 1), now)
+	}
+}
+
+func TestWitnessWithOneHoleFollowsAMovedPart(t *testing.T) {
+	now := placed(drilledPlate(10), func(p domain.Point) domain.Point { return domain.Point{p[0], p[1] + 0.100, p[2]} })
+	expectChanged(t, studyOfHoles(t, drilledPlate(10), 1), now)
 }
 
 // The hole moves along y until the gap to the second hole is too small to be sure. The
@@ -242,30 +262,89 @@ func TestWitnessFindsAHoleThatChangedPlacesWithTheOutline(t *testing.T) {
 	expectChanged(t, studyOfHoles(t, drilledPlate(10, 6), 1), now, "L0001")
 }
 
+// cylinderSide has its ends at x = 0 and at x = lengthM, before each point is placed.
+func cylinderSide(lengthM float64, place func(domain.Point) domain.Point) domain.Face {
+	return placed(flowtest.FluidCylinder(0.010, lengthM, 16).Faces[0], place)
+}
+
+// turnedAround turns a part by 180 degrees around the z axis through a place on the x axis.
+func turnedAround(x float64) func(domain.Point) domain.Point {
+	return func(p domain.Point) domain.Point { return domain.Point{2*x - p[0], -p[1], p[2]} }
+}
+
+// alongXBy moves a part along the x axis.
+func alongXBy(distanceM float64) func(domain.Point) domain.Point {
+	return func(p domain.Point) domain.Point { return domain.Point{p[0] + distanceM, p[1], p[2]} }
+}
+
 // The two ends of the side are the outline and the hole, in the order of their sizes and,
-// for equal sizes, of their places. The selected end is at x = 100 mm. In both cases it
-// stays there and becomes loop 0, and the other end becomes loop 1.
+// for equal sizes, of their places. The selected end is the one at the larger x, as loop 1.
+// In each case it becomes loop 0, and the other end becomes loop 1.
 func TestWitnessFindsTheOtherEndOfACylinder(t *testing.T) {
-	side := func(place func(p domain.Point) domain.Point) domain.Face {
-		face := flowtest.FluidCylinder(0.010, 0.100, 16).Faces[0]
-		for i, p := range face.Vertices {
-			face.Vertices[i] = place(p)
+	largerBy := func(part float64) func(domain.Point) domain.Point {
+		return func(p domain.Point) domain.Point {
+			factor := 1 + part*p[0]/0.100
+			return domain.Point{p[0], factor * p[1], factor * p[2]}
 		}
+	}
+	// The part is on the negative side of the origin, from -120 mm to -20 mm.
+	left := alongXBy(-0.120)
+	for name, c := range map[string]struct {
+		lengthM     float64
+		before, now func(domain.Point) domain.Point
+	}{
+		"the selected end is 1 % larger":  {0.100, unturned, largerBy(0.01)},
+		"the selected end is 12 % larger": {0.100, unturned, largerBy(0.12)},
+		"turned around the selected end":  {0.100, unturned, turnedAround(0.100)},
+		"turned around the origin": {0.100, left,
+			func(p domain.Point) domain.Point { return turnedAround(0)(left(p)) }},
+		// The ends are 0.80 and 0.95 mm from the witness, on two sides of it.
+		"short, and turned near the selected end": {0.00175, unturned, turnedAround(0.00135)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := studyOfHoles(t, cylinderSide(c.lengthM, c.before), 1)
+			expectChanged(t, s, cylinderSide(c.lengthM, c.before))
+			expectChanged(t, s, cylinderSide(c.lengthM, c.now), "L0001")
+		})
+	}
+}
+
+// These are the limits that the comment of CheckWitnesses states. A better rule can
+// change this test and the comment.
+func TestCheckWitnessesHasItsStatedLimits(t *testing.T) {
+	fourHoles := drilledPlate(10, 8, 6, 4)
+	longPlate := func(shiftM float64) domain.Face {
+		face := drilledPlate(10)
+		for i := 0; i < len(face.Vertices); i += 2 { // the outline is 300 mm x 20 mm
+			face.Vertices[i][1] *= 15
+		}
+		shiftHole(face, 0, shiftM)
 		return face
 	}
-	s := studyOfHoles(t, side(unturned), 1)
-	expectChanged(t, s, side(unturned))
-	for name, place := range map[string]func(p domain.Point) domain.Point{
-		"the selected end is 1 % larger": func(p domain.Point) domain.Point {
-			larger := 1 + 0.01*p[0]/0.100
-			return domain.Point{p[0], larger * p[1], larger * p[2]}
-		},
-		"turned by 180 degrees around the selected end": func(p domain.Point) domain.Point {
-			return domain.Point{0.200 - p[0], -p[1], p[2]}
-		},
+	for name, c := range map[string]struct {
+		before, now domain.Face
+		want        []string
+	}{
+		"wrong and accepted, one hole for a different one":   {drilledPlate(10), smallHoleAtTheSide(), nil},
+		"wrong and accepted, one of three holes replaced":    {filled(t, fourHoles, 4), filled(t, fourHoles, 1), nil},
+		"wrong and accepted, turned around the origin":       {cylinderSide(0.100, unturned), cylinderSide(0.100, turnedAround(0)), nil},
+		"correct and refused, moved along a long plate":      {longPlate(-0.140), longPlate(0.140), []string{"L0001"}},
+		"correct and refused, a cylinder that moved far":     {cylinderSide(0.100, unturned), cylinderSide(0.100, alongXBy(0.060)), []string{"L0001"}},
+		"correct and refused, a thin ring that became small": {ringEnd(10, 11), ringEnd(9, 10), []string{"L0001"}},
 	} {
-		t.Run(name, func(t *testing.T) { expectChanged(t, s, side(place), "L0001") })
+		t.Run(name, func(t *testing.T) { expectChanged(t, studyOfHoles(t, c.before, 1), c.now, c.want...) })
 	}
+}
+
+// smallHoleAtTheSide is a plate of 20 mm with a hole of 6 mm that is 6 mm from the center.
+func smallHoleAtTheSide() domain.Face {
+	plate := drilledPlate(6)
+	shiftHole(plate, 0, 0.006)
+	return plate
+}
+
+func ringEnd(innerMM, outerMM float64) domain.Face {
+	return flowtest.PipeSnapshot(innerMM/1000, outerMM/1000, 0.100, 32).Faces[2]
 }
 
 // A complete face has no number that can change.
