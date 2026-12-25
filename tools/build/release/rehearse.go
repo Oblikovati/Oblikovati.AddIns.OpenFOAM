@@ -50,13 +50,12 @@ func (p Pipeline) rehearsePackages(ctx context.Context, platforms []platform.Pla
 	if err := os.RemoveAll(dist); err != nil {
 		return "", err
 	}
-	builder := addin.Builder{Root: p.Root, Runner: p.Runner}
 	for _, target := range platforms {
-		if err := builder.Package(ctx, target, dist); err != nil {
+		if err := p.builder().Package(ctx, target, dist); err != nil {
 			return "", fmt.Errorf("package of %s: %w", target.Name, err)
 		}
 	}
-	if err := p.checkPackages(dist, platforms); err != nil {
+	if err := p.checkPackages(ctx, dist, platforms); err != nil {
 		return "", err
 	}
 	return writeSums(dist, platforms)

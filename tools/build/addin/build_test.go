@@ -23,6 +23,8 @@ type workshop struct {
 	builder addin.Builder
 	fake    *programtest.FakeRunner
 	library []byte // what the fake go build writes
+
+	api, goRoot string // the folders of the API module and of Go
 }
 
 func newWorkshop(t *testing.T, system string) *workshop {
@@ -30,9 +32,13 @@ func newWorkshop(t *testing.T, system string) *workshop {
 	w := &workshop{library: librarytest.Of(system, addin.ABI()...)}
 	module := t.TempDir()
 	writeFile(t, filepath.Join(module, "include", "oblikovati_addin.h"), "/* the ABI */")
+	writeFile(t, filepath.Join(module, "LICENSE"), "Apache\r\nLicense")
+	w.api, w.goRoot = module, t.TempDir()
+	writeFile(t, filepath.Join(w.goRoot, "LICENSE"), "BSD")
 	w.fake = &programtest.FakeRunner{Answers: map[string]programtest.Answer{
 		"go mod download": {},
 		"go list -m":      {Output: module + "\n"},
+		"go env GOROOT":   {Output: w.goRoot + "\n"},
 		"go test":         {},
 		"go build":        {Work: w.build},
 	}}

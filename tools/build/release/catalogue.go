@@ -49,7 +49,7 @@ func (p Pipeline) Catalogue(ctx context.Context, to Catalogue, dist string) (str
 	if err := p.checkPublic(ctx); err != nil {
 		return "", err
 	}
-	if err := p.checkPackages(dist, platform.All()); err != nil {
+	if err := p.checkPackages(ctx, dist, platform.All()); err != nil {
 		return "", err
 	}
 	m, err := p.manifest()
@@ -139,11 +139,7 @@ func bundleForm(ctx context.Context, address, name string, target platform.Platf
 	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	file, err := form.CreateFormFile("bundle", addin.BundleFile(target))
-	if err == nil {
-		_, err = file.Write(bundle)
-	}
-	if err := errors.Join(err, form.WriteField("name", name), form.WriteField("platform", target.Name), form.Close()); err != nil {
+	if err := writeForm(form, bundle, name, target); err != nil {
 		return nil, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, &body)
@@ -152,4 +148,12 @@ func bundleForm(ctx context.Context, address, name string, target platform.Platf
 	}
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	return request, nil
+}
+
+func writeForm(form *multipart.Writer, bundle []byte, name string, target platform.Platform) error {
+	file, err := form.CreateFormFile("bundle", addin.BundleFile(target))
+	if err == nil {
+		_, err = file.Write(bundle)
+	}
+	return errors.Join(err, form.WriteField("name", name), form.WriteField("platform", target.Name), form.Close())
 }

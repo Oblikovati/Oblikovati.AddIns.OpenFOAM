@@ -87,6 +87,16 @@ func TestPublishRefusesAWrongSetOfFiles(t *testing.T) {
 	}
 }
 
+// The packages come from other computers. Their license texts must be those of the versions
+// that this source uses.
+func TestPublishComparesTheLicenseTexts(t *testing.T) {
+	s := newStage(t)
+	dist := s.packages(t, platform.All()...)
+	s.answer("go env GOROOT", s.folderWith(t, "a different text"))
+	_, err := s.pipeline.Publish(context.Background(), revision, dist)
+	expectError(t, err, "LICENSE-go.txt", "oblikovati-flow-js-wasm.zip")
+}
+
 func TestPublishDoesNotChangeAReleaseThatExists(t *testing.T) {
 	for _, draft := range []string{"false", "true"} {
 		s := newStage(t)

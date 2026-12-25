@@ -4,6 +4,7 @@ package addin
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,17 +12,22 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"oblikovati.org/flow/tools/build/platform"
 )
 
-// The files of the source that each bundle has. The host reads the manifest and the icon, and
-// the GPL needs the license.
+// The files that each bundle has beside its library. The host reads the manifest and the icon.
+// The library has code of Flow, of the API module, and of Go in it, and each of the three
+// licenses asks for its text.
 const (
-	ManifestFile = "manifest.json"
-	IconFile     = "icon.svg"
-	LicenseFile  = "LICENSE"
+	ManifestFile   = "manifest.json"
+	IconFile       = "icon.svg"
+	LicenseFile    = "LICENSE"
+	apiLicenseFile = "LICENSE-oblikovati-api.txt"
+	apiNoticeFile  = "NOTICE-oblikovati-api.txt" // only when the module has such a file
+	goLicenseFile  = "LICENSE-go.txt"
 )
 
 // bundleTime replaces the times of the files, else each build gives a different bundle. It is
@@ -40,10 +46,10 @@ func LibraryFile(target platform.Platform) string {
 	return LibraryName + "-" + target.Name + target.LibraryExtension()
 }
 
-// part is one file of a bundle.
-type part struct {
-	name    string
-	content []byte
+// Part is one file of a bundle.
+type Part struct {
+	Name    string
+	Content []byte
 }
 
 // Package builds a platform and writes its bundle, its library, and the manifest to a folder.
@@ -51,7 +57,7 @@ type part struct {
 //
 //	err := b.Package(ctx, linux, "dist")
 func (b Builder) Package(ctx context.Context, target platform.Platform, dist string) error {
-	parts, err := b.sourceParts()
+	parts, err := b.Parts(ctx)
 	if err != nil {
 		return err
 	}
@@ -64,27 +70,64 @@ func (b Builder) Package(ctx context.Context, target platform.Platform, dist str
 		return err
 	}
 	return errors.Join(os.MkdirAll(dist, 0o755),
-		writeBundle(filepath.Join(dist, BundleFile(target)), append(parts, part{filepath.Base(path), library})),
+		writeBundle(filepath.Join(dist, BundleFile(target)), append(parts, Part{filepath.Base(path), library})),
 		os.WriteFile(filepath.Join(dist, LibraryFile(target)), library, 0o644),
-		os.WriteFile(filepath.Join(dist, ManifestFile), parts[0].content, 0o644))
+		os.WriteFile(filepath.Join(dist, ManifestFile), parts[0].Content, 0o644))
 }
 
-// sourceParts reads the files that are not built, in the order of the bundle.
-func (b Builder) sourceParts() ([]part, error) {
-	var parts []part
+// Parts reads the files that are not built, in the order of the bundle: the manifest is the
+// first one. An absent or an empty file is an error.
+//
+//	parts, err := b.Parts(ctx)
+func (b Builder) Parts(ctx context.Context) ([]Part, error) {
+	sources, err := b.licenseSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	own := [][2]string{{ManifestFile, filepath.Join(b.Root, ManifestFile)}, {IconFile, filepath.Join(b.Root, IconFile)}, {LicenseFile, filepath.Join(b.Root, LicenseFile)}}
+	var parts []Part
 	var faults []error
-	for _, name := range []string{ManifestFile, IconFile, LicenseFile} {
-		content, err := os.ReadFile(filepath.Join(b.Root, name))
-		if err == nil && len(content) == 0 {
-			err = fmt.Errorf("%s has 0 bytes, expected its text", name)
-		}
+	for _, source := range append(own, sources...) {
+		content, err := textOf(source[0], source[1])
 		faults = append(faults, err)
-		parts = append(parts, part{name, content})
+		parts = append(parts, Part{source[0], content})
 	}
 	return parts, errors.Join(faults...)
 }
 
-func writeBundle(path string, parts []part) error {
+// licenseSources gives the name in the bundle and the path of each text from outside.
+func (b Builder) licenseSources(ctx context.Context) ([][2]string, error) {
+	module, err := b.moduleFolder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	goRoot, err := b.goAnswer(ctx, "env", "GOROOT")
+	if err != nil {
+		return nil, err
+	}
+	sources := [][2]string{{apiLicenseFile, filepath.Join(module, LicenseFile)}}
+	entries, err := os.ReadDir(module)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "NOTICE") {
+			sources = append(sources, [2]string{apiNoticeFile, filepath.Join(module, entry.Name())})
+		}
+	}
+	return append(sources, [2]string{goLicenseFile, filepath.Join(goRoot, LicenseFile)}), err
+}
+
+// textOf gives a text the same line ends on each system, else the bundles would differ.
+func textOf(name, path string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s for the bundle: %w", name, err)
+	}
+	if len(content) == 0 {
+		return nil, fmt.Errorf("%s has 0 bytes, expected the text of %s", name, path)
+	}
+	return bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n")), nil
+}
+
+func writeBundle(path string, parts []Part) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
@@ -96,39 +139,60 @@ func writeBundle(path string, parts []part) error {
 	return errors.Join(err, bundle.Close(), file.Close())
 }
 
-func addPart(bundle *zip.Writer, p part) error {
-	header := &zip.FileHeader{Name: p.name, Method: zip.Deflate, Modified: bundleTime}
+func addPart(bundle *zip.Writer, p Part) error {
+	header := &zip.FileHeader{Name: p.Name, Method: zip.Deflate, Modified: bundleTime}
 	header.SetMode(0o644)
 	entry, err := bundle.CreateHeader(header)
 	if err != nil {
 		return err
 	}
-	_, err = entry.Write(p.content)
+	_, err = entry.Write(p.Content)
 	return err
 }
 
-// ReadBundle gives the files of a bundle by their names. It refuses a bundle that has other
-// files than Package writes for this platform.
+// CheckBundle refuses a bundle that does not have exactly these files with this content.
 //
-//	files, err := addin.ReadBundle("dist/oblikovati-flow-linux-amd64.zip", linux)
-func ReadBundle(path string, target platform.Platform) (map[string][]byte, error) {
-	bundle, err := zip.OpenReader(path)
+//	err := addin.CheckBundle("dist/oblikovati-flow-linux-amd64.zip", append(parts, library))
+func CheckBundle(path string, want []Part) error {
+	got, err := readBundle(path)
 	if err != nil {
-		return nil, fmt.Errorf("bundle %s: %w", path, err)
+		return fmt.Errorf("bundle %s: %w", path, err)
 	}
-	defer func() { _ = bundle.Close() }()
-	var names []string
-	files := map[string][]byte{}
-	for _, entry := range bundle.File {
-		names = append(names, entry.Name)
-		if files[entry.Name], err = readPart(entry); err != nil {
-			return nil, fmt.Errorf("bundle %s: %s: %w", path, entry.Name, err)
+	if !slices.EqualFunc(got, want, func(a, b Part) bool { return a.Name == b.Name }) {
+		return fmt.Errorf("bundle %s has the files %q, expected %q", path, namesOf(got), namesOf(want))
+	}
+	for i, part := range got {
+		if !bytes.Equal(part.Content, want[i].Content) {
+			err = errors.Join(err, fmt.Errorf("bundle %s: %s has %d bytes that differ from the %d bytes of the source, expected the same content",
+				path, part.Name, len(part.Content), len(want[i].Content)))
 		}
 	}
-	if want := []string{ManifestFile, IconFile, LicenseFile, LibraryName + target.LibraryExtension()}; !slices.Equal(names, want) {
-		return nil, fmt.Errorf("bundle %s has the files %q, expected %q", path, names, want)
+	return err
+}
+
+func namesOf(parts []Part) []string {
+	var names []string
+	for _, part := range parts {
+		names = append(names, part.Name)
 	}
-	return files, nil
+	return names
+}
+
+func readBundle(path string) ([]Part, error) {
+	bundle, err := zip.OpenReader(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = bundle.Close() }()
+	var parts []Part
+	for _, entry := range bundle.File {
+		content, err := readPart(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", entry.Name, err)
+		}
+		parts = append(parts, Part{entry.Name, content})
+	}
+	return parts, nil
 }
 
 func readPart(entry *zip.File) ([]byte, error) {

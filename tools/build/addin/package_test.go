@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,7 +68,7 @@ func TestPackageHasTheBundleAndTheLibrary(t *testing.T) {
 			t.Errorf("%s has the year %d, want a fixed time", entry.Name, year)
 		}
 	}
-	if want := []string{"manifest.json", "icon.svg", "LICENSE", "oblikovati-flow.dll"}; !slices.Equal(names, want) {
+	if want := []string{"manifest.json", "icon.svg", "LICENSE", "LICENSE-oblikovati-api.txt", "LICENSE-go.txt", "oblikovati-flow.dll"}; !slices.Equal(names, want) {
 		t.Errorf("got the bundle %q, want %q", names, want)
 	}
 }
@@ -105,17 +106,77 @@ func TestPackageNeedsEachFile(t *testing.T) {
 	}
 }
 
-func TestReadBundleRefusesWhatIsNotComplete(t *testing.T) {
+// The library has code of the API module and of Go in it, and both licenses ask for their text.
+func TestEachBundleHasTheTextsOfTheOtherLicenses(t *testing.T) {
+	for _, name := range []string{"linux-amd64", "js-wasm"} {
+		w := newWorkshop(t, strings.Split(name, "-")[0])
+		writeFile(t, filepath.Join(w.api, "NOTICE"), "Notice")
+		files := contentOf(t, filepath.Join(packaged(t, w, name), "oblikovati-flow-"+name+".zip"))
+		// The same line ends on each system give the same bytes.
+		for file, want := range map[string]string{"LICENSE-oblikovati-api.txt": "Apache\nLicense", "NOTICE-oblikovati-api.txt": "Notice", "LICENSE-go.txt": "BSD"} {
+			if files[file] != want {
+				t.Errorf("%s: got the text %q of %s, want %q", name, files[file], file, want)
+			}
+		}
+	}
+}
+
+func contentOf(t *testing.T, path string) map[string]string {
+	t.Helper()
+	bundle, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bundle.Close() }()
+	files := map[string]string{}
+	for _, entry := range bundle.File {
+		content, err := fs.ReadFile(bundle, entry.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[entry.Name] = string(content)
+	}
+	return files
+}
+
+func TestAMissingLicenseTextStopsThePackage(t *testing.T) {
+	for _, owner := range []string{"module", "Go"} {
+		w := newWorkshop(t, "linux")
+		folder := map[string]string{"module": w.api, "Go": w.goRoot}[owner]
+		if err := os.Remove(filepath.Join(folder, "LICENSE")); err != nil {
+			t.Fatal(err)
+		}
+		_, err := w.builder.Parts(context.Background())
+		if err == nil || !strings.Contains(err.Error(), folder) {
+			t.Errorf("%s: got the error %v, want one that names the file", owner, err)
+		}
+	}
 	w := newWorkshop(t, "linux")
-	dist := packaged(t, w, "linux-amd64")
-	target := mustPlatform(t, "linux-amd64")
-	if content, err := addin.ReadBundle(filepath.Join(dist, addin.BundleFile(target)), target); err != nil || string(content["LICENSE"]) != "the text of LICENSE" {
-		t.Errorf("got %q, %v", content["LICENSE"], err)
+	writeFile(t, filepath.Join(w.goRoot, "LICENSE"), "")
+	if _, err := w.builder.Parts(context.Background()); err == nil || !strings.Contains(err.Error(), "LICENSE-go.txt has 0 bytes") {
+		t.Errorf("got the error %v, want one with the empty text", err)
 	}
-	if _, err := addin.ReadBundle(filepath.Join(dist, addin.BundleFile(target)), mustPlatform(t, "windows-amd64")); err == nil || !strings.Contains(err.Error(), "oblikovati-flow.dll") {
-		t.Errorf("got the error %v, want one with the expected library", err)
+}
+
+func TestCheckBundleFindsEachDifference(t *testing.T) {
+	w := newWorkshop(t, "linux")
+	path := filepath.Join(packaged(t, w, "linux-amd64"), addin.BundleFile(mustPlatform(t, "linux-amd64")))
+	parts, err := w.builder.Parts(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := addin.ReadBundle(filepath.Join(dist, "manifest.json"), target); err == nil {
+	complete := append(slices.Clone(parts), addin.Part{Name: "oblikovati-flow.so", Content: w.library})
+	if err := addin.CheckBundle(path, complete); err != nil {
+		t.Errorf("got the error %v for the correct bundle", err)
+	}
+	if err := addin.CheckBundle(path, parts); err == nil || !strings.Contains(err.Error(), "oblikovati-flow.so") {
+		t.Errorf("got the error %v, want one with the additional file", err)
+	}
+	complete[2].Content = []byte("a different text")
+	if err := addin.CheckBundle(path, complete); err == nil || !strings.Contains(err.Error(), "LICENSE") {
+		t.Errorf("got the error %v, want one with the different text", err)
+	}
+	if err := addin.CheckBundle(filepath.Join(filepath.Dir(path), "manifest.json"), complete); err == nil {
 		t.Error("got no error for a file that is no zip")
 	}
 }

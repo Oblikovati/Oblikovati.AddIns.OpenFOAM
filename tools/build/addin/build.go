@@ -49,21 +49,30 @@ var sameBytes = []string{"-trimpath", "-ldflags=-buildid="}
 //
 //	err := b.Header(ctx)
 func (b Builder) Header(ctx context.Context) error {
-	download := program.Command{Folder: b.Root, Environment: GoVariables(), Argv: []string{"go", "mod", "download", APIModule}}
-	if err := b.Runner.Show(ctx, download); err != nil {
-		return err
-	}
-	folder, err := b.Runner.Output(ctx, program.Command{Folder: b.Root, Environment: GoVariables(),
-		Argv: []string{"go", "list", "-m", "-f", "{{.Dir}}", APIModule}})
+	folder, err := b.moduleFolder(ctx)
 	if err != nil {
 		return err
 	}
-	text, err := os.ReadFile(filepath.Join(strings.TrimSpace(folder), "include", headerName))
+	text, err := os.ReadFile(filepath.Join(folder, "include", headerName))
 	if err != nil {
 		return fmt.Errorf("C header of %s: %w", APIModule, err)
 	}
 	include := filepath.Join(b.Root, "include")
 	return errors.Join(os.MkdirAll(include, 0o755), os.WriteFile(filepath.Join(include, headerName), text, 0o644))
+}
+
+// moduleFolder is the folder of the API module in the version of go.mod.
+func (b Builder) moduleFolder(ctx context.Context) (string, error) {
+	download := program.Command{Folder: b.Root, Environment: GoVariables(), Argv: []string{"go", "mod", "download", APIModule}}
+	if err := b.Runner.Show(ctx, download); err != nil {
+		return "", err
+	}
+	return b.goAnswer(ctx, "list", "-m", "-f", "{{.Dir}}", APIModule)
+}
+
+func (b Builder) goAnswer(ctx context.Context, arguments ...string) (string, error) {
+	text, err := b.Runner.Output(ctx, program.Command{Folder: b.Root, Environment: GoVariables(), Argv: append([]string{"go"}, arguments...)})
+	return strings.TrimSpace(text), err
 }
 
 // Library builds the library of a platform into a folder below Root, checks its exports, and

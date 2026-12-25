@@ -28,7 +28,7 @@ func (p Pipeline) Publish(ctx context.Context, revision, dist string) (string, e
 	if err != nil {
 		return "", err
 	}
-	if err := p.checkPackages(dist, platform.All()); err != nil {
+	if err := p.checkPackages(ctx, dist, platform.All()); err != nil {
 		return "", err
 	}
 	if _, err := writeSums(dist, platform.All()); err != nil {
@@ -69,7 +69,7 @@ func (s Source) notes() string {
 	return fmt.Sprintf(`Oblikovati Flow for the Oblikovati desktop with the API %s or a later one.
 
 - Source: https://github.com/%s/tree/%s
-- License: %s. Each bundle has its text.
+- License: %s. Each bundle has its text, and the texts of the API module and of Go.
 - The zip file of a platform has all files of the add-in. %s has the checksums.
 - The library for macOS has no signature of a known developer.
 - Flow starts an installation of OpenFOAM. The files here do not have it.
@@ -90,7 +90,7 @@ func releaseFiles(platforms []platform.Platform) []string {
 
 // checkPackages refuses a folder with a missing or an additional file, or with a bundle that
 // does not agree with the source.
-func (p Pipeline) checkPackages(dist string, platforms []platform.Platform) error {
+func (p Pipeline) checkPackages(ctx context.Context, dist string, platforms []platform.Platform) error {
 	entries, err := os.ReadDir(dist)
 	if err != nil {
 		return err
@@ -105,41 +105,33 @@ func (p Pipeline) checkPackages(dist string, platforms []platform.Platform) erro
 	if len(missing)+len(additional) > 0 {
 		return fmt.Errorf("%s: missing files %q, additional files %q, expected exactly %q", dist, missing, additional, want)
 	}
-	for _, target := range platforms {
-		err = errors.Join(err, p.checkBundle(dist, target))
-	}
-	return err
+	return p.checkContents(ctx, dist, platforms)
 }
 
 func without(names, others []string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(others, name) })
 }
 
-func (p Pipeline) checkBundle(dist string, target platform.Platform) error {
-	path := filepath.Join(dist, addin.BundleFile(target))
-	files, err := addin.ReadBundle(path, target)
+// checkContents compares each bundle with this source and with the library beside it. The
+// packages come from other computers.
+func (p Pipeline) checkContents(ctx context.Context, dist string, platforms []platform.Platform) error {
+	parts, err := p.builder().Parts(ctx)
 	if err != nil {
 		return err
 	}
-	originals := map[string]string{
-		addin.LibraryName + target.LibraryExtension(): filepath.Join(dist, addin.LibraryFile(target)),
-		addin.IconFile:    p.path(addin.IconFile),
-		addin.LicenseFile: p.path(addin.LicenseFile),
+	manifest, err := os.ReadFile(filepath.Join(dist, addin.ManifestFile))
+	if err == nil && !bytes.Equal(manifest, parts[0].Content) {
+		err = fmt.Errorf("%s in %s has %d bytes that differ from the source, expected the same content", addin.ManifestFile, dist, len(manifest))
 	}
-	for name, original := range originals {
-		err = errors.Join(err, sameContent(path, name, files[name], original))
-	}
-	return errors.Join(err, sameContent(path, addin.ManifestFile, files[addin.ManifestFile], p.path(addin.ManifestFile)),
-		sameContent(path, addin.ManifestFile, files[addin.ManifestFile], filepath.Join(dist, addin.ManifestFile)))
-}
-
-func sameContent(bundle, name string, content []byte, original string) error {
-	want, err := os.ReadFile(original)
-	if err == nil && !bytes.Equal(content, want) {
-		err = fmt.Errorf("bundle %s: %s has %d bytes that differ from %s with %d bytes, expected the same content", bundle, name, len(content), original, len(want))
+	for _, target := range platforms {
+		library, readErr := os.ReadFile(filepath.Join(dist, addin.LibraryFile(target)))
+		want := append(slices.Clone(parts), addin.Part{Name: addin.LibraryName + target.LibraryExtension(), Content: library})
+		err = errors.Join(err, readErr, addin.CheckBundle(filepath.Join(dist, addin.BundleFile(target)), want))
 	}
 	return err
 }
+
+func (p Pipeline) builder() addin.Builder { return addin.Builder{Root: p.Root, Runner: p.Runner} }
 
 // writeSums writes the file that "sha256sum --check" reads.
 func writeSums(dist string, platforms []platform.Platform) (string, error) {

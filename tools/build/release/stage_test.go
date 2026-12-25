@@ -66,6 +66,9 @@ func newStage(t *testing.T) *stage {
 	s.apiRelease("latest", "v0.172.0", "")
 	s.apiRelease("tags/v0.172.0", "v0.172.0", "")
 	s.answer("gh release list", "[]")
+	s.answer("go mod download", "")
+	s.answer("go list -m", s.folderWith(t, "Apache"))
+	s.answer("go env GOROOT", s.folderWith(t, "BSD"))
 	s.answer(headPath, "[]")
 	s.answer(runsPath, "")
 	s.fake.Answers["go mod edit -json"] = programtest.Answer{Work: s.showModule}
@@ -132,9 +135,6 @@ func (s *stage) read(t *testing.T, name string) string {
 func (s *stage) packages(t *testing.T, platforms ...platform.Platform) string {
 	t.Helper()
 	builder := addin.Builder{Root: s.pipeline.Root, Runner: s.fake}
-	s.fake.Answers["go mod download"] = programtest.Answer{}
-	s.answer("go list -m", s.pipeline.Root)
-	s.write(t, "include/oblikovati_addin.h", "/* the ABI */")
 	dist := filepath.Join(t.TempDir(), "dist")
 	for _, p := range platforms {
 		s.fake.Answers["go build"] = programtest.Answer{Work: func(command program.Command) (string, error) {
@@ -145,6 +145,19 @@ func (s *stage) packages(t *testing.T, platforms ...platform.Platform) string {
 		}
 	}
 	return dist
+}
+
+// folderWith is a folder of the go tool with a license text and the header of the ABI.
+func (s *stage) folderWith(t *testing.T, license string) string {
+	t.Helper()
+	folder := t.TempDir()
+	err := errors.Join(os.Mkdir(filepath.Join(folder, "include"), 0o700),
+		os.WriteFile(filepath.Join(folder, "include", "oblikovati_addin.h"), []byte("/* the ABI */"), 0o600),
+		os.WriteFile(filepath.Join(folder, "LICENSE"), []byte(license), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return folder
 }
 
 // expectError fails without an error that has each of the parts.
