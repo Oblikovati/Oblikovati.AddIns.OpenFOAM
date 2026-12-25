@@ -21,12 +21,14 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 |---|---|
 | `flow/foamdict` | syntax tree and writer for OpenFOAM dictionaries |
 | `flow/study` | study types, units, JSON envelope, readiness checks |
+| `flow/fluids` | the fluid library: density and viscosity at a temperature, with source and temperature range |
 | `flow/domain` | facets, loops, lids, the openings at a clicked face, closed surface, STL, fingerprint, inside and outside points, snapshot file |
 | `flow/casegen` | study and surface to case files, source map, export, sample requests |
 | `flow/foamrun` | runtimes, version window, process start and stop |
 | `flow/foamlog` | fatal blocks, monitors, new lines of a log, mesh tables, convergence |
 | `flow/vtp` | reader for sampled surfaces, streamlines, and leak paths |
 | `flow/pipeline` | case store, stages, evidence, outcomes, samples |
+| `flow/studybook` | all studies of a document: format, codec, random IDs, the summary of the last run, and if it is stale |
 | `flow/flowtest` | pipe geometry and fake runner for tests |
 | `flow/hostlink` | typed calls to the host: documents, bodies, facets, stored studies |
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
@@ -38,9 +40,9 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
-| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs and the pressure on the walls with real OpenFOAM |
+| `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs and the pressure on the walls with real OpenFOAM, a crash and a close of the desktop, and the times of large parts and results |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `fluids` imports only `study`. `studybook` uses `study`, `foamrun`, and `pipeline`. `hostlink` uses `study` and `domain`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls from `study`, `domain`, `fluids`, `studybook`, and `pipeline`, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. Test code of each package can also import `flowtest`.
 
 ## Make Targets
 
@@ -64,7 +66,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 
 `make test-solvers` needs `FLOW_RUNTIME="<label>"`, the label of an installation. Without it, the tests fail and print the labels of the computer. `FLOW_WINDOW=<API number>`, for example `2512`, permits a development check with a version outside the window. Such a run is no evidence for the window. The window is v2606 and v2612. The solver tests pass on both; the v2612 runtime was our own build of the official source tag, so run them again on v2612 when an official package exists ([verification](docs/verification/laminar-pipe.md)). The sampling tests fail with v2512, because it writes a wrong byte count.
 
-`make test-live` needs `FLOW_DESKTOP=<program>`, the absolute path of the desktop, and `FLOW_RUNTIME="<label>"` for the tests that solve. The desktop must have the API minor version of `go.mod` or a higher one. If it does not, it refuses Flow, and each test fails after 1 minute. It builds the add-in first. The pictures go to `FLOW_LIVE_OUT=<folder>`, or to `build/live` without it. Look at each picture after a run. The tests run only on Linux. They need `xdotool` and a display of their own, and they do not start one. Use the script of the host and the software Vulkan driver:
+`make test-live` needs `FLOW_DESKTOP=<program>`, the absolute path of the desktop, and `FLOW_RUNTIME="<label>"` for the tests that solve. The desktop must have the API minor version of `go.mod` or a higher one. If it does not, it refuses Flow, and each test that needs Flow fails after 1 minute. With the version of today, the desktop must have API 0.172 or later; [F12.3](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites) tells which branch of the host has it. `make test-live` builds the add-in first. The pictures go to `FLOW_LIVE_OUT=<folder>`, or to `build/live` without it. Look at each picture after a run. The tests run only on Linux. They need `xdotool` and a display of their own, and they do not start one. Use the script of the host and the software Vulkan driver:
 
 ```sh
 <host>/tools/with-xvfb.sh -- env -u WAYLAND_DISPLAY \
@@ -72,7 +74,15 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
   make test-live FLOW_DESKTOP=<host>/target/release/oblikovati FLOW_RUNTIME="docker 2606 opencfd/openfoam-run:2606"
 ```
 
-Each live test starts its own desktop with its own settings, case store, and add-in folder. Use Docker or an installation as the runtime: Podman keeps the images of a user below `XDG_DATA_HOME`, and the harness changes this folder. `make gate` does not run the live tests and the solver tests, but it compiles and lints them.
+Each live test that needs a desktop starts its own with its own settings, case store, and add-in folder. Use Docker or an installation as the runtime: Podman keeps the images of a user below `XDG_DATA_HOME`, and the harness changes this folder. `make gate` does not run the live tests and the solver tests, but it compiles and lints them.
+
+The linter finds duplicated code, but it gives no percentage. This command gives it, for all Go files of the repository:
+
+```sh
+npx --yes jscpd@5.4.4 --format go --reporters console --ignore "**/reference/**,**/build/**,.superpowers/**" .
+```
+
+It uses the usual limits of jscpd: 50 tokens and 5 lines. The last measurements are in [F12.2](docs/features/12-host-integration-and-verification.md#f122--verification-m1-and-each-milestone).
 
 The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `go` commands by hand. Only `build`, `test-race`, and `lint` use `CGO_ENABLED=1`. They need a C compiler, and the target `header` copies the C header from the API module into `include/` (not in git).
 
@@ -84,7 +94,7 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
    - **Gate:** `make test` and `make lint` pass, coverage is above 80 %, and duplication is below 3 %.
 3. **Prove it with OpenFOAM.** Add or extend a case in `solvertest/`.
    - **Gate:** `make test-solvers` passes on all versions in the window. Do not change a limit to make a test pass.
-4. **Connect the host** (from plan 2) and drive the workflow in the desktop. During the work, add or extend a test in `livetest/`. Before a pull request, drive the workflow one time with `Oblikovati.AddIns.MCPBridge`.
+4. **Connect the host** and drive the workflow in the desktop. During the work, add or extend a test in `livetest/`. Before a pull request, drive the workflow one time with `Oblikovati.AddIns.MCPBridge`.
    - **Gate:** `make test-live` and the run with MCPBridge pass, and the pictures show no defect.
 
 ## Context Pointers
@@ -93,7 +103,8 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
 - **Stories and acceptance criteria** → [`docs/features/INDEX.md`](docs/features/INDEX.md)
 - **Decisions** → [`docs/adr/`](docs/adr/)
 - **Order of the work** → [`docs/superpowers/plans/2026-12-24-roadmap.md`](docs/superpowers/plans/2026-12-24-roadmap.md)
-- **Current plan** → [`docs/superpowers/plans/2026-12-24-internal-laminar-flow.md`](docs/superpowers/plans/2026-12-24-internal-laminar-flow.md)
+- **Current plan** → [`docs/superpowers/plans/2026-12-25-flow-workbench.md`](docs/superpowers/plans/2026-12-25-flow-workbench.md) (plan 2a). Plan 2b is not written yet
+- **State of the host and its gaps** → [F12.3](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites)
 
 ## Code style
 
