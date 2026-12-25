@@ -5,7 +5,7 @@
   "description": "Flow studies on CAD models. The solver is an OpenFOAM installation of the user.",
   "license": "GPL-3.0-or-later",
   "sourceRepo": "https://github.com/Oblikovati/Oblikovati.AddIns.OpenFOAM",
-  "apiCompat": "0.171",
+  "apiCompat": "0.172",
   "uiTier": "workbench",
   "iconSvg": "icon.svg",
   "capabilities": [
