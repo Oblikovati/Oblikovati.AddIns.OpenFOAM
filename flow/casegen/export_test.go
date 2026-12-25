@@ -99,6 +99,30 @@ func TestExportHasAllrunForTheRanks(t *testing.T) {
 	}
 }
 
+func TestWriteExportRefusesRanksBelowOne(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "new")
+	err := casegen.WriteExport(folder, casegen.Case{}, casegen.ExportNotes{})
+	if err == nil || !strings.Contains(err.Error(), "0 ranks") {
+		t.Fatalf("got %v, want a refusal that names the ranks", err)
+	}
+	if _, err := os.Stat(folder); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("got %v, want no folder", err)
+	}
+}
+
+func TestWriteExportRefusesAParentThatIsNotThere(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{filepath.Join(file+"-absent", "case"), filepath.Join(file, "case"), ""} {
+		err := casegen.WriteExport(folder, casegen.Case{Ranks: 1}, casegen.ExportNotes{})
+		if !errors.Is(err, casegen.ErrExportFolder) {
+			t.Errorf("%q: got %v, want ErrExportFolder", folder, err)
+		}
+	}
+}
+
 func TestExportOfOneRankNeedsNoMPI(t *testing.T) {
 	_, files := exported(t, func(in *casegen.Input) { in.Ranks = 1 })
 	script := files["Allrun"]

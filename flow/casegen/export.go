@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"oblikovati.org/flow/flow/study"
 )
@@ -49,7 +50,7 @@ func NotesOf(in Input, versions []int) ExportNotes {
 }
 
 // ErrExportFolder is the refusal of a target that is not a new or empty folder.
-var ErrExportFolder = errors.New("expected a new folder or an empty folder")
+var ErrExportFolder = errors.New("expected a new folder in an existing folder, or an empty folder")
 
 // WriteExport writes a case that runs without this engine into a new or empty
 // folder, with Allrun, patches.txt, and README.txt. After an error, the files
@@ -57,13 +58,23 @@ var ErrExportFolder = errors.New("expected a new folder or an empty folder")
 //
 //	err := casegen.WriteExport("/home/ana/pipe-case", made, casegen.NotesOf(in, window))
 func WriteExport(folder string, c Case, notes ExportNotes) error {
+	if c.Ranks < 1 {
+		return fmt.Errorf("the case is for %d ranks, expected 1 or more", c.Ranks)
+	}
 	target, err := openExportFolder(folder)
 	if err != nil {
 		return err
 	}
+	if err := target.addExport(c, notes); err != nil {
+		return errors.Join(err, target.undo())
+	}
+	return nil
+}
+
+func (f *exportFolder) addExport(c Case, notes ExportNotes) error {
 	for _, file := range c.Files {
-		if err := target.add(file, 0o644); err != nil {
-			return errors.Join(err, target.undo())
+		if err := f.add(file, 0o644); err != nil {
+			return err
 		}
 	}
 	// Allrun is the last file: an export that a kill cut short cannot be started.
@@ -72,8 +83,8 @@ func WriteExport(folder string, c Case, notes ExportNotes) error {
 		mode fs.FileMode
 	}{{patchesFile(notes), 0o644}, {readmeFile(c, notes), 0o644}, {allrunFile(c.Ranks), 0o755}}
 	for _, a := range added {
-		if err := target.add(a.file, a.mode); err != nil {
-			return errors.Join(err, target.undo())
+		if err := f.add(a.file, a.mode); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -89,6 +100,9 @@ func openExportFolder(folder string) (*exportFolder, error) {
 	err := os.Mkdir(folder, 0o755)
 	if err == nil {
 		return &exportFolder{root: folder, made: []string{folder}}, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, fmt.Errorf("export folder %q: %w: %w", folder, ErrExportFolder, err)
 	}
 	if !errors.Is(err, fs.ErrExist) {
 		return nil, fmt.Errorf("export folder %q: %w: expected a folder that can be made", folder, err)

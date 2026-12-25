@@ -16,7 +16,24 @@ const allrunHead = `#!/bin/sh
 unset CDPATH
 cd "$(dirname -- "$0")" || exit 1
 set -e
-rm -f `
+`
+
+// allrunClean removes what an earlier run made, so that the solver starts at time
+// 0 with the files of 0/: it continues from the last time folder otherwise. The
+// time folders of the case are whole numbers. Each other name is kept.
+const allrunClean = `# Remove the results of an earlier run.
+rm -rf -- postProcessing constant/polyMesh
+for folder in [1-9]*; do
+  case $folder in *[!0-9]*) continue ;; esac
+  if [ -d "$folder" ]; then rm -rf -- "$folder"; fi
+done
+for folder in processor[0-9]* processors[0-9]*; do
+  number=${folder#processor}
+  number=${number#s}
+  case $number in *[!0-9]*) continue ;; esac
+  if [ -d "$folder" ]; then rm -rf -- "$folder"; fi
+done
+`
 
 // meshVerdict stops after a bad mesh, because checkMesh ends with the exit
 // code 0 also then. The pipeline refuses such a mesh too.
@@ -25,7 +42,11 @@ const meshVerdict = `grep -q '^Mesh OK\.' log.checkMesh || { echo "checkMesh doe
 
 func allrunFile(ranks int) File {
 	var script strings.Builder
-	script.WriteString(allrunHead + StopFile + "\n")
+	script.WriteString(allrunHead + allrunClean + "rm -f -- " + StopFile)
+	for _, step := range RunSteps(ranks) {
+		script.WriteString(" log." + step.Program)
+	}
+	script.WriteString("\n")
 	for _, step := range RunSteps(ranks) {
 		fmt.Fprintf(&script, "echo %s\n%s > log.%s 2>&1\n", step.Program, step.commandLine(ranks), step.Program)
 		if step.Program == CheckMesh.Program {
@@ -51,6 +72,8 @@ This is a complete OpenFOAM case. It runs without the program that made it.
 Tested OpenFOAM versions (openfoam.com): %s.
 
 To run it, load the OpenFOAM environment and start: sh Allrun
+Allrun first removes the results of an earlier run: the time folders other than
+0, processor*, postProcessing, constant/polyMesh, and its logs.
 %s
 patches.txt relates each patch to its CAD face.
 

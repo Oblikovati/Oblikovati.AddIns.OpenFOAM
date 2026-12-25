@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,6 +27,16 @@ func TestStudyThatIsNotReadyIsNamed(t *testing.T) {
 	}
 }
 
+// commandOf is the command line of a step with its arguments, and with mpirun
+// for a parallel step on more than one rank.
+func commandOf(step casegen.Step, ranks int) string {
+	words := []string{step.Program}
+	if step.Parallel && ranks > 1 {
+		words = []string{"mpirun", "-np", strconv.Itoa(ranks), step.Program, "-parallel"}
+	}
+	return strings.Join(append(words, step.Args...), " ")
+}
+
 // The export writes these steps into its Allrun file.
 func TestPipelineRunsTheStepsOfTheCase(t *testing.T) {
 	for _, ranks := range []int{1, 4} {
@@ -33,17 +44,9 @@ func TestPipelineRunsTheStepsOfTheCase(t *testing.T) {
 		p.run(t, context.Background(), ranks)
 		var want []string
 		for _, step := range casegen.RunSteps(ranks) {
-			want = append(want, step.Program)
+			want = append(want, commandOf(step, ranks))
 		}
-		var got []string
-		for _, line := range p.runner.Commands() {
-			words := strings.Fields(line)
-			if words[0] == "mpirun" {
-				words = words[3:]
-			}
-			got = append(got, words[0])
-		}
-		if !slices.Equal(got, want) {
+		if got := p.runner.Commands(); !slices.Equal(got, want) {
 			t.Fatalf("%d ranks: got %q, want %q", ranks, got, want)
 		}
 	}
