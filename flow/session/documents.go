@@ -174,12 +174,20 @@ func (s *studio) closed(document uint64) error {
 // only the name of the document, and one event can be for two changes. Thus Flow reads the
 // studies and later the part after each one, and their contents tell what changed. The part can
 // be a different one also when the studies cannot be read.
+//
+// The host can close the document before Flow gets the event of its last change. The document is
+// then not in front any more, and the event of the close, or of the next document, comes later.
 func (s *studio) modelChanged() error {
 	b := s.front
 	if !s.bench.inside || b == nil {
 		return nil
 	}
 	err := s.readAgain(b)
+	if err != nil {
+		if inFront, frontErr := isInFront(s.bench.link, b.document.ID); frontErr == nil && !inFront {
+			return nil
+		}
+	}
 	s.partChanged(b)
 	return errors.Join(err, s.show())
 }

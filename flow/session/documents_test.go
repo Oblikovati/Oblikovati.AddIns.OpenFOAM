@@ -218,3 +218,29 @@ func TestUnreadStudiesAreNotOverwritten(t *testing.T) {
 		t.Errorf("got %d saves after a good reading, want 1", got)
 	}
 }
+
+// The host can close a document while the event of its last change is on the way. The document is
+// then not there to read, and the event of the close comes next.
+func TestChangeOfAClosedDocumentIsNoError(t *testing.T) {
+	b := openWith(t, pipeEntry())
+	b.desk.OnEvent(func(raw []byte) {
+		if strings.Contains(string(raw), "document.closed") {
+			b.flow.Notify([]byte(`{"type":"model.changed","document":"Pipe","changes":1}`))
+		}
+		b.flow.Notify(raw)
+	})
+	b.desk.CloseDocument(1)
+	b.flow.Settle()
+	b.expectQuietLog()
+}
+
+// A document that stays in front and gives no studies is a fault.
+func TestStudiesThatCannotBeReadAreAnError(t *testing.T) {
+	b := openWith(t, pipeEntry())
+	b.desk.FailNext(wire.MethodDocumentsListInterests, "the store has no answer")
+	b.desk.Recolor(1)
+	b.flow.Settle()
+	if !strings.Contains(b.log.String(), "the store has no answer") {
+		t.Errorf("got the log %q, want the reason", b.log.String())
+	}
+}
