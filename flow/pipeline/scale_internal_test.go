@@ -42,7 +42,7 @@ func TestStudyScale(t *testing.T) {
 		{"velocity of 2 mm/s", setCondition(0, study.ConditionVelocityInlet, 2, "mm/s"), 1.35e-4},
 		{"total pressure of 1 Pa", setCondition(0, study.ConditionTotalPressureInlet, 1, "Pa"), 4.93e-3}, // 2 dp = 2.004e-3, Re 447
 		{"outlet at 2 bar", setCondition(1, study.ConditionPressureOutlet, 2, "bar"), 1.35e-4},
-		{"no driving force", setCondition(0, study.ConditionVelocityInlet, 0, "m/s"), 6.5e-6}, // Re 1
+		{"no driving force", setCondition(0, study.ConditionTotalPressureInlet, 0, "Pa"), 6.5e-6}, // Re 1
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

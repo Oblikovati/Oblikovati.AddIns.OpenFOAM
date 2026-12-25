@@ -84,8 +84,30 @@ var checkCases = []checkCase{
 	}, []string{"condition.unit odd"}},
 	{"no pressure", func(s *study.Study) {
 		s.Conditions[1].Kind = study.ConditionVelocityInlet
-		s.Conditions[1].Value = study.Quantity{Value: -0.1, Unit: "m/s"}
+		s.Conditions[1].Value = study.Quantity{Value: 0.1, Unit: "m/s"}
 	}, []string{"pressure.noReference openings"}},
+	{"inlet speed of 0", func(s *study.Study) { s.Conditions[0].Value.Value = 0 },
+		[]string{"condition.notPositive inlet"}},
+	{"inlet speed below 0", func(s *study.Study) { s.Conditions[0].Value.Value = -0.1 },
+		[]string{"condition.notPositive inlet"}},
+	{"inlet flow of 0", func(s *study.Study) {
+		s.Conditions[0].Kind, s.Conditions[0].Value = study.ConditionFlowRateInlet, study.Quantity{Unit: "l/min"}
+	}, []string{"condition.notPositive inlet"}},
+	{"inlet flow below 0", func(s *study.Study) {
+		s.Conditions[0].Kind, s.Conditions[0].Value = study.ConditionFlowRateInlet, study.Quantity{Value: -2, Unit: "l/min"}
+	}, []string{"condition.notPositive inlet"}},
+	{"pressures below 0", func(s *study.Study) { // relative to the air, for example at a suction pump
+		s.Conditions[0].Kind, s.Conditions[0].Value = study.ConditionTotalPressureInlet, study.Quantity{Value: -1, Unit: "kPa"}
+		s.Conditions[1].Value.Value = -2000
+	}, nil},
+	{"moving wall that stands", func(s *study.Study) {
+		addCondition(s, "belt", s.BindFace("side"))
+		s.Conditions[2].Value.Value = 0
+	}, nil},
+	{"moving wall against its direction", func(s *study.Study) {
+		addCondition(s, "belt", s.BindFace("side"))
+		s.Conditions[2].Value.Value = -5
+	}, nil},
 	{"total pressure is a reference", func(s *study.Study) {
 		s.Conditions[1].Kind = study.ConditionTotalPressureInlet
 	}, nil},
@@ -107,6 +129,15 @@ func TestCheck(t *testing.T) {
 		if got := summaries(study.Check(s)); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestAnInletWithoutFlowNamesItsValue(t *testing.T) {
+	s := pipeStudy()
+	s.Conditions[0].Value = study.Quantity{Value: -20, Unit: "mm/s"}
+	found := study.Check(s)
+	if len(found) != 1 || !strings.Contains(found[0].Message, "-20 mm/s") || !strings.Contains(found[0].Message, "above 0") {
+		t.Fatalf("got the findings %+v, want one with the value -20 mm/s and what is expected", found)
 	}
 }
 

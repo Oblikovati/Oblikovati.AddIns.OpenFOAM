@@ -32,6 +32,7 @@ const (
 	codeConditionDuplicate  = "condition.duplicate"
 	codeConditionPatch      = "condition.unknownPatch"
 	codeConditionUnit       = "condition.unit"
+	codeConditionNotAbove0  = "condition.notPositive"
 	codePressureNoReference = "pressure.noReference"
 	codeConditionPatchKind  = "condition.wrongPatchKind"
 	codeConditionDirection  = "condition.direction"
@@ -219,12 +220,21 @@ func isWall(kind ConditionKind) bool {
 	return kind == ConditionSlipWall || kind == ConditionMovingWall
 }
 
-// checkValue finds a value that does not fit the kind.
+// checkValue finds a value that does not fit the kind. An inlet with a flow of 0 or less
+// is a wall or an outlet, and its entries would be wrong. A pressure can be below 0,
+// because it is relative. A moving wall with a speed below 0 moves against its direction,
+// and with 0 it is a wall without slip.
 func checkValue(c Condition) []Finding {
-	if _, err := c.SI(); err != nil {
+	si, err := c.SI()
+	if err != nil {
 		return []Finding{{codeConditionUnit, c.ID, err.Error()}}
 	}
-	return nil
+	if si > 0 || (c.Kind != ConditionFlowRateInlet && c.Kind != ConditionVelocityInlet) {
+		return nil
+	}
+	message := fmt.Sprintf("condition %q of kind %s has the value %v %s: expected a value above 0 for fluid that enters",
+		c.ID, c.Kind, c.Value.Value, c.Value.Unit)
+	return []Finding{{codeConditionNotAbove0, c.ID, message}}
 }
 
 // SI returns the value of a condition in the SI unit that its kind needs. A slip

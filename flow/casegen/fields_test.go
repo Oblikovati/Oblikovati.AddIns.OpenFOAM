@@ -130,6 +130,20 @@ func TestMovingWallUsesOnlyTheDirection(t *testing.T) {
 	}
 }
 
+// A negative speed is a motion against the direction, and a wall that stands is a wall
+// without slip.
+func TestMovingWallSpeedsOfZeroAndBelow(t *testing.T) {
+	for speed, want := range map[float64]string{0: "(0 0 0)", -5: "(-5 0 0)"} {
+		in := flowtest.PipeInput()
+		in.Study.Conditions = append(in.Study.Conditions, study.Condition{ID: "belt", Kind: study.ConditionMovingWall,
+			Patch: "F0001", Value: study.Quantity{Value: speed, Unit: "m/s"}, Direction: [3]float64{1, 0, 0}})
+		_, files := generated(t, in)
+		if got := patchEntries(t, files[velocityPath], "F0001"); got != "type fixedValue; value uniform "+want+";" {
+			t.Errorf("speed %g: U has %q, want the value %s", speed, got, want)
+		}
+	}
+}
+
 func setPressure(in *casegen.Input, index int, kind study.ConditionKind, value float64, unit string) {
 	in.Study.Conditions[index].Kind, in.Study.Conditions[index].Value = kind, study.Quantity{Value: value, Unit: unit}
 }

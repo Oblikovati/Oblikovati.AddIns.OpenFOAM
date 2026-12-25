@@ -130,9 +130,9 @@ func flowRateVelocity(flowM3S float64) foamdict.Dict {
 }
 
 // normalVelocity changes the sign, because the normal of a patch points out of the
-// fluid. The subtraction gives 0 and not -0 for a speed of 0.
+// fluid.
 func normalVelocity(speedMS float64) foamdict.Dict {
-	return entryType("surfaceNormalFixedValue").With("refValue", foamdict.Uniform{Value: foamdict.Scalar(0 - speedMS)})
+	return entryType("surfaceNormalFixedValue").With("refValue", foamdict.Uniform{Value: foamdict.Scalar(-speedMS)})
 }
 
 func totalPressure(kinematic float64) foamdict.Dict {

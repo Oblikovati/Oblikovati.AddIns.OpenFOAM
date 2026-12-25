@@ -153,7 +153,7 @@ The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0
 | `totalPressureInlet`, `pressureOutlet` | `Pa`, `kPa`, `bar`, `psi` |
 | `slipWall` | no value |
 
-A face without a condition is a wall without slip.
+A face without a condition is a wall without slip. The value of a `flowRateInlet` and of a `velocityInlet` must be above 0. A pressure can be below 0. A `movingWall` with a speed below 0 moves against its `direction`.
 
 **`snapshot.json`** has the facets of one body: `format` 1, `unit` `m`, `bodyKey`, and for each face its `key`, `vertices`, and `triangles`. Seen from outside the body, the corners of a triangle are counterclockwise.
 

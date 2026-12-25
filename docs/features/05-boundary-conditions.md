@@ -66,5 +66,5 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- Named declines: no pressure reference, only flow-rate openings with a flow balance that is not zero, two conditions on one face, and a condition on a face that is not in the fluid.
+- Named declines: no pressure reference, only flow-rate openings with a flow balance that is not zero, two conditions on one face, a condition on a face that is not in the fluid, and an inlet with a flow or a speed of 0 or less.
 - Each supported pair of inlet and outlet kinds has a test that starts the solver and gives a stable solution.
