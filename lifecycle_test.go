@@ -63,7 +63,7 @@ func TestAutomationWithoutASession(t *testing.T) {
 	flow := quietAddIn(io.Discard)
 	flow.notify([]byte(openStarted))
 	flow.deactivate()
-	if _, err := flow.automation("flow.describe", nil); err == nil || !strings.Contains(err.Error(), "flow.describe") || !strings.Contains(err.Error(), "active") {
+	if _, err := flow.automation(wire.AutomationDescribe, nil); err == nil || !strings.Contains(err.Error(), wire.AutomationDescribe) || !strings.Contains(err.Error(), "active") {
 		t.Errorf("got the error %v, want one that asks for an active add-in", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestActivationHasOneSession(t *testing.T) {
 	}
 	flow.notify([]byte(openStarted))
 	first.Settle()
-	if raw, err := flow.automation("flow.describe", nil); err != nil || !json.Valid(raw) {
+	if raw, err := flow.automation(wire.AutomationDescribe, nil); err != nil || !json.Valid(raw) {
 		t.Errorf("got %s and the error %v, want JSON", raw, err)
 	}
 	if _, open := desk.Environment(); !open {
@@ -368,7 +368,7 @@ func TestBrowserAddIn(t *testing.T) {
 		if _, open := bridge.desk.Environment(); !open {
 			t.Error("the event did not open the workbench")
 		}
-		if raw, err := browser.Automation("flow.describe", nil); err != nil || !json.Valid(raw) {
+		if raw, err := browser.Automation(wire.AutomationDescribe, nil); err != nil || !json.Valid(raw) {
 			t.Errorf("got %s and the error %v, want JSON", raw, err)
 		}
 		browser.Deactivate()

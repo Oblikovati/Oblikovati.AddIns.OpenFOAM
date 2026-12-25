@@ -4,6 +4,7 @@ package session_test
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -138,13 +139,33 @@ func TestShutdownWithoutAStart(t *testing.T) {
 	}
 }
 
-func TestDescribe(t *testing.T) {
-	flow, _ := newSession(hosttest.NewDesk(), &computer{})
-	raw, err := flow.Automation("flow.describe", nil)
-	if want := `{"id":"com.oblikovati.flow","methods":[{"name":"flow.describe","format":1}]}`; err != nil || string(raw) != want || !json.Valid(raw) {
-		t.Errorf("got %s and the error %v, want %s", raw, err, want)
+// The answer comes from no state and no call, because the host waits for it. This session has
+// not started.
+func TestDescribeAutomation(t *testing.T) {
+	desk := hosttest.NewDesk()
+	flow, _ := newSession(desk, &computer{})
+	raw, err := flow.Automation(wire.AutomationDescribe, nil)
+	if want := `{"methods":[]}`; err != nil || string(raw) != want {
+		t.Fatalf("got %s and the error %v, want %s", raw, err, want)
 	}
-	if _, err := flow.Automation("flow.run", []byte("{}")); err == nil || !strings.Contains(err.Error(), "flow.run") || !strings.Contains(err.Error(), "flow.describe") {
-		t.Errorf("got the error %v, want the wrong method and the known one", err)
+	var offered wire.AutomationDescription
+	if err := json.Unmarshal(raw, &offered); err != nil {
+		t.Fatal(err)
+	}
+	if err := offered.Validate(); err != nil {
+		t.Errorf("got the error %v, want a valid description", err)
+	}
+	if calls := desk.Calls(); len(calls) != 0 {
+		t.Errorf("got the calls %q, want none", calls)
+	}
+}
+
+func TestAutomationRefusesAnUnknownMethod(t *testing.T) {
+	flow, _ := newSession(hosttest.NewDesk(), &computer{})
+	for _, method := range []string{"flow.describe", "flow.run", ""} {
+		raw, err := flow.Automation(method, []byte("{}"))
+		if raw != nil || err == nil || !strings.Contains(err.Error(), strconv.Quote(method)) || !strings.Contains(err.Error(), `"automation.describe"`) {
+			t.Errorf("%q: got %s and the error %v, want an error with this method and the known one", method, raw, err)
+		}
 	}
 }
