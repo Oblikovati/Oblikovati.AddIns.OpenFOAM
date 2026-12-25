@@ -27,6 +27,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/vtp` | reader for sampled surfaces, streamlines, and leak paths |
 | `flow/pipeline` | case store, stages, evidence, outcomes, samples |
 | `flow/flowtest` | pipe geometry and fake runner for tests |
+| `flow/hostlink` | typed calls to the host: documents, bodies, facets, stored studies |
 | `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
 | `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
