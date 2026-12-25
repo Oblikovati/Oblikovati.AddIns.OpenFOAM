@@ -5,18 +5,22 @@ package programtest
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"oblikovati.org/flow/tools/build/program"
 )
 
-// Answer is what a FakeRunner does for one command. Work can make the files of the program.
+// Answer is what a FakeRunner does for one command. Work replaces the two other fields: it can
+// make the files of the program, and its output can change from call to call.
 type Answer struct {
 	Output string
 	Err    error
-	Work   func(program.Command) error
+	Work   func(program.Command) (output string, err error)
 }
 
 // FakeRunner answers a command by the start of its line, and the longest start wins. It
@@ -43,11 +47,21 @@ func (f *FakeRunner) Output(_ context.Context, command program.Command) (string,
 	}
 	answer := f.Answers[best]
 	if answer.Work != nil {
-		if err := answer.Work(command); err != nil {
-			return "", err
-		}
+		return answer.Work(command)
 	}
 	return answer.Output, answer.Err
+}
+
+// WriteOutput writes the file that a command names after -o, as go build does.
+//
+//	err := programtest.WriteOutput(command, librarytest.Of("linux"))
+func WriteOutput(command program.Command, content []byte) error {
+	at := slices.Index(command.Argv, "-o") + 1
+	if at == 0 || at == len(command.Argv) {
+		return fmt.Errorf("the command %q has no file, expected one after -o", command)
+	}
+	path := filepath.Join(command.Folder, command.Argv[at])
+	return errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, content, 0o600))
 }
 
 // Show implements program.Runner.

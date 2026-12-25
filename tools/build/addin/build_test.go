@@ -40,10 +40,8 @@ func newWorkshop(t *testing.T, system string) *workshop {
 	return w
 }
 
-// build writes the library to the path after -o, as go build does.
-func (w *workshop) build(command program.Command) error {
-	path := filepath.Join(command.Folder, command.Argv[slices.Index(command.Argv, "-o")+1])
-	return errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, w.library, 0o600))
+func (w *workshop) build(command program.Command) (string, error) {
+	return "", programtest.WriteOutput(command, w.library)
 }
 
 func writeFile(t *testing.T, path, content string) {

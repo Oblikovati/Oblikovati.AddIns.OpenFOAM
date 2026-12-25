@@ -32,9 +32,11 @@ type Builder struct {
 	Runner program.Runner
 }
 
-// goVariables keep the settings of a person out of the build: a go.work of a folder above does
+// GoVariables keep the settings of a person out of the build: a go.work of a folder above does
 // not list this module, and flags or a different go tool give other bytes.
-func goVariables(more ...string) []string {
+//
+//	command.Environment = addin.GoVariables("CGO_ENABLED=0")
+func GoVariables(more ...string) []string {
 	return append([]string{"GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=" + runtime.Version()}, more...)
 }
 
@@ -43,11 +45,11 @@ func goVariables(more ...string) []string {
 //
 //	err := b.Header(ctx)
 func (b Builder) Header(ctx context.Context) error {
-	download := program.Command{Folder: b.Root, Environment: goVariables(), Argv: []string{"go", "mod", "download", APIModule}}
+	download := program.Command{Folder: b.Root, Environment: GoVariables(), Argv: []string{"go", "mod", "download", APIModule}}
 	if err := b.Runner.Show(ctx, download); err != nil {
 		return err
 	}
-	folder, err := b.Runner.Output(ctx, program.Command{Folder: b.Root, Environment: goVariables(),
+	folder, err := b.Runner.Output(ctx, program.Command{Folder: b.Root, Environment: GoVariables(),
 		Argv: []string{"go", "list", "-m", "-f", "{{.Dir}}", APIModule}})
 	if err != nil {
 		return err
@@ -66,10 +68,10 @@ func (b Builder) Header(ctx context.Context) error {
 //	path, err := b.Library(ctx, linux, "build") // build/oblikovati-flow.so
 func (b Builder) Library(ctx context.Context, target platform.Platform, folder string) (string, error) {
 	name := filepath.Join(folder, LibraryName+target.LibraryExtension())
-	variables := goVariables("GOOS="+target.System, "GOARCH="+target.Chip, "CGO_ENABLED=1")
+	variables := GoVariables("GOOS="+target.System, "GOARCH="+target.Chip, "CGO_ENABLED=1")
 	argv := []string{"go", "build", "-trimpath", "-buildmode=c-shared", "-o", name, "."}
 	if target.System == "js" {
-		variables = goVariables("GOOS="+target.System, "GOARCH="+target.Chip, "CGO_ENABLED=0")
+		variables = GoVariables("GOOS="+target.System, "GOARCH="+target.Chip, "CGO_ENABLED=0")
 		argv = []string{"go", "build", "-trimpath", "-o", name, "."}
 	} else if err := b.Header(ctx); err != nil {
 		return "", err
@@ -99,7 +101,7 @@ func (b Builder) Native(ctx context.Context, here platform.Platform) error {
 		return err
 	}
 	tests := program.Command{Folder: b.Root, Argv: []string{"go", "test", "-count=1", "./..."},
-		Environment: goVariables("CGO_ENABLED=0", "TMP="+temporary, "TEMP="+temporary, "TMPDIR="+temporary)}
+		Environment: GoVariables("CGO_ENABLED=0", "TMP="+temporary, "TEMP="+temporary, "TMPDIR="+temporary)}
 	if err := b.Runner.Show(ctx, tests); err != nil {
 		return err
 	}

@@ -20,9 +20,9 @@ import (
 // scan answers as jscpd does: it writes its report to the folder after --output.
 func scan(t *testing.T, report string) (string, error, *programtest.FakeRunner) {
 	t.Helper()
-	write := func(command program.Command) error {
+	write := func(command program.Command) (string, error) {
 		folder := filepath.Join(command.Folder, command.Argv[slices.Index(command.Argv, "--output")+1])
-		return errors.Join(os.MkdirAll(folder, 0o700), os.WriteFile(filepath.Join(folder, "jscpd-report.json"), []byte(report), 0o600))
+		return "", errors.Join(os.MkdirAll(folder, 0o700), os.WriteFile(filepath.Join(folder, "jscpd-report.json"), []byte(report), 0o600))
 	}
 	fake := &programtest.FakeRunner{Answers: map[string]programtest.Answer{"npx": {Work: write}}}
 	text, err := quality.Duplication(context.Background(), fake, t.TempDir())

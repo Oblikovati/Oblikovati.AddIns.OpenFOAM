@@ -5,6 +5,8 @@ package programtest_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -17,7 +19,7 @@ func TestTheLongestStartAnswers(t *testing.T) {
 	fake := &programtest.FakeRunner{Answers: map[string]programtest.Answer{
 		"git":        {Output: "short"},
 		"git status": {Output: "long"},
-		"go build":   {Work: func(program.Command) error { return broken }},
+		"go build":   {Work: func(program.Command) (string, error) { return "", broken }},
 	}}
 	run := func(environment []string, argv ...string) (string, error) {
 		return fake.Output(context.Background(), program.Command{Argv: argv, Environment: environment})
@@ -30,6 +32,17 @@ func TestTheLongestStartAnswers(t *testing.T) {
 	}
 	if _, err := run(nil, "npx"); err == nil {
 		t.Error("got no error for a command without an answer")
+	}
+	folder := t.TempDir()
+	build := program.Command{Folder: folder, Argv: []string{"go", "build", "-o", "out/library"}}
+	if err := programtest.WriteOutput(build, []byte("content")); err != nil {
+		t.Error(err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(folder, "out", "library")); err != nil || string(raw) != "content" {
+		t.Errorf("got the file %q, %v", raw, err)
+	}
+	if err := programtest.WriteOutput(program.Command{Argv: []string{"go", "build", "-o"}}, nil); err == nil {
+		t.Error("got no error for a command without a file")
 	}
 	if got := fake.Lines("git"); !slices.Equal(got, []string{"git status --porcelain"}) {
 		t.Errorf("got the lines %q", got)
