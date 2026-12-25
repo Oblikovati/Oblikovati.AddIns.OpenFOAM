@@ -21,19 +21,11 @@ const orphanTime = 15 * time.Second
 // A crash of the desktop leaves the solver, and the next run of the study must end it.
 func TestSolveAfterACrash(t *testing.T) {
 	d := Open(t)
-	saved := d.savedDuringASolve()
-	d.Kill()
-	time.Sleep(orphanTime)
-	left := d.containers()
-	t.Logf("%v after the kill, the containers %q run", orphanTime, left)
-	d.Start()
-	_, err := d.Client().Documents().Open(wire.OpenDocumentArgs{FullDocumentName: saved, Visible: true})
-	d.check("open the document", err)
-	d.store(d.waterStudy(d.onlyBody())) // the same study with a usual end
-	d.openFlow()
-	d.waitForProgram()
+	left := d.openAfterACrash()
 	d.Picture("again")
-	t.Logf("before the next run, the containers %q run", d.containers())
+	if !d.anyRuns(left) {
+		t.Fatalf("the containers %q ended before the next run, want the solver that it must end", left)
+	}
 	solved := time.Now()
 	d.press(panels.CommandSolve)
 	d.WaitFor("the end of the program from before the crash", stopLimit, func() bool { return !d.anyRuns(left) })
@@ -42,6 +34,27 @@ func TestSolveAfterACrash(t *testing.T) {
 	d.expectCompleteRun()
 	d.expectNoContainer()
 	d.Picture("solved")
+}
+
+// openAfterACrash ends the desktop during a solve and opens the part in a new one. It gives the
+// containers that the crash left.
+func (d *Desktop) openAfterACrash() []string {
+	d.t.Helper()
+	saved := d.savedDuringASolve()
+	d.Kill()
+	time.Sleep(orphanTime)
+	left := d.containers()
+	if len(left) == 0 {
+		d.t.Fatalf("got no container %v after the kill, want the solver that the next run must end", orphanTime)
+	}
+	d.t.Logf("%v after the kill, the containers %q run", orphanTime, left)
+	d.Start()
+	_, err := d.Client().Documents().Open(wire.OpenDocumentArgs{FullDocumentName: saved, Visible: true})
+	d.check("open the document", err)
+	d.store(d.waterStudy(d.onlyBody())) // the same study with a usual end
+	d.openFlow()
+	d.waitForProgram()
+	return left
 }
 
 // savedDuringASolve gives the file of a part whose solver runs now and does not end soon. No

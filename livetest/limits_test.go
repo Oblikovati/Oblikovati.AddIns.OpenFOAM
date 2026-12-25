@@ -32,20 +32,26 @@ const (
 
 // watchWindow asks the window again and again on a line of its own. The end of the watch gives
 // the longest time without an answer: the thread that draws the window also answers the calls.
-func (d *Desktop) watchWindow() (end func() time.Duration) {
+func (d *Desktop) watchWindow() (end func() pause) {
 	d.t.Helper()
 	line, err := connect(d.address())
 	d.check("open a second automation", err)
-	longest, stop := make(chan time.Duration), make(chan struct{})
+	longest, stop := make(chan pause), make(chan struct{})
 	go func() { longest <- longestAnswer(client.New(line), stop) }()
-	return func() time.Duration {
+	return func() pause {
 		close(stop)
 		defer func() { _ = line.conn.Close() }()
 		return <-longest
 	}
 }
 
-func longestAnswer(host *client.Client, stop <-chan struct{}) (longest time.Duration) {
+// pause is a time without an answer. Its start tells which work of the window caused it.
+type pause struct {
+	length time.Duration
+	start  time.Time
+}
+
+func longestAnswer(host *client.Client, stop <-chan struct{}) (longest pause) {
 	for {
 		select {
 		case <-stop:
@@ -54,9 +60,11 @@ func longestAnswer(host *client.Client, stop <-chan struct{}) (longest time.Dura
 		}
 		asked := time.Now()
 		if _, err := host.Documents().List(); err != nil {
-			return callLimit // no answer at all
+			return pause{callLimit, asked} // no answer at all
 		}
-		longest = max(longest, time.Since(asked))
+		if took := time.Since(asked); took > longest.length {
+			longest = pause{took, asked}
+		}
 	}
 }
 
@@ -68,19 +76,19 @@ func TestLargeResultIsReducedAndQuick(t *testing.T) {
 	d.store(entry)
 	quiet := d.watchWindow()
 	time.Sleep(viewPause)
-	t.Logf("without a result, the longest answer takes %v", quiet())
+	t.Logf("without a result, the longest answer takes %v", quiet().length)
 	watched := d.watchWindow()
 	d.solveInView("Pressure, Water at 0.1 l/min, reduced")
-	stall := watched()
+	stall, there := watched(), time.Now()
 	d.Picture("reduced")
 	walls := d.sampledWalls()
 	inView, _ := picture.Reduce(walls, make([]float64, len(walls.Points)), picture.Budget)
-	t.Logf("%d triangles, %d in the view; the longest answer from Solve to the picture takes %v", len(walls.Triangles), len(inView.Triangles), stall)
+	t.Logf("%d triangles, %d in the view; the longest answer from Solve to the picture takes %v and starts %v before the picture is there", len(walls.Triangles), len(inView.Triangles), stall.length, there.Sub(stall.start))
 	if len(walls.Triangles) <= picture.Budget {
 		t.Errorf("got %d triangles, want more than the budget of %d", len(walls.Triangles), picture.Budget)
 	}
-	if stall > longestStall {
-		t.Errorf("the window gave no answer for %v, want %v or less", stall, longestStall)
+	if stall.length > longestStall {
+		t.Errorf("the window gave no answer for %v, want %v or less", stall.length, longestStall)
 	}
 }
 
@@ -132,7 +140,7 @@ func TestReadingOfAPartWithManyFaces(t *testing.T) {
 	d.execute(panels.CommandSolve)
 	d.WaitFor("the start of the mesher", solveLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Meshing" })
 	took := time.Since(asked)
-	t.Logf("%d faces: the mesher starts %v after Solve; the longest answer of the window takes %v", len(pipe.FaceKeys), took, watched())
+	t.Logf("%d faces: the mesher starts %v after Solve; the longest answer of the window takes %v", len(pipe.FaceKeys), took, watched().length)
 	d.Picture("manyFaces")
 	if took > readingLimit {
 		t.Errorf("the mesher starts %v after Solve, want %v or less", took, readingLimit)

@@ -137,6 +137,19 @@ func TestChangedPartIsStale(t *testing.T) {
 	d.expectStates("Complete")
 	d.wantBox([]float64{0, -0.8, -0.8}, []float64{10, 0.8, 0.8})
 	d.Picture("fresh")
+	d.expectFreshAfterAReversedChange()
+}
+
+// expectFreshAfterAReversedChange has no Undo: the kernel makes the part two times again, and its
+// facets must be equal to those of the run.
+func (d *Desktop) expectFreshAfterAReversedChange() {
+	d.t.Helper()
+	d.setPipeLength("120 mm")
+	d.waitForBadge("Stale")
+	d.setPipeLength("100 mm")
+	d.waitForBadge("Complete")
+	d.expectStates("Complete")
+	d.Picture("reversed")
 }
 
 func (d *Desktop) tableRows() []wire.TableRow {
@@ -176,7 +189,7 @@ func TestDeactivateDuringARun(t *testing.T) {
 	d.openFlow()
 	d.waitForProgram()
 	d.press(panels.CommandSolve)
-	d.waitForContainer()
+	d.waitForRows(5) // the mesher alone does not prove that the solver works again
 	d.Picture("second")
 }
 
