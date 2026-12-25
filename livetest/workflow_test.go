@@ -122,17 +122,21 @@ func (d *Desktop) expectDrop(wantPa float64) {
 	}
 }
 
+// The second study is not selected, and its row must tell the same as that of the first one.
 func TestChangedPartIsStale(t *testing.T) {
 	d := Open(t)
 	d.solveWithTheButton()
+	d.addSolvedCopy("SNEXT")
+	time.Sleep(time.Second) // Flow reads the part again after the change of the document
+	d.waitForBadges("Complete", "SLIVE", "SNEXT")
 	d.expectStates("Complete")
 	d.setPipeLength("120 mm")
-	d.waitForBadge("Stale")
+	d.waitForBadges("Stale", "SLIVE", "SNEXT")
 	d.waitForPressure("Pressure, Water at 0.1 l/min, Stale")
 	d.expectStates("Stale")
 	d.Picture("stale")
 	d.Mouse(143, 19, LeftButton) // the button "Undo"
-	d.waitForBadge("Complete")
+	d.waitForBadges("Complete", "SLIVE", "SNEXT")
 	d.waitForPressure("Pressure, Water at 0.1 l/min")
 	d.expectStates("Complete")
 	d.wantBox([]float64{0, -0.8, -0.8}, []float64{10, 0.8, 0.8})

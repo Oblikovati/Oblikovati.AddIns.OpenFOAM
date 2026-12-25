@@ -121,6 +121,7 @@ func TestStopARun(t *testing.T) {
 	d.Picture("stopping")
 	d.WaitFor("the stopped run", stopLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == "Stopped" })
 	time.Sleep(time.Second)
+	d.waitForBadge("Stopped") // Flow checks the part again after the run
 	d.Picture("stopped")
 	if run := d.lastRun(); run.Outcome != pipeline.Stopped || len(run.Values) == 0 {
 		t.Errorf("got the run %+v, want a stopped one with its last values", run)

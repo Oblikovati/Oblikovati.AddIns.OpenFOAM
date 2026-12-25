@@ -287,7 +287,26 @@ func badgeIn(nodes []wire.BrowserNodeSpec, row string) string {
 
 func (d *Desktop) waitForBadge(want string) {
 	d.t.Helper()
-	d.WaitFor("the badge "+want, answerLimit, func() bool { return d.badge(panels.StudyRow("SLIVE")) == want })
+	d.waitForBadges(want, "SLIVE")
+}
+
+func (d *Desktop) waitForBadges(want string, studies ...string) {
+	d.t.Helper()
+	for _, id := range studies {
+		d.WaitFor("the badge "+want+" of "+id, answerLimit, func() bool { return d.badge(panels.StudyRow(id)) == want })
+	}
+}
+
+// addSolvedCopy gives the document a second study with the result of the first one. Only the
+// first one stays selected.
+func (d *Desktop) addSolvedCopy(id string) {
+	d.t.Helper()
+	entries := d.book().Entries
+	second, run := entries[0], *entries[0].Run
+	second.Study.ID, second.Study.Name = id, "Not selected"
+	run.StudyDigest = second.Study.Digest()
+	second.Run = &run
+	d.store(append(entries, second)...)
 }
 
 func (d *Desktop) setPipeLength(expression string) {
@@ -315,10 +334,8 @@ func TestChangedPartAfterAnOwnSaveIsStale(t *testing.T) {
 	d.solvedPipe()
 	d.setValue("name", "New name")
 	d.WaitFor("the saved name", answerLimit, func() bool { return d.book().Entries[0].Study.Name == "New name" })
-	time.Sleep(time.Second) // Flow reads the part again after its own save
-	if got := d.badge(panels.StudyRow("SLIVE")); got != "Complete" {
-		t.Errorf("got the badge %q after a new name, want Complete", got)
-	}
+	time.Sleep(time.Second) // Flow reads the part again after its own save, and says "Checking"
+	d.waitForBadge("Complete")
 	d.setPipeLength("120 mm")
 	d.waitForBadge("Stale")
 	d.Picture("stale")
