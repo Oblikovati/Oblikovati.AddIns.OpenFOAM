@@ -1,6 +1,6 @@
 # Epic E09: Parameters, Design Points, and Design Decisions
 
-**Sources:** `Oblikovati.API` v0.171.0 (`parameters`), OpenVSP ADR-0007, Generative scheduler.
+**Sources:** `Oblikovati.API` v0.172.0 (`parameters`), OpenVSP ADR-0007, Generative scheduler.
 
 ---
 

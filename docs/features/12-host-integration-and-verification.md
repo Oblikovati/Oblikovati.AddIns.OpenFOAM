@@ -1,6 +1,6 @@
 # Epic E12: Host Integration, Contracts, and Verification
 
-**Sources:** `/git/oblikovati-workspace/AGENTS.md`, `Oblikovati.API` v0.171.0, open issues of `Oblikovati/Oblikovati` (state on 2026-12-24).
+**Sources:** `/git/oblikovati-workspace/AGENTS.md`, `Oblikovati.API` v0.171.0 (analysis) and v0.172.0 (now in use), open issues of `Oblikovati/Oblikovati` (state on 2026-12-24).
 
 ---
 
@@ -45,8 +45,11 @@
 
 The analysis found no gap in the API contract v0.171.0 for M1 and M2. The live desktop needs the items below. On 2026-12-24 all of these issues are open. Commits for #4415, client graphics, panels, events, and face keys exist on `next/live` and other branches. They are not on `rust`, and no pull request is open.
 
+Since 2026-12-25, Flow uses API v0.172.0. **The desktop must have API 0.172 before it loads Flow**, because it refuses an add-in with a higher minor number (`crates/addin-host/src/compatibility.rs`). On 2026-12-25, only the branch `next/preview` (commit 4dc7c093e) has it, and it is not on GitHub. The branches `rust` and `next/live` have API 0.171.
+
 | Host item | Issue | Necessary for |
 |---|---|---|
+| API 0.172 in the desktop | no issue yet | M1 workbench: without it, the desktop does not load Flow |
 | Add-in state stays between calls | #4387 | M1 workbench |
 | Dockable windows and task panels are drawn | #4411 | M1 workbench |
 | Client graphics and legends are drawn | #4389 | M1 results |

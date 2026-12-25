@@ -73,7 +73,8 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- Methods: `flow.describe`, `flow.importStudy`, `flow.getStudy`, `flow.checkStudy`, `flow.run`, `flow.stop`, `flow.jobStatus`, `flow.reportedValues`, `flow.exportCase`.
-- Each method that starts work returns a job number at once. `flow.describe` gives the methods, their formats, and the ready runtimes.
+- Methods: `flow.importStudy`, `flow.getStudy`, `flow.checkStudy`, `flow.run`, `flow.stop`, `flow.jobStatus`, `flow.reportedValues`, `flow.exportCase`, and one method for the ready runtimes. Its name is not decided.
+- `automation.describe`, the reserved method of `Oblikovati.API` v0.172.0, lists these methods. The entry of each method has a summary, a JSON Schema of its arguments, and an effect (`readOnly`, `additive`, or `destructive`). The schema has the format numbers that the method accepts ([ADR-0012](../adr/0012-versioned-automation-for-hand-offs.md)).
+- Each method that starts work returns a job number at once.
 - A caller that sends an unknown format version gets an error that names the versions supported.
 - Automation cannot give a program name, a shell text, or raw dictionary code. See **F11.2**.

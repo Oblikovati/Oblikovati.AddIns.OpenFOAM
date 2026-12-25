@@ -10,6 +10,7 @@ Add-ins have different licenses and releases, so they must not import the code o
 
 ## Consequences
 
+- **Note of 2026-12-25:** the list of the methods is the standard one of `Oblikovati.API` v0.172.0. Flow answers the reserved method `automation.describe` and has no list of its own. The format number of a method is in its JSON Schema.
 - The receiver checks each entry. A face key that does not resolve makes one opening incomplete and does not refuse the study.
 - A hand-off is data. It cannot have a program name, a path outside the case store, or dictionary text.
 - The method depends on Oblikovati#4415. A commit for it exists outside the `rust` branch. The file path is the fallback.

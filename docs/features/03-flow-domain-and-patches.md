@@ -1,6 +1,6 @@
 # Epic E03: Flow Domain, Openings, and Patch Identity
 
-**Sources:** `Oblikovati.API` v0.171.0 (`body.calculateFacets`, `face.calculateFacets`, `interaction.beginPick`), `snappyHexMesh` source, spike on v2512.
+**Sources:** `Oblikovati.API` v0.172.0 (`body.calculateFacets`, `face.calculateFacets`, `interaction.beginPick`), `snappyHexMesh` source, spike on v2512.
 
 ---
 

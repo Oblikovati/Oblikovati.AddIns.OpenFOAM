@@ -6,7 +6,7 @@
 
 **Architecture:** A native C ABI library starts one session. One goroutine owns all state and gets events through a mailbox without a limit. Pure functions change a view model into host panels, tree, and graphics. The engine of plan 1 does the work on workers. A shelf stores the studies in an interest record of the document.
 
-**Tech Stack:** Go 1.27, `oblikovati.org/api v0.171.0`, cgo for the library only; OpenFOAM v2606 and v2612; the live desktop from the host branch `next/live` for live tests.
+**Tech Stack:** Go 1.27, `oblikovati.org/api v0.172.0`, cgo for the library only; OpenFOAM v2606 and v2612; the live desktop from the host branch `next/live` for live tests.
 
 **Spec:** [docs/features/INDEX.md](../../features/INDEX.md) (E01, F02.1, F03.2–F03.4, F04.1, F05.1, F05.2, F06.1, F07.1–F07.4, F08.1, F12.1, F12.4), ADR-0004 to ADR-0015 in [docs/adr/](../../adr/), [GLOSSARY.md](../../../GLOSSARY.md)
 
@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- Module `oblikovati.org/flow`, `go 1.27.0`. The only dependency is `oblikovati.org/api v0.171.0`. Only `flow/hostlink`, `flow/hosttest`, `flow/panels`, `flow/picture`, `flow/session`, `livetest`, and the root package import it.
+- Module `oblikovati.org/flow`, `go 1.27.0`. The only dependency is `oblikovati.org/api v0.172.0`. Only `flow/hostlink`, `flow/hosttest`, `flow/panels`, `flow/picture`, `flow/session`, `livetest`, and the root package import it.
 - Each `.go` file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`. Copy no code from Elmer or CalculiX (GPL-2.0-only). Copy no code from Generative or OpenVSP; use their patterns only.
 - Functions 4–20 lines, files below 500 lines, at most 2 indentation levels, no `any`. A public function has a comment with one example. An error names the wrong value and the expected form.
 - No panel, no window, no dialog, no process, and no download at activation: no surface appears.
@@ -291,7 +291,7 @@ type Session struct{ ... }
 func New(d Deps) *Session
 func (s *Session) Start()             // returns at once
 func (s *Session) Notify(raw []byte)  // copies nothing, returns at once, never calls the host
-func (s *Session) Automation(method string, req []byte) ([]byte, error) // in this plan only "flow.describe"
+func (s *Session) Automation(method string, req []byte) ([]byte, error) // in this plan only "automation.describe"
 func (s *Session) Shutdown()          // ends runs, waits for all workers, removes panels, graphics, legend, pane
 func (s *Session) Settle()            // for tests: waits until the mailbox is empty and no short work runs
 ```
@@ -300,7 +300,7 @@ func (s *Session) Settle()            // for tests: waits until the mailbox is e
 - `Start` registers only the missing commands (`commands.list` first), the environment with the ribbon tab `Flow` and the exit label `Finish Flow`, and a row "Open Flow workbench" in the context menu of the kind `document`. It makes no pane and no window ([ADR-0014](../../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)).
 - `Flow.Open` (command or menu) makes the pane `flow.tree` and the window `flow.inspector`, then activates the environment. When no part is active, it makes nothing and shows the status text "Open a part to use Flow." While the workbench is open, `Flow.Open` shows each closed or missing surface again, and it activates the environment only when it is not active. The tree shows one line "No study yet" until Task 9. `Flow.Finish` exits the environment and removes the pane, the inspector, the result graphics, and the legend. A `command.started` of a different add-in has no effect.
 - The user store root moves from `cmd/flowcase` to `pipeline.UserStoreRoot(goos string, env func(string) string) (string, error)`, so that both use one rule.
-- Manifest: `id com.oblikovati.flow`, `displayName Flow`, `version 0.1.0`, `license GPL-3.0-or-later`, `apiCompat 0.171`, `uiTier workbench`, and only the capabilities that the add-in uses. Icon: SVG 1.1, view box 32, no text element.
+- Manifest: `id com.oblikovati.flow`, `displayName Flow`, `version 0.1.0`, `license GPL-3.0-or-later`, `apiCompat 0.172`, `uiTier workbench`, and only the capabilities that the add-in uses. Icon: SVG 1.1, view box 32, no text element.
 - `Makefile`: `build` (header copied from the API module each time, `CGO_ENABLED=1 go build -buildmode=c-shared -o build/oblikovati-flow.so .`), `build-wasm`, `install ADDINS_DIR=<folder>` (no default folder), `test-race`. `gate` also runs `build` and `build-wasm`.
 - `flow/foamrun` does not compile for `js/wasm` today, because the process functions exist only for Unix and Windows. Add a file with the build tag for all other systems whose functions refuse with "A solve needs the desktop". `make gate` then also compiles `./flow/...` for `js/wasm` and for `windows`.
 - The browser build has the same session with a runner that refuses each program with "A solve needs the desktop".

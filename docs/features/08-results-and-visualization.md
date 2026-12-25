@@ -1,6 +1,6 @@
 # Epic E08: Results in the Viewport
 
-**Sources:** `Oblikovati.API` v0.171.0 (`clientGraphics`, `ViewportLegend`, `view.setClippingPlanes`), function objects `surfaces` and `streamLine`, spike on v2512.
+**Sources:** `Oblikovati.API` v0.172.0 (`clientGraphics`, `ViewportLegend`, `view.setClippingPlanes`), function objects `surfaces` and `streamLine`, spike on v2512.
 
 ---
 
