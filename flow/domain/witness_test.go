@@ -15,7 +15,7 @@ import (
 
 const (
 	witnessCellM   = 0.020 // the distance between the centers of two holes of drilledPlate
-	cornersPerHole = 32    // as in plateWithHoles
+	cornersPerHole = 32    // as in flowtest.PlateWithHoles
 )
 
 // drilledPlate is a row of square cells of 20 mm, each with one round hole in its center.
@@ -25,12 +25,12 @@ func drilledPlate(diametersMM ...float64) domain.Face {
 
 // drilledCells is a drilledPlate with a different size of the square cells.
 func drilledCells(sideMM float64, diametersMM ...float64) domain.Face {
-	scale := sideMM / 10 // plateWithHoles has cells of 10 mm
+	scale := sideMM / 10 // PlateWithHoles has cells of 10 mm
 	radii := make([]float64, len(diametersMM))
 	for i, diameter := range diametersMM {
 		radii[i] = diameter / 2 / scale
 	}
-	return placed(plateWithHoles(radii...), func(p domain.Point) domain.Point {
+	return placed(flowtest.PlateWithHoles(radii...), func(p domain.Point) domain.Point {
 		return domain.Point{scale * p[0], scale * p[1], scale * p[2]}
 	})
 }

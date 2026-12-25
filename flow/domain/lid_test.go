@@ -56,39 +56,8 @@ func TestLidContinuesTheFace(t *testing.T) {
 	}
 }
 
-// plateWithHoles is a row of square cells of 10 mm. Each has one round hole in
-// its center, with 32 corners.
-func plateWithHoles(radiiMM ...float64) domain.Face {
-	face := domain.Face{Key: "plate"}
-	for i, radius := range radiiMM {
-		addCellWithHole(&face, float64(10*i), radius)
-	}
-	return face
-}
-
-func addCellWithHole(face *domain.Face, centerMM, radiusMM float64) {
-	const corners = 32
-	first := len(face.Vertices)
-	for k := range corners {
-		angle := 2*math.Pi*float64(k)/corners - 3*math.Pi/4
-		x, y := squareOutline(k, corners/4)
-		face.Vertices = append(face.Vertices,
-			domain.Point{(centerMM + x) / 1000, y / 1000, 0},
-			domain.Point{(centerMM + radiusMM*math.Cos(angle)) / 1000, radiusMM * math.Sin(angle) / 1000, 0})
-		a, b := first+2*k, first+2*((k+1)%corners)
-		face.Triangles = append(face.Triangles, [3]int{a, b, b + 1}, [3]int{a, b + 1, a + 1})
-	}
-}
-
-// squareOutline is point k on a square of 10 mm, counterclockwise from the
-// lowest corner, with exact coordinates that two adjacent cells share.
-func squareOutline(k, perSide int) (x, y float64) {
-	along := float64(10*(k%perSide))/float64(perSide) - 5
-	return [4]float64{along, 5, -along, -5}[k/perSide], [4]float64{-5, along, 5, -along}[k/perSide]
-}
-
 func TestSelectedHoleOnly(t *testing.T) {
-	lid := mustLid(t, plateWithHoles(3, 1, 2), 2)
+	lid := mustLid(t, flowtest.PlateWithHoles(3, 1, 2), 2)
 	if got, want := domain.Area(lid), regularPolygonArea(0.002, 32); math.Abs(got-want) > 1e-12 {
 		t.Fatalf("lid area %g, want %g of the 2 mm hole", got, want)
 	}
