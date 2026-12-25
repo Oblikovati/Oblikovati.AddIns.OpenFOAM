@@ -27,8 +27,9 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/vtp` | reader for sampled surfaces, streamlines, and leak paths |
 | `flow/pipeline` | case store, stages, evidence, outcomes, samples |
 | `flow/flowtest` | pipe geometry and fake runner for tests |
+| `flow/hosttest` | fake host in memory that refuses what the live host refuses |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
-| `boundary` | test that the module imports only the standard library and itself |
+| `boundary` | test that the module imports only the standard library and itself, and that only the host packages import `oblikovati.org/api` |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 
 **Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamrun`, `foamlog`, and `vtp` import no other package of this module. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. Test code of each package can also import `flowtest`.

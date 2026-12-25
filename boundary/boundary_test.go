@@ -4,6 +4,7 @@ package boundary_test
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,13 +13,44 @@ import (
 	"oblikovati.org/flow/boundary"
 )
 
+const hostAPI = "oblikovati.org/api"
+
+// hostPackages are the folders that can import the API of the host. The engine is not in
+// the list, so it works without a host. "." is the root package.
+var hostPackages = []string{".", "flow/hostlink", "flow/hosttest", "flow/panels", "flow/picture", "flow/session", "livetest"}
+
 func TestModuleImportsOnlyStandardLibraryAndItself(t *testing.T) {
 	foreign, err := boundary.ForeignImports("..", []string{"oblikovati.org/flow"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	foreign = slices.DeleteFunc(foreign, isHostImport)
 	if len(foreign) != 0 {
-		t.Fatalf("foreign imports %v: expected only the standard library and oblikovati.org/flow", foreign)
+		t.Fatalf("foreign imports %v: expected only the standard library and oblikovati.org/flow, and %s only in %v", foreign, hostAPI, hostPackages)
+	}
+}
+
+// isHostImport tells if a "file: import" entry is an import of the host API in one of the
+// hostPackages.
+func isHostImport(entry string) bool {
+	file, imported, _ := strings.Cut(entry, ": ")
+	return slices.Contains(hostPackages, path.Dir(file)) && (imported == hostAPI || strings.HasPrefix(imported, hostAPI+"/"))
+}
+
+func TestOnlyHostPackagesImportTheHostAPI(t *testing.T) {
+	for entry, want := range map[string]bool{
+		"export.go: oblikovati.org/api/client":              true,
+		"flow/hostlink/link.go: oblikovati.org/api/wire":    true,
+		"flow/hosttest/desk.go: oblikovati.org/api":         true,
+		"flow/domain/facets.go: oblikovati.org/api/types":   false,
+		"flow/hostlink/deep/x.go: oblikovati.org/api/types": false,
+		"cmd/flowcase/main.go: oblikovati.org/api/client":   false,
+		"flow/hostlink/link.go: oblikovati.org/apiextra":    false,
+		"flow/session/x.go: github.com/acme/y":              false,
+	} {
+		if got := isHostImport(entry); got != want {
+			t.Errorf("%s: got %v, want %v", entry, got, want)
+		}
 	}
 }
 
