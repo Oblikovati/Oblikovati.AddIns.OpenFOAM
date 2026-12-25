@@ -149,13 +149,14 @@ func TestLocalReverseFlowIsMeasured(t *testing.T) {
 	s.Conditions[0].Value.Value *= 1900.0 / 20
 	run := flowCase{study: s, snap: snap, ranks: ranksUpTo(4)}.run(t)
 	run.mustBe(t, pipeline.Complete)
-	net, reverse := 0.0, 0.0
+	net, gross, reverse := 0.0, 0.0, 0.0
 	for _, flux := range patchFluxes(t, run, "L0002") {
 		net += flux
+		gross += math.Abs(flux)
 		reverse += max(0, -flux)
 	}
 	want := fmt.Sprintf("local reverse flow: %.3g m3/s goes through a part of the opening L0002", reverse)
-	t.Logf("the faces have %.4g m3/s and a reverse part of %.3g m3/s, %.2g %%; warnings: %q", net, reverse, 100*reverse/net, run.report.Warnings)
+	t.Logf("the faces have %.4g m3/s and a reverse part of %.3g m3/s, %.2g %%; warnings: %q", net, reverse, 100*reverse/gross, run.report.Warnings)
 	if !slices.ContainsFunc(run.report.Warnings, func(w string) bool { return strings.HasPrefix(w, want) }) {
 		t.Errorf("got the warnings %q, want one that starts with %q", run.report.Warnings, want)
 	}

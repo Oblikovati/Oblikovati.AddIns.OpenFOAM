@@ -16,8 +16,8 @@
 - Inlet kinds: normal velocity, volume flow rate, mass flow rate, total pressure. Outlet kinds: static pressure, outflow rate.
 - The user selects an intent, not a boundary type. One intent gives a consistent set of entries for all fields (`U`, `p`, turbulence, temperature).
 - Pressure in the user interface is in Pa, bar, or psi. Incompressible solvers use kinematic pressure. The add-in converts with the density in both directions and never shows a kinematic value as Pa. The case files have pressures relative to a reference pressure (the first pressure outlet, or the first total pressure inlet when there is no outlet), `0/p` names it in a comment, and the reported pressures include it.
-- An outlet permits a local reverse flow with a safe value. After the run, a reverse part of more than 1 % of the flow of an opening gives a warning with the share.
-- A net flow against the kind of the opening gives wrong numbers. A converged run is then **Failed** with the reason `flow.reversed`, the opening, its condition, the flow, and the condition that fits: a total pressure inlet for an opening where fluid enters. A flow of less than 0.5 % of the largest flow has no known direction. A run that did not converge keeps its reason and gets a warning.
+- An outlet permits a local reverse flow with a safe value. After the run, the engine looks at each opening, also at one with a net flow of 0. A reverse part of more than 1 % gives a warning with the share. The share is relative to all fluid that goes through the opening in the two directions. An opening with 0.5 % or less of the largest of these flows is not judged: such a flow is below the permitted error of the mass balance.
+- A net flow against the kind of the opening gives wrong numbers. A converged run is then **Failed** with the reason `flow.reversed`, the opening, its condition, the flow, and the condition that fits: a total pressure inlet for an opening where fluid enters. A net flow of 0.5 % or less of the largest net flow has no known direction. A run that did not converge keeps its reason and gets a warning.
 
 ---
 

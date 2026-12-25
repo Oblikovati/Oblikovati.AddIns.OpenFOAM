@@ -133,7 +133,7 @@ With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high, 
 
 ### Local Reverse Flow
 
-The elbow has a bend radius of 7.5 mm, an outlet leg of 5 mm, and the Reynolds number 1900. A vortex after the bend goes through the outlet. The report has the warning `local reverse flow` with 2.93e-7 m³/s, or 2 % of the flow. The sum of the negative face fluxes in the result file is equal.
+The elbow has a bend radius of 7.5 mm, an outlet leg of 5 mm, and the Reynolds number 1900. A vortex after the bend goes through the outlet. The report has the warning `local reverse flow` with 2.93e-7 m³/s, or 1.9 % of the fluid that goes through the outlet in the two directions. The sum of the negative face fluxes in the result file is equal.
 
 ## A Shape That Is Not Straight
 

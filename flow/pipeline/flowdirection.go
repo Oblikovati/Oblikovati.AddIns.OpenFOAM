@@ -5,18 +5,18 @@ package pipeline
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 
 	"oblikovati.org/flow/flow/study"
 )
 
 const (
-	// knownFlow is the part of the largest flow that a flow must have so that its
-	// direction is known. The mass balance permits an error of this size, so a smaller
-	// flow can have each sign.
+	// knownFlow is the part of the largest flow that a flow must have to be more than an
+	// error. The mass balance permits an error of this size, so a smaller net flow can
+	// have each sign.
 	knownFlow = massLimit
-	// localReversal is the reverse part of a flow that gives a warning (feature F05.1).
+	// localReversal is the reverse part of the fluid that goes through an opening that
+	// gives a warning (feature F05.1).
 	localReversal = 0.01
 	// codeReversed starts the reason for a flow against the kind of its condition.
 	codeReversed = "flow.reversed"
@@ -35,9 +35,9 @@ func (r *caseRun) checkFlow(report StageReport, ev SolveEvidence) StageReport {
 	if report.Outcome != Complete && report.Outcome != NotConverged {
 		return report
 	}
-	flows := r.knownFlows(ev)
-	for _, flow := range flows {
-		r.warnOfLocalReversal(flow, report.Outcome)
+	flows := r.openingFlows(ev)
+	for _, warning := range localReversals(flows) {
+		r.warnOfFlow(warning, report.Outcome)
 	}
 	for _, fault := range []flowFault{reversedFlows(flows), r.regimeFault(ev)} {
 		if fault.reason == "" {
@@ -65,16 +65,14 @@ type openingFlow struct {
 	net, gross float64
 }
 
-// knownFlows are the flows of the last iteration, without those of about 0.
-func (r *caseRun) knownFlows(ev SolveEvidence) []openingFlow {
+// openingFlows are the flows of the last iteration.
+func (r *caseRun) openingFlows(ev SolveEvidence) []openingFlow {
 	var flows []openingFlow
-	largest := 0.0
 	for _, o := range r.study.Openings {
 		id := string(o.Patch)
 		flows = append(flows, openingFlow{conditionOn(r.study, o.Patch), lastValue(ev.Flows[id]), lastValue(ev.GrossFlows[id])})
-		largest = max(largest, math.Abs(lastValue(ev.Flows[id])))
 	}
-	return slices.DeleteFunc(flows, func(f openingFlow) bool { return math.Abs(f.net) <= knownFlow*largest })
+	return flows
 }
 
 func (f openingFlow) isReversed() bool {
@@ -84,12 +82,16 @@ func (f openingFlow) isReversed() bool {
 // reversedFlows finds the openings whose net flow does not fit the condition. The case
 // then gives wrong numbers, although the solver converges: fluid that comes back through
 // an outlet has no speed there, and fluid that leaves through a total pressure inlet has
-// the total pressure as its static pressure.
+// the total pressure as its static pressure. A net flow of about 0 has no known direction.
 func reversedFlows(flows []openingFlow) flowFault {
 	var fault flowFault
 	var reasons []string
+	largest := 0.0
 	for _, flow := range flows {
-		if !flow.isReversed() {
+		largest = max(largest, math.Abs(flow.net))
+	}
+	for _, flow := range flows {
+		if math.Abs(flow.net) <= knownFlow*largest || !flow.isReversed() {
 			continue
 		}
 		reasons = append(reasons, flow.reversal())
@@ -112,15 +114,24 @@ func (f openingFlow) reversal() string {
 		f.condition.Patch, f.condition.ID, f.condition.Kind, math.Abs(f.net), direction, remedy)
 }
 
-// warnOfLocalReversal looks for fluid that goes against the net flow of its opening, for
+// localReversals looks at each opening for fluid that goes against the net flow, for
 // example in a vortex. The outlet permits it, and its share tells how good the values
-// near this opening are.
-func (r *caseRun) warnOfLocalReversal(f openingFlow, outcome Outcome) {
-	reverse := (f.gross - math.Abs(f.net)) / 2
-	share := reverse / math.Abs(f.net)
-	if share <= localReversal {
-		return
+// near this opening are. The share is relative to all fluid that goes through the opening:
+// the net flow can be 0 in a vortex, and then it is no measure. An opening through which
+// almost nothing goes in the two directions has only an error to show, and no vortex.
+func localReversals(flows []openingFlow) []string {
+	largest := 0.0
+	for _, flow := range flows {
+		largest = max(largest, flow.gross)
 	}
-	r.warnOfFlow(fmt.Sprintf("local reverse flow: %.3g m3/s goes through a part of the opening %s (condition %q) against its flow of %.4g m3/s, a share of %.2g %%, expected %g %% or less",
-		reverse, f.condition.Patch, f.condition.ID, math.Abs(f.net), 100*share, 100*localReversal), outcome)
+	var warnings []string
+	for _, f := range flows {
+		reverse := (f.gross - math.Abs(f.net)) / 2
+		if f.gross <= knownFlow*largest || reverse <= localReversal*f.gross {
+			continue
+		}
+		warnings = append(warnings, fmt.Sprintf("local reverse flow: %.3g m3/s goes through a part of the opening %s (condition %q) against its net flow of %.4g m3/s, a share of %.2g %% of the fluid that goes through the opening, expected %g %% or less",
+			reverse, f.condition.Patch, f.condition.ID, math.Abs(f.net), 100*reverse/f.gross, 100*localReversal))
+	}
+	return warnings
 }
