@@ -29,11 +29,13 @@ func TestErrorPathLeadsToTheCondition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id := got.Sources["0/U/boundaryField/L0001"]; id != "inlet" {
-		t.Fatalf("source of L0001 is %q, want the condition \"inlet\"", id)
+	want := study.Source{Kind: study.SourceCondition, ID: "inlet"}
+	if source := got.Sources["0/U/boundaryField/L0001"]; source != want {
+		t.Fatalf("source of L0001 is %v, want %v", source, want)
 	}
-	if id := got.Sources["0/p/boundaryField/F0001"]; id != "F0001" {
-		t.Fatalf("source of the default wall is %q, want the patch ID", id)
+	want = study.Source{Kind: study.SourcePatch, ID: "F0001"}
+	if source := got.Sources["0/p/boundaryField/F0001"]; source != want {
+		t.Fatalf("source of the default wall is %v, want %v", source, want)
 	}
 }
 
@@ -208,6 +210,25 @@ func TestNewInputRefusesWhatGenerateRefuses(t *testing.T) {
 	}
 }
 
+// An ID of a condition can be the name of a part of the study. The kind keeps them apart.
+func TestSourceOfAConditionNamedMesh(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Conditions[0].ID = "mesh"
+	got, err := casegen.Generate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := string(in.Study.Conditions[0].Patch)
+	for place, want := range map[string]study.Source{
+		"0/U/boundaryField/" + patch: {Kind: study.SourceCondition, ID: "mesh"},
+		"system/snappyHexMeshDict":   {Kind: study.SourceField, ID: "mesh"},
+	} {
+		if got.Sources[place] != want {
+			t.Errorf("%s comes from %v, want %v", place, got.Sources[place], want)
+		}
+	}
+}
+
 // Each place in the source map is in a file of the case, and each value is a
 // condition, a patch, or a field of the study.
 func TestSourcesRelateRealPlacesToTheStudy(t *testing.T) {
@@ -219,21 +240,19 @@ func TestSourcesRelateRealPlacesToTheStudy(t *testing.T) {
 	}
 	for place, source := range got.Sources {
 		checkPlace(t, files, place)
-		if !isPatchOrCondition(in.Study, source) && !hasJSONField(t, raw, source) {
-			t.Errorf("%s comes from %q, want a condition ID, a patch ID, or a field of the study", place, source)
-		}
+		checkSource(t, in.Study, raw, place, source)
 	}
-	for place, want := range map[string]string{
-		"constant/transportProperties":                                                             "fluid",
-		"system/snappyHexMeshDict/geometry":                                                        "domain",
-		"system/snappyHexMeshDict/addLayersControls/layers/F0002":                                  "F0002",
-		"system/snappyHexMeshDict/castellatedMeshControls/refinementSurfaces/domain/regions/L0002": "L0002",
-		"system/controlDict/endTime":                                                               "stop.maxIterations",
-		"system/controlDict/functions/openingPressure_L0002":                                       "outlet",
-		"system/fvSolution/SIMPLE/residualControl":                                                 "stop.residualTarget",
+	for place, want := range map[string]study.Source{
+		"constant/transportProperties":                                                             {Kind: study.SourceField, ID: "fluid"},
+		"system/snappyHexMeshDict/geometry":                                                        {Kind: study.SourceField, ID: "domain"},
+		"system/snappyHexMeshDict/addLayersControls/layers/F0002":                                  {Kind: study.SourcePatch, ID: "F0002"},
+		"system/snappyHexMeshDict/castellatedMeshControls/refinementSurfaces/domain/regions/L0002": {Kind: study.SourcePatch, ID: "L0002"},
+		"system/controlDict/endTime":                                                               {Kind: study.SourceField, ID: "stop.maxIterations"},
+		"system/controlDict/functions/openingPressure_L0002":                                       {Kind: study.SourceCondition, ID: "outlet"},
+		"system/fvSolution/SIMPLE/residualControl":                                                 {Kind: study.SourceField, ID: "stop.residualTarget"},
 	} {
 		if got.Sources[place] != want {
-			t.Errorf("%s comes from %q, want %q", place, got.Sources[place], want)
+			t.Errorf("%s comes from %v, want %v", place, got.Sources[place], want)
 		}
 	}
 }
@@ -261,9 +280,25 @@ func checkPlace(t *testing.T, files map[string]string, place string) {
 	t.Errorf("%s is in no file of the case", place)
 }
 
-func isPatchOrCondition(s study.Study, id string) bool {
-	return slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.ID == id }) ||
-		slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return string(o.Patch) == id }) ||
+// checkSource makes sure that the ID of a source is one of its kind in the study.
+func checkSource(t *testing.T, s study.Study, raw json.RawMessage, place string, source study.Source) {
+	t.Helper()
+	known := false
+	switch source.Kind {
+	case study.SourceCondition:
+		known = slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.ID == source.ID })
+	case study.SourcePatch:
+		known = isPatch(s, source.ID)
+	case study.SourceField:
+		known = hasJSONField(t, raw, source.ID)
+	}
+	if !known {
+		t.Errorf("%s comes from %v, want a condition, a patch, or a field of the study", place, source)
+	}
+}
+
+func isPatch(s study.Study, id string) bool {
+	return slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return string(o.Patch) == id }) ||
 		slices.ContainsFunc(s.Faces, func(b study.PatchBinding) bool { return string(b.Patch) == id })
 }
 

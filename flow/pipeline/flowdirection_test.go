@@ -40,8 +40,8 @@ func TestFlowAgainstTheConditionsIsFailed(t *testing.T) {
 			t.Errorf("got the reason %q, want %q in it", last.Reason, want)
 		}
 	}
-	if last.SourceID != "inlet" {
-		t.Errorf("got the source %q, want the first condition, inlet", last.SourceID)
+	if !isCondition(last.Source, "inlet") {
+		t.Errorf("got the source %v, want the first condition, inlet", last.Source)
 	}
 	if got := valueOf(t, report, "volumeFlow.L0002"); got.Outcome != pipeline.Failed {
 		t.Errorf("got %+v, want the outcome Failed on the value", got)
@@ -52,7 +52,7 @@ func TestInflowAtAPressureOutletIsFailed(t *testing.T) {
 	pipe := newScriptedPipe(t, 1)
 	pipe.study.Conditions[0].Kind, pipe.study.Conditions[0].Value = study.ConditionPressureOutlet, study.Quantity{Value: 1, Unit: "Pa"}
 	last := expectStage(t, pipe.run(t, context.Background(), 1), pipeline.StageSolve, pipeline.Failed, "opening L0001")
-	if last.SourceID != "inlet" || strings.Contains(last.Reason, "L0002") {
+	if !isCondition(last.Source, "inlet") || strings.Contains(last.Reason, "L0002") {
 		t.Errorf("got %+v, want only the opening L0001 with its condition", last)
 	}
 }

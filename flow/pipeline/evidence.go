@@ -14,6 +14,7 @@ import (
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/foamlog"
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/study"
 )
 
 const (
@@ -77,7 +78,7 @@ func fatalReport(program string, fatal *foamlog.Fatal, folder string, sources ca
 	if fatal.File != "" {
 		reason += " in " + foamrun.CaseRelative(fatal.File, folder)
 	}
-	return StageReport{Outcome: Failed, Reason: reason + ": " + message, SourceID: nearestSource(fatal.File, folder, sources), Fatal: fatal}
+	return StageReport{Outcome: Failed, Reason: reason + ": " + message, Source: nearestSource(fatal.File, folder, sources), Fatal: fatal}
 }
 
 // judgeLastLines finds a failure without a fatal block. For a container engine
@@ -126,13 +127,13 @@ func lastLines(path string) ([]string, error) {
 }
 
 // nearestSource gives the source of the longest entry of the map that contains the
-// place, or "" when the map does not have the place.
-func nearestSource(file, folder string, sources casegen.SourceMap) string {
+// place, or nil when the map does not have the place.
+func nearestSource(file, folder string, sources casegen.SourceMap) *study.Source {
 	place := foamrun.CaseRelative(file, folder)
 	for ; place != "." && place != "/"; place = path.Dir(place) {
 		if source, found := sources[place]; found {
-			return source
+			return &source
 		}
 	}
-	return ""
+	return nil
 }

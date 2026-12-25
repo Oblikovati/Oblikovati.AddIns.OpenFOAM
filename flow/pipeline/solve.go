@@ -138,7 +138,7 @@ func (r *caseRun) regimeFault(ev SolveEvidence) flowFault {
 		return flowFault{}
 	}
 	first := findings[0]
-	return flowFault{first.Target, fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)}
+	return flowFault{conditionSource(first.Target), fmt.Sprintf("%s: opening %s: %s", first.Code, r.patchOf(first.Target), first.Message)}
 }
 
 // regimeFindings compares the flow of each opening with the limit for laminar flow.

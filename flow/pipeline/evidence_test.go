@@ -11,12 +11,16 @@ import (
 
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/foamrun"
+	"oblikovati.org/flow/flow/study"
 )
 
 func TestNearestSource(t *testing.T) {
-	sources := casegen.SourceMap{
+	sources := casegen.SourceMap{}
+	for place, id := range map[string]string{
 		"0/U/boundaryField/L0001": "inlet", "0/U/boundaryField/L00011": "other",
 		"system/snappyHexMeshDict": "mesh", "system/snappyHexMeshDict/geometry": "domain",
+	} {
+		sources[place] = study.Source{Kind: study.SourceField, ID: id}
 	}
 	const folder = "/home/ana/cases/S1"
 	for file, want := range map[string]string{
@@ -32,10 +36,18 @@ func TestNearestSource(t *testing.T) {
 		"system/controlDict":                                "",
 		"":                                                  "",
 	} {
-		if got := nearestSource(file, folder, sources); got != want {
+		if got := idOf(nearestSource(file, folder, sources)); got != want {
 			t.Errorf("got %q for %q, want %q", got, file, want)
 		}
 	}
+}
+
+// idOf is "" without a source.
+func idOf(source *study.Source) string {
+	if source == nil {
+		return ""
+	}
+	return source.ID
 }
 
 func judgeText(t *testing.T, text string, exit foamrun.Exit) StageReport {
@@ -44,7 +56,7 @@ func judgeText(t *testing.T, text string, exit foamrun.Exit) StageReport {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return judgeProgram(programEnd{program: "checkMesh", exit: exit, logPath: path}, "/cases/S1", casegen.SourceMap{"0/U": "inlet"})
+	return judgeProgram(programEnd{program: "checkMesh", exit: exit, logPath: path}, "/cases/S1", casegen.SourceMap{"0/U": {Kind: study.SourceCondition, ID: "inlet"}})
 }
 
 func TestJudgeProgram(t *testing.T) {
@@ -71,7 +83,7 @@ func TestJudgeProgram(t *testing.T) {
 			}
 		})
 	}
-	if got := judgeText(t, fatal, foamrun.Exit{Code: 1}); got.SourceID != "inlet" || got.Fatal == nil || got.Fatal.Line != 12 {
+	if got := judgeText(t, fatal, foamrun.Exit{Code: 1}); got.Source == nil || *got.Source != (study.Source{Kind: study.SourceCondition, ID: "inlet"}) || got.Fatal == nil || got.Fatal.Line != 12 {
 		t.Fatalf("got %+v, want the source inlet and the fatal block", got)
 	}
 }

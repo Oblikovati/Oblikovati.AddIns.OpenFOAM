@@ -127,7 +127,7 @@ func TestFatalPointsToTheCondition(t *testing.T) {
 		s.Log = "--> FOAM FATAL IO ERROR: (openfoam-2612)\nUnknown patchField type flowRate\n\nfile: 0/U/boundaryField/L0001 at line 40.\n\n    From somewhere\n\nFOAM exiting\n"
 	})
 	last := expectStage(t, pipe.run(t, context.Background(), 4), pipeline.StageDecompose, pipeline.Failed, "Unknown patchField type flowRate")
-	if last.SourceID != "inlet" || last.Fatal == nil {
+	if !isCondition(last.Source, "inlet") || last.Fatal == nil {
 		t.Fatalf("got %+v, want the source inlet and the fatal block", last)
 	}
 	if got := pipe.runner.Commands(); slices.ContainsFunc(got, func(c string) bool { return strings.Contains(c, "simpleFoam") }) {

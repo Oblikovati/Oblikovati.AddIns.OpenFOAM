@@ -229,7 +229,7 @@ func TestTurbulentFlowAfterTheSolveIsFailed(t *testing.T) {
 	changeSolverFiles(pipe, flowtest.OpeningFiles("L0001", 0.01, -flow))
 	changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, flow))
 	last := expectStage(t, pipe.run(t, context.Background(), 4), pipeline.StageSolve, pipeline.Failed, "regime.turbulent")
-	if last.SourceID != "inlet" || !strings.Contains(last.Reason, "L0001") {
+	if !isCondition(last.Source, "inlet") || !strings.Contains(last.Reason, "L0001") {
 		t.Fatalf("got %+v, want the source inlet and the patch L0001", last)
 	}
 }

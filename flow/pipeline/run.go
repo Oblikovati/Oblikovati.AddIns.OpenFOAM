@@ -115,7 +115,7 @@ func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scal
 }
 
 func (e Engine) newReport(s study.Study) Report {
-	return Report{StudyDigest: s.Digest(), RuntimeLabel: e.Runtime.Label(), Version: e.Runtime.Version(), Outcome: Failed}
+	return Report{Format: ReportFormat, StudyDigest: s.Digest(), RuntimeLabel: e.Runtime.Label(), Version: e.Runtime.Version(), Outcome: Failed}
 }
 
 func (e Engine) checkStart(scale float64, ranks int) error {

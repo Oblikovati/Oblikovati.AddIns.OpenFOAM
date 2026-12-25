@@ -130,20 +130,22 @@ func measureOpenings(s study.Study, snap domain.Snapshot) (OpeningSizes, error) 
 
 // studySources are the places that come from one field of the study.
 var studySources = SourceMap{
-	"constant/transportProperties":                                    "fluid",
-	"constant/triSurface/" + surfaceFile:                              "domain",
-	"constant/triSurface/" + featureFile:                              "domain",
-	"system/blockMeshDict":                                            "mesh",
-	"system/snappyHexMeshDict":                                        "mesh",
-	"system/snappyHexMeshDict/geometry":                               "domain",
-	"system/snappyHexMeshDict/castellatedMeshControls/maxGlobalCells": "mesh.maxCells",
-	"system/snappyHexMeshDict/castellatedMeshControls/locationInMesh": "openings",
-	"system/snappyHexMeshDict/addLayersControls":                      "mesh.layers",
-	"system/snappyHexMeshDict/addLayersControls/expansionRatio":       "mesh.layerGrowth",
-	"system/meshQualityDict":                                          "mesh",
-	"system/controlDict/endTime":                                      "stop.maxIterations",
-	"system/fvSolution/SIMPLE/residualControl":                        "stop.residualTarget",
+	"constant/transportProperties":                                    fieldSource("fluid"),
+	"constant/triSurface/" + surfaceFile:                              fieldSource("domain"),
+	"constant/triSurface/" + featureFile:                              fieldSource("domain"),
+	"system/blockMeshDict":                                            fieldSource("mesh"),
+	"system/snappyHexMeshDict":                                        fieldSource("mesh"),
+	"system/snappyHexMeshDict/geometry":                               fieldSource("domain"),
+	"system/snappyHexMeshDict/castellatedMeshControls/maxGlobalCells": fieldSource("mesh.maxCells"),
+	"system/snappyHexMeshDict/castellatedMeshControls/locationInMesh": fieldSource("openings"),
+	"system/snappyHexMeshDict/addLayersControls":                      fieldSource("mesh.layers"),
+	"system/snappyHexMeshDict/addLayersControls/expansionRatio":       fieldSource("mesh.layerGrowth"),
+	"system/meshQualityDict":                                          fieldSource("mesh"),
+	"system/controlDict/endTime":                                      fieldSource("stop.maxIterations"),
+	"system/fvSolution/SIMPLE/residualControl":                        fieldSource("stop.residualTarget"),
 }
+
+func fieldSource(name string) study.Source { return study.Source{Kind: study.SourceField, ID: name} }
 
 // sourceMap leads from a place in the case to the part of the study that repairs it.
 func sourceMap(in Input) SourceMap {
@@ -157,18 +159,20 @@ func sourceMap(in Input) SourceMap {
 // addPatchSources gives the condition for the solver and the patch for the mesher,
 // because a condition does not change the mesh.
 func addPatchSources(sources SourceMap, s study.Study, patch study.PatchID) {
-	id, source := string(patch), string(patch)
+	id := string(patch)
+	mesher := study.Source{Kind: study.SourcePatch, ID: id}
+	source := mesher
 	if c, found := conditionOn(s, patch); found {
-		source = c.ID
+		source = study.Source{Kind: study.SourceCondition, ID: c.ID}
 	}
 	for _, field := range []string{velocityField, pressureField} {
 		sources["0/"+field+"/boundaryField/"+id] = source
 	}
 	const snappy = "system/snappyHexMeshDict/"
-	sources[snappy+"geometry/"+surfaceFile+"/regions/"+id] = id
-	sources[snappy+"castellatedMeshControls/refinementSurfaces/"+surfaceName+"/regions/"+id] = id
+	sources[snappy+"geometry/"+surfaceFile+"/regions/"+id] = mesher
+	sources[snappy+"castellatedMeshControls/refinementSurfaces/"+surfaceName+"/regions/"+id] = mesher
 	if !openingPatches(s)[patch] {
-		sources[snappy+"addLayersControls/layers/"+id] = id
+		sources[snappy+"addLayersControls/layers/"+id] = mesher
 		return
 	}
 	for _, monitor := range []string{pressureMonitor, flowMonitor, grossMonitor} {

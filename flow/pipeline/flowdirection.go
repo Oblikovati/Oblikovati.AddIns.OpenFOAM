@@ -24,7 +24,10 @@ const (
 
 // flowFault is a flow that the case is not correct for, and the condition that repairs
 // it. The reason is empty without a fault.
-type flowFault struct{ sourceID, reason string }
+type flowFault struct {
+	source *study.Source
+	reason string
+}
 
 // checkFlow uses the measured flow, because before the run nobody knows the flow through
 // an opening with a pressure. Only a flow that is Complete is evidence. The flow of a run
@@ -44,7 +47,7 @@ func (r *caseRun) checkFlow(report StageReport, ev SolveEvidence) StageReport {
 			continue
 		}
 		if report.Outcome == Complete {
-			return StageReport{Outcome: Failed, SourceID: fault.sourceID, Reason: fault.reason}
+			return StageReport{Outcome: Failed, Source: fault.source, Reason: fault.reason}
 		}
 		r.warnOfFlow(fault.reason, report.Outcome)
 	}
@@ -95,8 +98,8 @@ func reversedFlows(flows []openingFlow) flowFault {
 			continue
 		}
 		reasons = append(reasons, flow.reversal())
-		if fault.sourceID == "" {
-			fault.sourceID = flow.condition.ID
+		if fault.source == nil {
+			fault.source = conditionSource(flow.condition.ID)
 		}
 	}
 	if len(reasons) > 0 {

@@ -17,7 +17,7 @@ import (
 
 func completeReport() pipeline.Report {
 	return pipeline.Report{
-		StudyDigest: "d1", Fingerprint: "f1", RuntimeLabel: "native 2612 /opt/of", Version: foamrun.Version{API: 2612, Patch: 1},
+		Format: pipeline.ReportFormat, StudyDigest: "d1", Fingerprint: "f1", RuntimeLabel: "native 2612 /opt/of", Version: foamrun.Version{API: 2612, Patch: 1},
 		Stages: []pipeline.StageReport{{Stage: pipeline.StageMesh, Outcome: pipeline.Complete}},
 		Values: []pipeline.ReportedValue{{Name: "pressureDrop", Unit: "Pa", Definition: "inlet minus outlet", Value: 0.5, Outcome: pipeline.Complete}},
 		Mesh: foamlog.MeshReport{OK: true, Cells: 100, FailedChecks: []string{"***check"},
@@ -30,8 +30,8 @@ func completeReport() pipeline.Report {
 func failedReport() pipeline.Report {
 	fatal := &foamlog.Fatal{Kind: "FATAL IO ERROR", Message: "bad entry", File: "0/U", Line: 7}
 	return pipeline.Report{
-		StudyDigest: "d1", RuntimeLabel: "native 2612 /opt/of", Version: foamrun.Version{API: 2612},
-		Stages:  []pipeline.StageReport{{Stage: pipeline.StageSolve, Outcome: pipeline.Failed, Reason: "bad entry", SourceID: "inlet", Fatal: fatal}},
+		Format: pipeline.ReportFormat, StudyDigest: "d1", RuntimeLabel: "native 2612 /opt/of", Version: foamrun.Version{API: 2612},
+		Stages:  []pipeline.StageReport{{Stage: pipeline.StageSolve, Outcome: pipeline.Failed, Reason: "bad entry", Source: &study.Source{Kind: study.SourceCondition, ID: "inlet"}, Fatal: fatal}},
 		Outcome: pipeline.Failed,
 	}
 }
@@ -50,6 +50,18 @@ func TestReportJSON(t *testing.T) {
 		want, err := os.ReadFile(filepath.Join("testdata", "report-"+name+".json"))
 		if err != nil || got.String()+"\n" != string(want) {
 			t.Errorf("%s: %v\ngot  %s\nwant %s", name, err, got.String(), want)
+		}
+	}
+}
+
+func TestReportHasATypedSource(t *testing.T) {
+	for want, source := range map[string]*study.Source{
+		`"source":{"kind":"condition","id":"inlet"}`: {Kind: study.SourceCondition, ID: "inlet"},
+		`"source":null`: nil,
+	} {
+		raw, err := json.Marshal(pipeline.StageReport{Source: source})
+		if err != nil || !bytes.Contains(raw, []byte(want)) {
+			t.Errorf("got %s and the error %v, want %s in it", raw, err, want)
 		}
 	}
 }

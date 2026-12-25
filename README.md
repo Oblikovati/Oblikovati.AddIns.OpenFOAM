@@ -161,7 +161,7 @@ A face without a condition is a wall without slip. The value of a `flowRateInlet
 
 ## The Case Store
 
-`run` keeps one folder for each study ID. **A new run of the same ID replaces the folder.** The folder has the case, the logs, `postProcessing/`, and `flowReport.json`. A lock file `<study ID>.lock` beside it keeps a second run out.
+`run` keeps one folder for each study ID. **A new run of the same ID replaces the folder.** The folder has the case, the logs, `postProcessing/`, and `flowReport.json`. The report has the member `format`, at present 1. `sample` refuses a report with a different format: run the study again. In each stage, `source` is `null` or has the `kind` (`condition`, `patch`, or `field`) and the `id` of the part of the study that is the cause. A lock file `<study ID>.lock` beside it keeps a second run out.
 
 - **Two documents with the same study ID share one case folder**, and the run of the second document replaces the results of the first. Give each study its own `id`, also after you copy a study file, or use a different folder with `-store`.
 - **After a crash of `flowcase`, or after a kill, the solver continues** and uses the processor. The next `run` or `sample` of the same study in the same store ends it before it starts. Without this next command, it runs until its own end.

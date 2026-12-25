@@ -1,4 +1,5 @@
 {
+  "format": 1,
   "studyDigest": "d1",
   "fingerprint": "",
   "runtimeLabel": "native 2612 /opt/of",
@@ -11,7 +12,10 @@
       "stage": "Solve",
       "outcome": "Failed",
       "reason": "bad entry",
-      "sourceId": "inlet",
+      "source": {
+        "kind": "condition",
+        "id": "inlet"
+      },
       "fatal": {
         "kind": "FATAL IO ERROR",
         "message": "bad entry",

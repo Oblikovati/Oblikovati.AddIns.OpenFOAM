@@ -28,21 +28,27 @@ type ReportedValue struct {
 
 // StageReport is the outcome of one stage. Reason is empty only for Complete. It
 // starts with a code for a fault that has one: "leak" or "regime.turbulent".
-// SourceID is the condition, the patch, or the field of the study that repairs the
-// fault, as in casegen.SourceMap, and Fatal is the message of OpenFOAM.
+// Source is the condition, the patch, or the field of the study that repairs the
+// fault, and it is nil when no part of the study is the cause. Fatal is the message
+// of OpenFOAM.
 type StageReport struct {
-	Stage    string         `json:"stage"`
-	Outcome  Outcome        `json:"outcome"`
-	Reason   string         `json:"reason"`
-	SourceID string         `json:"sourceId"`
-	Fatal    *foamlog.Fatal `json:"fatal"`
+	Stage   string         `json:"stage"`
+	Outcome Outcome        `json:"outcome"`
+	Reason  string         `json:"reason"`
+	Source  *study.Source  `json:"source"`
+	Fatal   *foamlog.Fatal `json:"fatal"`
 }
+
+// ReportFormat is the number of the present form of a report. It changes when an
+// older reader or an older file does not fit.
+const ReportFormat = 1
 
 // Report is the result of a run. Its outcome is that of the last stage. DryPatches
 // are the faces that are not in the fluid, and Warnings are facts that do not change
 // the outcome. Fingerprint is empty for a run that got no snapshot. SurfaceCellM is
 // that of the case. The JSON names are a contract for scripts and for the add-in.
 type Report struct {
+	Format       int                `json:"format"`
 	StudyDigest  string             `json:"studyDigest"`
 	Fingerprint  string             `json:"fingerprint"`
 	RuntimeLabel string             `json:"runtimeLabel"`
@@ -93,9 +99,28 @@ func readReport(folder string) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("the study has no result of a run that came to its end, expected its report: %w", err)
 	}
+	report, err := decodeReport(raw)
+	if err != nil {
+		return Report{}, fmt.Errorf("report %s: %w, run the study again", path, err)
+	}
+	return report, nil
+}
+
+// decodeReport looks at the format first, because another format can also have other
+// types in its members.
+func decodeReport(raw []byte) (Report, error) {
+	var stored struct {
+		Format int `json:"format"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return Report{}, fmt.Errorf("%w: expected the JSON of a report", err)
+	}
+	if stored.Format != ReportFormat {
+		return Report{}, fmt.Errorf("the report has the format %d, expected %d", stored.Format, ReportFormat)
+	}
 	var report Report
 	if err := json.Unmarshal(raw, &report); err != nil {
-		return Report{}, fmt.Errorf("report %s: %w: expected the JSON of a report, run the study again", path, err)
+		return Report{}, fmt.Errorf("%w: expected the JSON of a report", err)
 	}
 	return report, nil
 }
@@ -182,6 +207,14 @@ func conditionOn(s study.Study, patch study.PatchID) study.Condition {
 		return study.Condition{}
 	}
 	return s.Conditions[i]
+}
+
+// conditionSource gives nil for a patch without a condition, whose ID is empty.
+func conditionSource(id string) *study.Source {
+	if id == "" {
+		return nil
+	}
+	return &study.Source{Kind: study.SourceCondition, ID: id}
 }
 
 // singlePath finds the inlet and the outlet of a study that has one of each.

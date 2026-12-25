@@ -13,6 +13,10 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
+func isCondition(source *study.Source, id string) bool {
+	return source != nil && *source == study.Source{Kind: study.SourceCondition, ID: id}
+}
+
 func TestMissingPatchFailsTheMesh(t *testing.T) {
 	for _, patches := range [][]string{{"F0001 3720", "L0001 222"}, {"F0001 3720", "L0001 222", "L0002 0"}} {
 		pipe := newScriptedPipe(t, 4)
@@ -20,8 +24,8 @@ func TestMissingPatchFailsTheMesh(t *testing.T) {
 			s.Files = map[string]string{"constant/polyMesh/boundary": flowtest.BoundaryFile(patches...)}
 		})
 		last := expectStage(t, pipe.run(t, context.Background(), 4), pipeline.StageMesh, pipeline.Failed, "L0002")
-		if last.SourceID != "outlet" {
-			t.Errorf("got the source %q, want outlet", last.SourceID)
+		if !isCondition(last.Source, "outlet") {
+			t.Errorf("got the source %v, want outlet", last.Source)
 		}
 	}
 }
@@ -34,8 +38,8 @@ func TestDryFaceIsNotAnError(t *testing.T) {
 	}
 	pipe.study.Conditions = append(pipe.study.Conditions, study.Condition{ID: "belt", Kind: study.ConditionSlipWall, Patch: "F0002"})
 	last := expectStage(t, pipe.run(t, context.Background(), 4), pipeline.StageMesh, pipeline.Failed, "belt")
-	if last.SourceID != "belt" {
-		t.Fatalf("got the source %q, want belt", last.SourceID)
+	if !isCondition(last.Source, "belt") {
+		t.Fatalf("got the source %v, want belt", last.Source)
 	}
 }
 

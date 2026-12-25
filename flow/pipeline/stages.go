@@ -146,7 +146,7 @@ func (r *caseRun) checkPatches(wet map[study.PatchID]bool) StageReport {
 	for i, patch := range missing {
 		names[i] = fmt.Sprintf("%s (condition %q)", patch, conditionOn(r.study, patch).ID)
 	}
-	return StageReport{Outcome: Failed, SourceID: conditionOn(r.study, missing[0]).ID,
+	return StageReport{Outcome: Failed, Source: conditionSource(conditionOn(r.study, missing[0]).ID),
 		Reason: "the mesh has no faces on " + strings.Join(names, ", ") + ", expected faces on each opening and on each face with a condition"}
 }
 

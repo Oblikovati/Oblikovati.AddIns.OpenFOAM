@@ -22,10 +22,10 @@ type File struct {
 }
 
 // SourceMap relates a place in the case, for example "0/U/boundaryField/F0003",
-// to the condition ID or the patch ID that it comes from. Other places, for example
+// to the condition or the patch that it comes from. Other places, for example
 // "system/controlDict/endTime", have the field of the study in the form of
 // study.Finding.Target. The place with the longest path is the nearest source.
-type SourceMap map[string]string
+type SourceMap map[string]study.Source
 
 // Case is all files of a case, their relation to the study, and the sizes of the
 // openings, which the checks after the solve need. ReferencePressurePa is the pressure
