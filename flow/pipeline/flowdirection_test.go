@@ -4,6 +4,7 @@ package pipeline_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -115,6 +116,12 @@ func branchPipe(t *testing.T) *scriptedPipe {
 	return pipe
 }
 
+// flowWarnings leaves out the space in front of an opening: the plate beside the pipe makes the
+// box of the part larger than the pipe.
+func flowWarnings(report pipeline.Report) []string {
+	return slices.DeleteFunc(slices.Clone(report.Warnings), func(w string) bool { return strings.HasPrefix(w, domain.CodeFrontInPart) })
+}
+
 // A flow below the permitted error of the mass balance has no known direction.
 func TestAFlowOfAboutZeroIsNotReversed(t *testing.T) {
 	for branch, want := range map[float64]pipeline.Outcome{0: pipeline.Complete, -0.004: pipeline.Complete, -0.02: pipeline.Failed} {
@@ -123,8 +130,8 @@ func TestAFlowOfAboutZeroIsNotReversed(t *testing.T) {
 		changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, (1-branch)*flowtest.PipeFlow))
 		changeSolverFiles(pipe, flowtest.OpeningFiles("L0003", 0, branch*flowtest.PipeFlow))
 		report := pipe.run(t, context.Background(), 1)
-		if report.Outcome != want || len(report.Warnings) != 0 {
-			t.Errorf("branch with %g of the flow: got %+v and the warnings %q, want %s", branch, lastStage(t, report), report.Warnings, want)
+		if warnings := flowWarnings(report); report.Outcome != want || len(warnings) != 0 {
+			t.Errorf("branch with %g of the flow: got %+v and the warnings %q, want %s", branch, lastStage(t, report), warnings, want)
 		}
 	}
 }
@@ -149,8 +156,9 @@ func TestLocalReverseFlowNeedsNoNetFlow(t *testing.T) {
 		changeSolverFiles(pipe, flowtest.OpeningFiles("L0003", 0, c.net*flowtest.PipeFlow))
 		changeSolverFiles(pipe, map[string]string{casegen.GrossFlowFile("L0003"): flowtest.MonitorFile(flowtest.PipeIterations, c.gross*flowtest.PipeFlow)})
 		report := pipe.run(t, context.Background(), 1)
-		warnings := strings.Join(report.Warnings, "\n")
-		if report.Outcome != pipeline.Complete || len(report.Warnings) != min(1, len(c.want)) || !strings.Contains(warnings, c.want) {
+		found := flowWarnings(report)
+		warnings := strings.Join(found, "\n")
+		if report.Outcome != pipeline.Complete || len(found) != min(1, len(c.want)) || !strings.Contains(warnings, c.want) {
 			t.Errorf("net %g and gross %g: got %s and the warnings %q, want Complete and %q", c.net, c.gross, report.Outcome, warnings, c.want)
 		}
 	}

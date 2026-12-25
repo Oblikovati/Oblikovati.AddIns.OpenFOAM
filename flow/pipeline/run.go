@@ -109,9 +109,17 @@ func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scal
 	if err != nil {
 		return report, err
 	}
-	report.SurfaceCellM = c.SurfaceCellM
+	report.SurfaceCellM, report.Warnings = c.SurfaceCellM, noticeTexts(c.Notices)
 	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
 	return keepReport(folder, run.stages(ctx)), nil
+}
+
+func noticeTexts(notices []study.Finding) []string {
+	var texts []string
+	for _, n := range notices {
+		texts = append(texts, n.Code+": "+n.Message)
+	}
+	return texts
 }
 
 func (e Engine) newReport(s study.Study) Report {

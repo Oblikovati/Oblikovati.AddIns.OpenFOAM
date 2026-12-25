@@ -30,7 +30,7 @@ func Size(s study.Study, surface domain.Surface, smallestOpeningM float64) (Sizi
 	if err := checkSizeInput(s, smallestOpeningM); err != nil {
 		return Sizing{}, err
 	}
-	size := Sizing{SurfaceM: smallestOpeningM / float64(s.Mesh.CellsAcrossOpening)}
+	size := Sizing{SurfaceM: SurfaceCellM(s.Mesh, smallestOpeningM)}
 	size.BackgroundM = math.Ldexp(size.SurfaceM, s.Mesh.SurfaceLevel)
 	size.FirstLayerM = firstLayer(s.Mesh, size.SurfaceM)
 	counts := backgroundCounts(surface, size.BackgroundM)
@@ -44,6 +44,14 @@ func Size(s study.Study, surface domain.Surface, smallestOpeningM float64) (Sizi
 		size.Counts[axis] = int(count)
 	}
 	return size, nil
+}
+
+// SurfaceCellM gives the edge of a cell at the surface, before the layers. It does not check the
+// request.
+//
+//	cellM := casegen.SurfaceCellM(s.Mesh, 0.010)
+func SurfaceCellM(mesh study.MeshRequest, smallestOpeningM float64) float64 {
+	return smallestOpeningM / float64(mesh.CellsAcrossOpening)
 }
 
 func checkSizeInput(s study.Study, smallestOpeningM float64) error {

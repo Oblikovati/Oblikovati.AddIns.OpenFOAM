@@ -120,6 +120,24 @@ func TestReportNamesItsSources(t *testing.T) {
 	}
 }
 
+// The part goes on in front of an opening. The values of the run are correct for the space
+// between the openings, so the outcome stays, and the user must know it.
+func TestReportHasTheNoticesOfTheCase(t *testing.T) {
+	pipe := newScriptedPipe(t, 1)
+	made, err := casegen.Generate(flowtest.PipeInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	made.Notices = []study.Finding{{Code: "opening.frontInPart", Target: "L0002", Message: "the space in front of L0002 is in the part"}}
+	report, err := pipe.engine.Execute(context.Background(), made, pipe.study, 1.3e-4, 1)
+	if err != nil || report.Outcome != pipeline.Complete {
+		t.Fatalf("got the outcome %s (%+v) and the error %v, want Complete", report.Outcome, report.Stages, err)
+	}
+	if want := []string{"opening.frontInPart: the space in front of L0002 is in the part"}; !slices.Equal(report.Warnings, want) {
+		t.Errorf("got the warnings %q, want %q", report.Warnings, want)
+	}
+}
+
 func TestFatalPointsToTheCondition(t *testing.T) {
 	pipe := newScriptedPipe(t, 4)
 	pipe.change("decomposePar", func(s *flowtest.Script) {

@@ -31,7 +31,8 @@ type SourceMap map[string]study.Source
 // openings, which the checks after the solve need. ReferencePressurePa is the pressure
 // that is 0 in the case: add it to each pressure that comes from a file of the solver.
 // Ranks is the number of processors that the case is made for. SurfaceCellM is the
-// size of the cells at the surface, before the layers.
+// size of the cells at the surface, before the layers. Notices are facts about the study that the
+// user must know and that do not stop a run.
 type Case struct {
 	Ranks               int
 	Files               []File
@@ -39,6 +40,7 @@ type Case struct {
 	Openings            OpeningSizes
 	ReferencePressurePa float64
 	SurfaceCellM        float64
+	Notices             []study.Finding
 }
 
 // OpeningSizes are the hydraulic diameter and the area of each opening. They are
