@@ -74,7 +74,7 @@ func (c codec) numbers(a vtkArray) ([]float64, error) {
 	case "ascii":
 		return parseASCII(a.Text)
 	case "binary":
-		return c.inline(a, withoutSpace(a.Text))
+		return c.inline(a.Type, withoutSpace(a.Text))
 	case "appended":
 		return c.appendedAt(a.Type, a.Offset)
 	}
@@ -101,7 +101,7 @@ func parseASCII(text string) ([]float64, error) {
 
 // inline decodes an inline array: the whole text is one base64 stream of the
 // byte count and the bytes.
-func (c codec) inline(a vtkArray, text string) ([]float64, error) {
+func (c codec) inline(kind, text string) ([]float64, error) {
 	raw, err := base64.StdEncoding.DecodeString(text)
 	if err != nil {
 		return nil, fmt.Errorf("block of %d characters, expected base64: %w", len(text), err)
@@ -110,19 +110,10 @@ func (c codec) inline(a vtkArray, text string) ([]float64, error) {
 		return nil, fmt.Errorf("block header of %d bytes, expected %d", len(raw), c.headerSize)
 	}
 	size, payload := c.unsigned(raw[:c.headerSize]), raw[c.headerSize:]
-	if size != uint64(len(payload)) && !overstatedByWriter(a, size, len(payload)) {
+	if size != uint64(len(payload)) {
 		return nil, fmt.Errorf("block header gives %d bytes, expected the %d bytes that follow", size, len(payload))
 	}
-	return c.convert(a.Type, payload)
-}
-
-// overstatedByWriter reports a defect of the OpenFOAM v2512 line and surface
-// writers, seen with the v2512 image: the header of an inline connectivity
-// array is the byte count times the size of one value. ParaView reads these
-// files because it takes only the values that it needs. The tuple count still
-// finds a short array. The v2612 source computes the header correctly.
-func overstatedByWriter(a vtkArray, size uint64, actual int) bool {
-	return a.Name == "connectivity" && size == uint64(actual)*uint64(numberTypes[a.Type].size)
+	return c.convert(kind, payload)
 }
 
 func (c codec) appendedAt(kind, offset string) ([]float64, error) {

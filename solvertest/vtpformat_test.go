@@ -44,8 +44,9 @@ func (a rawArray) byteCount(t *testing.T, headerType string) (named, present uin
 	return binary.LittleEndian.Uint64(header), uint64(len(raw) - size)
 }
 
-// TestByteCountOfBinaryConnectivity tells if this version needs the rule
-// overstatedByWriter of flow/vtp. When no version of the window needs it, delete it.
+// TestByteCountOfBinaryConnectivity fails when the header of a binary array of a
+// section or of a streamline file names a wrong number of bytes. flow/vtp refuses
+// such a file. OpenFOAM v2512 wrote such headers for connectivity.
 func TestByteCountOfBinaryConnectivity(t *testing.T) {
 	run := usualPipe(t, defaultCells)
 	ctx, cancel := testContext(t)
@@ -56,43 +57,36 @@ func TestByteCountOfBinaryConnectivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needed := false
 	for _, name := range []string{samples.Files["binary"], samples.Files["binary_lines"]} {
-		needed = checkByteCounts(t, filepath.Join(run.folder, filepath.FromSlash(name))) || needed
+		checkByteCounts(t, filepath.Join(run.folder, filepath.FromSlash(name)))
 	}
-	t.Logf("OpenFOAM %d: is the rule overstatedByWriter necessary: %t", testBench.runtime.Version().API, needed)
 }
 
-// isOverstated fails for a wrong number of bytes that the rule does not correct.
-func (a rawArray) isOverstated(t *testing.T, headerType string) bool {
+// check fails for a header that names a wrong number of bytes.
+func (a rawArray) check(t *testing.T, headerType string) {
 	t.Helper()
 	named, present := a.byteCount(t, headerType)
 	t.Logf("%s of %s: the header names %d bytes, and %d follow", a.Name, a.Type, named, present)
-	if named == present {
-		return false
+	if named != present {
+		t.Errorf("the array %s of %s has a header that names %d bytes, want the %d bytes that follow", a.Name, a.Type, named, present)
 	}
-	if valueBytes := map[string]uint64{"Int32": 4, "Int64": 8}[a.Type]; a.Name != "connectivity" || named != present*valueBytes {
-		t.Errorf("the array %s of %s has a different defect than the one of v2512", a.Name, a.Type)
-	}
-	return true
 }
 
-// checkByteCounts is true for a file whose connectivity needs the rule.
-func checkByteCounts(t *testing.T, path string) bool {
+// checkByteCounts checks the cell arrays of a file, which must have one connectivity.
+func checkByteCounts(t *testing.T, path string) {
 	t.Helper()
 	var file rawVTP
 	if err := xml.Unmarshal([]byte(readText(t, path)), &file); err != nil {
 		t.Fatal(err)
 	}
-	needed, connectivities := false, 0
+	connectivities := 0
 	for _, a := range append(file.Lines, file.Polys...) {
 		if a.Name == "connectivity" {
 			connectivities++
 		}
-		needed = a.isOverstated(t, file.HeaderType) || needed
+		a.check(t, file.HeaderType)
 	}
 	if connectivities != 1 {
 		t.Errorf("%s has %d connectivity arrays, want 1", path, connectivities)
 	}
-	return needed
 }

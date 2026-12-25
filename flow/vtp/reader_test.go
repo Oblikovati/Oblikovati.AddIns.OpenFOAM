@@ -364,20 +364,14 @@ func overstated(name string, factor int, values ...uint32) string {
 		base64.StdEncoding.EncodeToString(raw) + "</DataArray>"
 }
 
-// OpenFOAM v2512 writes the connectivity header as the byte count times 4.
-func TestOverstatedConnectivityHeaderOfOpenFOAM(t *testing.T) {
-	file := func(connectivity, offsets string) string {
-		return onePiece("NumberOfPoints='3' NumberOfLines='1'",
-			points("0 0 0 1 0 0 2 0 0")+"<Lines>"+connectivity+offsets+"</Lines>")
-	}
-	offsets := array("offsets", "1", "3")
-	poly := read(t, file(overstated("connectivity", 4, 0, 1, 2), offsets))
-	if !reflect.DeepEqual(poly.Lines, [][]int{{0, 1, 2}}) {
-		t.Errorf("lines = %v", poly.Lines)
-	}
-	assertError(t, file(overstated("connectivity", 4, 0, 1), offsets), "2 values")
-	assertError(t, file(overstated("connectivity", 3, 0, 1, 2), offsets), "bytes")
-	assertError(t, file(array("connectivity", "1", "0 1 2"), overstated("offsets", 4, 3)), "bytes")
+// A header that names a wrong number of bytes is damage, for each array and each
+// factor. OpenFOAM v2512 wrote 4 times the number for connectivity; no version of
+// the window does.
+func TestReadRefusesAWrongByteCount(t *testing.T) {
+	file := onePiece("NumberOfPoints='3' NumberOfLines='1'",
+		points("0 0 0 1 0 0 2 0 0")+"<Lines>"+overstated("connectivity", 4, 0, 1, 2)+
+			array("offsets", "1", "3")+"</Lines>")
+	assertError(t, file, "array connectivity", "gives 48 bytes", "the 12 bytes that follow")
 }
 
 func TestIntegerArraysInBinary(t *testing.T) {
