@@ -5,6 +5,7 @@ package picture_test
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestSurfaceIsInCentimetresAndPascal(t *testing.T) {
 	if low, high := span(surface[0].Coordinates, 0); low != 0 || math.Abs(high-10) > 1e-9 {
 		t.Errorf("got the surface from %g to %g along x, want 0 to 10 cm", low, high)
 	}
-	if values := surface[0].Scalars; !slices.Equal(values, falling(shape, 5, 1)) {
+	if values := surface[0].Scalars; !slices.EqualFunc(values, falling(shape, 5, 1), func(a, b float64) bool { return math.Abs(a-b) < 1e-6 }) {
 		t.Errorf("got the values %v, want those of the points in Pa", values)
 	}
 	if legend.ID != "flow.legend" || legend.Title != "Pressure, Pipe" || legend.Unit != "Pa" {
@@ -146,5 +147,24 @@ func TestSurfaceNeedsAShapeWithItsValues(t *testing.T) {
 	}
 	if _, _, err := picture.ResultSurface(vtp.PolyData{}, pressures(nil), picture.Budget); err == nil || !strings.Contains(err.Error(), "0 triangles") {
 		t.Errorf("got the error %v for an empty surface, want one with the number of triangles", err)
+	}
+}
+
+// The window reads the graphics before it draws the next frame. All digits of 88,000 triangles
+// are 4.9 MB, and the window then gave no answer for 0.6 s (measured in the desktop, 2026-12-25).
+func TestSurfaceHasNoDigitsThatTheWindowCannotShow(t *testing.T) {
+	shape := bore(t)
+	s := pressures(falling(shape, 1.0/3, 1.0/7))
+	graphics, _ := shown(t, shape, s)
+	surface := graphics.Nodes[0].Primitives[0]
+	for i, got := range slices.Concat(surface.Coordinates, surface.Scalars) {
+		if text := strconv.FormatFloat(got, 'e', -1, 64); len(strings.Trim(strings.Split(text, "e")[0], "-")) > len("1.234567") {
+			t.Fatalf("number %d is %s, want 7 digits or less", i, text)
+		}
+	}
+	for i, want := range s.Values {
+		if got := surface.Scalars[i]; math.Abs(got-want) > 1e-6*math.Abs(want) {
+			t.Fatalf("got the value %g at point %d, want %g", got, i, want)
+		}
 	}
 }

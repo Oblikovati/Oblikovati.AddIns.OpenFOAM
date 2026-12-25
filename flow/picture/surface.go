@@ -64,12 +64,24 @@ func checkValues(p vtp.PolyData, values []float64) error {
 }
 
 func colored(p vtp.PolyData, values []float64, colors string) wire.GraphicsPrimitive {
-	surface := wire.GraphicsPrimitive{Kind: "triangles", Scalars: values, MapperName: colors}
+	surface := wire.GraphicsPrimitive{Kind: "triangles", Scalars: shortened(values), MapperName: colors}
 	for _, point := range p.Points {
-		surface.Coordinates = append(surface.Coordinates, centimetres(point)...)
+		surface.Coordinates = append(surface.Coordinates, shortened(centimetres(point))...)
 	}
 	for _, corners := range p.Triangles {
 		surface.Indices = append(surface.Indices, corners[:]...)
 	}
 	return surface
+}
+
+// graphicsDigits is the precision of the numbers on the graphics card. The window stops while it
+// reads the graphics, and all digits of a large surface make this time a third longer.
+const graphicsDigits = 7
+
+func shortened(numbers []float64) []float64 {
+	short := make([]float64, len(numbers))
+	for i, number := range numbers {
+		short[i] = withDigits(number, graphicsDigits)
+	}
+	return short
 }

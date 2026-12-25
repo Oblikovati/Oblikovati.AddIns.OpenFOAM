@@ -40,9 +40,14 @@ func Legible(s Shown) Shown {
 }
 
 func referenceText(value float64) string {
-	rounded, err := strconv.ParseFloat(strconv.FormatFloat(value, 'g', referenceDigits, 64), 64)
-	if err != nil {
-		rounded = value
+	return strconv.FormatFloat(withDigits(value, referenceDigits), 'f', -1, 64)
+}
+
+// withDigits rounds a number to this number of digits.
+func withDigits(number float64, digits int) float64 {
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(number, 'g', digits, 64), 64)
+	if err != nil { // only an infinite result, which is no number for the window
+		return number
 	}
-	return strconv.FormatFloat(rounded, 'f', -1, 64)
+	return rounded
 }
