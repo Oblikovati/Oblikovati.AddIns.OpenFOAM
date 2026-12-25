@@ -55,9 +55,9 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 // that is nearest to the witness, and clearly nearer than the next one.
 //
 // The only hole of a face can move and grow, and the outline is the one different loop.
-// There is thus only a finding when the outline is clearly nearer to the witness than the
-// hole, or when the outline has almost the place and size of the witness and the hole has
-// not. This finds the two ends of a cylinder side that changed their numbers.
+// There is a finding when the outline is clearly nearer to the witness than the hole, or
+// when the outline has almost the place and size of the witness and the hole has not.
+// This finds most cases in which the two ends of a cylinder side changed their numbers.
 //
 // When the face has more or fewer holes than at that time, a different hole can have the
 // number, also when it is the nearest loop. The hole must then also have almost the same
@@ -74,17 +74,19 @@ func holeCount(loops [][]int) int { return max(len(loops)-1, 0) }
 // The outline is also a loop that can be the nearest one. On a curved face it can change
 // places with a hole (see BoundaryLoops).
 //
-// This check has limits, and TestCheckWitnessesHasItsStatedLimits shows each of them. A
-// wrong hole passes in these cases:
+// This check has limits, see TestCheckWitnessesHasItsStatedLimits. A wrong hole can pass
+// in these cases:
 //
 //   - A hole is removed and a different one is added, so the number of holes stays equal.
 //     The hole that then has the stored number passes by the rules above.
-//   - A cylinder side turns, its ends change their numbers, and the selected end is not
-//     clearly nearer to its old place than the other end.
+//   - A cylinder side turns, or the selected end of a short or wide one becomes larger.
+//     The ends then change their numbers, and the selected end is not clearly nearer to
+//     the witness than the other end.
 //
 // The correct hole can also give a finding, and a new selection repairs it. For one hole
-// this occurs when the hole moves far along a narrow face, when a cylinder side moves far
-// along its axis, or when the outline gets the size that the hole had, as in a thin ring.
+// this can occur when the hole moves far along a narrow face, when a cylinder side moves
+// far along its axis or becomes more than two times as long at the selected end, or when
+// the outline gets the size that the hole had, as in a thin ring.
 //
 //	findings := domain.CheckWitnesses(s, snap)
 func CheckWitnesses(s study.Study, snap Snapshot) []study.Finding {

@@ -157,14 +157,14 @@ The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0
 
 A face without a condition is a wall without slip. The value of a `flowRateInlet` and of a `velocityInlet` must be above 0. A pressure can be below 0. Fluid must enter through each inlet and leave through each `pressureOutlet`: a result with the opposite direction is Failed with `flow.reversed`. A `movingWall` with a speed below 0 moves against its `direction`. The `direction` must be in the face, for example the axis of a bore. `check` has no snapshot and cannot see this; `export` and `run` refuse a different direction.
 
-The number of a hole comes from the sizes of all holes in the face, so a change of the part can give it to a different hole. When an opening has a `witness`, `export` and `run` compare it with the snapshot. They refuse the study with `opening.loopChanged` when the hole with this number is not there, or is not clearly the nearest one to the witness. When the face has a different number of holes than the witness, the hole must also have almost the same place and size: the limit is 10 % of the square root of its area. The only hole of a face can move and grow. It is refused only when the outline of the face is clearly nearer to the witness than the hole, or when the outline has almost the place and size of the witness and the hole has not. This finds the two ends of a cylinder side that changed their numbers. Loop 0 always passes.
+The number of a hole comes from the sizes of all holes in the face, so a change of the part can give it to a different hole. When an opening has a `witness`, `export` and `run` compare it with the snapshot. They refuse the study with `opening.loopChanged` when the hole with this number is not there, or is not clearly the nearest one to the witness. When the face has a different number of holes than the witness, the hole must also have almost the same place and size: the limit is 10 % of the square root of its area. If a face had and has one hole, this hole can move and grow. It is refused when the outline of the face is clearly nearer to the witness, or has almost its place and size and the hole has not. This finds most cases in which the two ends of a cylinder side changed their numbers. Loop 0 always passes.
 
-This check has limits. A wrong hole can pass in two cases. Examine the opening after such a change:
+This check has limits. A wrong hole can pass after these changes. Examine the opening, or select it again:
 
-- A hole is removed and a different one is added, so the number of holes stays equal. The hole that then has the stored number passes by the rules above.
-- A cylinder side turns, its ends change their numbers, and the selected end is not clearly nearer to its old place than the other end.
+- A hole is removed and a different one is added.
+- A cylinder side turns, or its selected end becomes larger while the side is short or wide.
 
-The correct hole can also be refused, and a new selection repairs this. For a face with one hole this occurs when the hole moves far along a narrow face, when a cylinder side moves far along its axis, or when the outline gets the size that the hole had, for example in a thin ring.
+The correct hole can also be refused. Select the opening again. For a face with one hole this can occur when the hole moves far along a narrow face, when a cylinder side moves far along its axis or becomes more than two times as long, or when the outline gets the size that the hole had, for example in a thin ring.
 
 **`snapshot.json`** has the facets of one body: `format` 1, `unit` `m`, `bodyKey`, and for each face its `key`, `vertices`, and `triangles`. Seen from outside the body, the corners of a triangle are counterclockwise. A cylinder or a cone can also have an `axis` with an `origin` in m and a `direction`. The check of a `movingWall` then uses the axis and not the facets.
 

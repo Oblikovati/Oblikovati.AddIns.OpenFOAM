@@ -267,6 +267,14 @@ func cylinderSide(lengthM float64, place func(domain.Point) domain.Point) domain
 	return placed(flowtest.FluidCylinder(0.010, lengthM, 16).Faces[0], place)
 }
 
+// widerEnd is a cylinder side whose end at x = lengthM is larger by a part.
+func widerEnd(diameterM, lengthM, part float64) domain.Face {
+	return placed(flowtest.FluidCylinder(diameterM, lengthM, 16).Faces[0], func(p domain.Point) domain.Point {
+		factor := 1 + part*p[0]/lengthM
+		return domain.Point{p[0], factor * p[1], factor * p[2]}
+	})
+}
+
 // turnedAround turns a part by 180 degrees around the z axis through a place on the x axis.
 func turnedAround(x float64) func(domain.Point) domain.Point {
 	return func(p domain.Point) domain.Point { return domain.Point{2*x - p[0], -p[1], p[2]} }
@@ -281,30 +289,22 @@ func alongXBy(distanceM float64) func(domain.Point) domain.Point {
 // for equal sizes, of their places. The selected end is the one at the larger x, as loop 1.
 // In each case it becomes loop 0, and the other end becomes loop 1.
 func TestWitnessFindsTheOtherEndOfACylinder(t *testing.T) {
-	largerBy := func(part float64) func(domain.Point) domain.Point {
-		return func(p domain.Point) domain.Point {
-			factor := 1 + part*p[0]/0.100
-			return domain.Point{p[0], factor * p[1], factor * p[2]}
-		}
-	}
 	// The part is on the negative side of the origin, from -120 mm to -20 mm.
 	left := alongXBy(-0.120)
-	for name, c := range map[string]struct {
-		lengthM     float64
-		before, now func(domain.Point) domain.Point
-	}{
-		"the selected end is 1 % larger":  {0.100, unturned, largerBy(0.01)},
-		"the selected end is 12 % larger": {0.100, unturned, largerBy(0.12)},
-		"turned around the selected end":  {0.100, unturned, turnedAround(0.100)},
-		"turned around the origin": {0.100, left,
-			func(p domain.Point) domain.Point { return turnedAround(0)(left(p)) }},
+	side := cylinderSide(0.100, unturned)
+	for name, c := range map[string]struct{ before, now domain.Face }{
+		"the selected end is 1 % larger":  {side, widerEnd(0.010, 0.100, 0.01)},
+		"the selected end is 12 % larger": {side, widerEnd(0.010, 0.100, 0.12)},
+		"turned around the selected end":  {side, cylinderSide(0.100, turnedAround(0.100))},
+		"turned around the origin": {cylinderSide(0.100, left),
+			cylinderSide(0.100, func(p domain.Point) domain.Point { return turnedAround(0)(left(p)) })},
 		// The ends are 0.80 and 0.95 mm from the witness, on two sides of it.
-		"short, and turned near the selected end": {0.00175, unturned, turnedAround(0.00135)},
+		"short, and turned near the selected end": {cylinderSide(0.00175, unturned), cylinderSide(0.00175, turnedAround(0.00135))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := studyOfHoles(t, cylinderSide(c.lengthM, c.before), 1)
-			expectChanged(t, s, cylinderSide(c.lengthM, c.before))
-			expectChanged(t, s, cylinderSide(c.lengthM, c.now), "L0001")
+			s := studyOfHoles(t, c.before, 1)
+			expectChanged(t, s, c.before)
+			expectChanged(t, s, c.now, "L0001")
 		})
 	}
 }
@@ -328,8 +328,12 @@ func TestCheckWitnessesHasItsStatedLimits(t *testing.T) {
 		"wrong and accepted, one hole for a different one":   {drilledPlate(10), smallHoleAtTheSide(), nil},
 		"wrong and accepted, one of three holes replaced":    {filled(t, fourHoles, 4), filled(t, fourHoles, 1), nil},
 		"wrong and accepted, turned around the origin":       {cylinderSide(0.100, unturned), cylinderSide(0.100, turnedAround(0)), nil},
+		"wrong and accepted, the end of a short side grew":   {widerEnd(0.010, 0.002, 0), widerEnd(0.010, 0.002, 0.30), nil},
+		"wrong and accepted, the end of a wide side grew":    {widerEnd(0.100, 0.020, 0), widerEnd(0.100, 0.020, 0.20), nil},
 		"correct and refused, moved along a long plate":      {longPlate(-0.140), longPlate(0.140), []string{"L0001"}},
 		"correct and refused, a cylinder that moved far":     {cylinderSide(0.100, unturned), cylinderSide(0.100, alongXBy(0.060)), []string{"L0001"}},
+		"correct and accepted, a cylinder of 220 mm":         {cylinderSide(0.100, unturned), cylinderSide(0.220, unturned), nil},
+		"correct and refused, a cylinder of 230 mm":          {cylinderSide(0.100, unturned), cylinderSide(0.230, unturned), []string{"L0001"}},
 		"correct and refused, a thin ring that became small": {ringEnd(10, 11), ringEnd(9, 10), []string{"L0001"}},
 	} {
 		t.Run(name, func(t *testing.T) { expectChanged(t, studyOfHoles(t, c.before, 1), c.now, c.want...) })
