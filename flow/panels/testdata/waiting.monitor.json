@@ -17,7 +17,7 @@
    "children": [
     {
      "id": "stage",
-     "text": "Pipe: waiting for the end of a different run"
+     "text": "Pipe: waiting for its start"
     },
     {
      "kind": 22,

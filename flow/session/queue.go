@@ -22,7 +22,7 @@ const (
 	failedStop  = "the run cannot stop"
 
 	sayRunsNow    = "This study runs now. You can stop it."
-	sayWaitsNow   = "This study waits for the end of a different run."
+	sayWaitsNow   = "The run of this study waits for its start."
 	sayStopsNow   = "The run of this study stops now. Wait for its end."
 	sayNoRun      = "No run of this study goes on."
 	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."

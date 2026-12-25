@@ -48,7 +48,7 @@ func TestMonitorIsTheGoldenOne(t *testing.T) {
 
 func TestMonitorTellsTheStageAsAText(t *testing.T) {
 	texts := map[string]string{
-		"waiting": "Pipe: waiting for the end of a different run", "meshing": "Pipe: Meshing",
+		"waiting": "Pipe: waiting for its start", "meshing": "Pipe: Meshing",
 		"solving": "Pipe: Solving, iteration 3 of at most 1 000", "failed": "Pipe: Failed, iteration 3 of at most 1 000",
 	}
 	for name, v := range monitorViews() {

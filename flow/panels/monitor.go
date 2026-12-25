@@ -76,7 +76,7 @@ func progressOf(v MonitorView) float64 {
 
 func monitorText(v MonitorView) string {
 	if v.Waiting {
-		return v.Study + ": waiting for the end of a different run"
+		return v.Study + ": waiting for its start"
 	}
 	text := v.Study + ": " + stageText(v.Stage)
 	if v.Iteration > 0 && v.Maximum > 0 {
