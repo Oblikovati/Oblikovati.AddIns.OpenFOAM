@@ -127,8 +127,11 @@ These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0. They are important for F1
 
 - Each pull request runs `make gate` and the race detector on Linux, and the unit tests and the library with its exports on macOS and Windows. A pull request from a fork gets no secret and no token that can write.
 - A release has the tag `api-vX.Y.Z`, belongs to exactly one commit, and has all six platforms. The checks and the solver tests on v2606 pass before it is public ([ADR-0017](../adr/0017-a-release-for-each-api-version-from-a-tool-in-go.md)).
+- Each release has its own version of Flow, so that the catalogue keeps the bundle for each older API.
+- Each bundle has the license texts of Flow, of the API module, and of Go.
+- A fault that is known before the long tests stops a release before them: a draft, a used version, a different API, or workflow files that differ from `main`.
 - Two builds of one commit with the same tools give the same bytes.
 - A release that failed does not start again without an end, and the error tells what to do.
 - A developer can do all steps on their computer without a change on GitHub (`make rehearse`).
 
-**State on 2026-12-25:** the workflow for pull requests runs on GitHub: `make gate`, the race detector, and the checks on macOS and Windows passed there for commit 4c4f6e0d. The tasks of a release came after this commit. The workflows for the solver tests and for a release did not run on GitHub yet, and the release is switched off. [RELEASING.md](../../RELEASING.md#what-is-not-proved) has the list of the parts that are not proved.
+**State on 2026-12-25:** the workflow for pull requests runs on GitHub: `make gate`, the race detector, and the checks on macOS and Windows passed there for commit 7a1a582d, which has the tasks of a release. The workflows for the solver tests and for a release did not run on GitHub yet, and the release is switched off. [RELEASING.md](../../RELEASING.md#what-is-not-proved) has the list of the parts that are not proved.

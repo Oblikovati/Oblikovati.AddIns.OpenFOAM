@@ -10,9 +10,12 @@ The desktop refuses an add-in that needs a newer API, and Oblikovati releases it
 - **All checks come before the publication:** the local gate, the race detector, the unit tests on macOS and Windows, and the solver tests on v2606. Nothing of a release is public before that.
 - **A release is complete or it does not exist.** All six platforms are necessary. A release that exists is never changed.
 - **`main` gets a new API version only after the release.** The bump is a commit on the branch `automation/api-vX.Y.Z`. After the release, `main` moves forward to this commit, never with force.
-- **A release that failed does not start again each hour.** The schedule stops when a run of the release failed on the same commit of `main` after the release of the API. A new commit on `main`, a new release of the API, or a person who starts the workflow makes a new attempt. A run that only waited, or that failed in its first job, does not count, because it did no part of a release.
+- **A release that failed does not start again each hour.** The schedule stops when a run of the release failed on the same commit of `main` after the release of the API. A new commit on `main`, a new release of the API, or a person who starts the workflow makes a new attempt. All attempts of all runs count, by the time when they started. An attempt that only waited, or that failed in its first job, does not count, because it did no part of a release.
 - **Nothing runs before a person sets the variable `FLOW_RELEASE_ENABLED`.**
-- **The catalogue is the last step, and nothing depends on it.** A server that does not answer must not make a complete release look like a failure.
+- **The catalogue is the last step, and nothing depends on it.** When the server does not answer, the run becomes red, so that a person sees it. The release stays complete and public.
+- **Each release has its own version of Flow in the manifest.** The catalogue has one entry for each version. The bump thus takes the next patch number that no release has, and the preflight refuses a version that is not higher than that of each release. The versions come from the manifest at the tag of each release.
+- **A release has the workflow files of `main`.** GitHub refuses a release on a commit with other ones, so the preflight refuses it before the long tests.
+- **Each bundle has the license texts of all its code:** of Flow, of the API module, and of Go, each in the version that made the library.
 - **Two builds of one commit are equal** when the tools are equal: fixed times and order in the bundle, and no path or build ID in the library. A person can thus check a release against its source.
 
 ## Considered Options

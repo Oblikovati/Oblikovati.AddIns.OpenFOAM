@@ -43,7 +43,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `tools/build` | the tasks of the checks and of a release: `go run ./tools/build help` |
 | `tools/build/program` | the only start of programs in the build, with an argument list. `programtest` has its fake |
 | `tools/build/platform` | the six platforms of a release, and the runner of GitHub for each |
-| `tools/build/addin` | builds a library, reads its exports from the file, and makes and reads a bundle. `librarytest` makes small libraries for tests |
+| `tools/build/addin` | builds a library, reads its exports from the file, and makes and checks a bundle with its license texts. `librarytest` makes small libraries for tests |
 | `tools/build/quality` | the limit of the duplication |
 | `tools/build/release` | the steps of a release: request, bump, preflight, publish, sync, catalogue, rehearsal |
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
