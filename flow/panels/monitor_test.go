@@ -49,7 +49,7 @@ func TestMonitorIsTheGoldenOne(t *testing.T) {
 func TestMonitorTellsTheStageAsAText(t *testing.T) {
 	texts := map[string]string{
 		"waiting": "Pipe: waiting for its start", "meshing": "Pipe: Meshing",
-		"solving": "Pipe: Solving, iteration 3 of at most 1 000", "failed": "Pipe: Failed, iteration 3 of at most 1 000",
+		"solving": "Pipe: Solving, iteration 3 of at most 1000", "failed": "Pipe: Failed, iteration 3 of at most 1000",
 	}
 	for name, v := range monitorViews() {
 		if got := controlOf(t, panels.Monitor(v).Controls, "stage").Text; got != texts[name] {

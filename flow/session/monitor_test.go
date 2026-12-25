@@ -98,7 +98,7 @@ func TestMonitorShowsTheFirstResiduals(t *testing.T) {
 		if len(series[1].Y) != 4 || series[1].X[3] != 4 || series[1].Y[3] != 0.5 {
 			t.Errorf("got the curve %+v, want 4 rows", series[1])
 		}
-		if text := b.monitored("stage").Text; text != "Pipe: Solving, iteration 4 of at most 2 000" {
+		if text := b.monitored("stage").Text; text != "Pipe: Solving, iteration 4 of at most 2000" {
 			t.Errorf("got the text %q", text)
 		}
 		lines := b.monitored("log").LogLines

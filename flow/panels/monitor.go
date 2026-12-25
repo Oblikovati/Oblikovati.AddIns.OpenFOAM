@@ -80,7 +80,8 @@ func monitorText(v MonitorView) string {
 	}
 	text := v.Study + ": " + stageText(v.Stage)
 	if v.Iteration > 0 && v.Maximum > 0 {
-		text += fmt.Sprintf(", iteration %s of at most %s", countText(v.Iteration), countText(v.Maximum))
+		// No space between the thousands: the window breaks the line there.
+		text += fmt.Sprintf(", iteration %d of at most %d", v.Iteration, v.Maximum)
 	}
 	return text
 }
