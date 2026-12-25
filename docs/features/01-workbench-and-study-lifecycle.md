@@ -48,7 +48,7 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- The tree shows a state for each node: complete, incomplete, error, or stale. The state has text and an icon, not only a color.
+- The tree shows a state for each node: complete, incomplete, warning, error, stale, or checking. The state has text and an icon, not only a color.
 - **Mesh** and **Solve** stay available when a check fails. They then open the first missing item and start no process.
 - Each check has a stable code, one sentence, and a target field. The automation interface gives the same list.
 
@@ -63,7 +63,7 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- After a model change, the add-in calculates the geometry fingerprint again on a worker. If it is different, results become **Stale** in the tree, in the legend title, and in the reported values.
+- After a model change, the add-in calculates the geometry fingerprint again on a worker, for each study with a result and not only for the selected one. Until then the result says **Checking**, and when the add-in cannot read the part it says **Not checked**. If the fingerprint is different, results become **Stale** in the tree, in the legend title, and in the reported values.
 - A change that does not alter the facets, for example a new color, does not make results stale.
 - A lost face key makes only its own condition incomplete. All other conditions stay valid. The add-in never binds a condition to a near face without the user.
 - Each study edit is one step in the undo history.

@@ -23,7 +23,7 @@ A digest of the facets and face keys that a **Case** was made from. A different 
 _Avoid_: Version, revision
 
 **Stale**:
-The state of results whose **Geometry Fingerprint** or **Flow Study** digest is not equal to the current one. Stale results stay visible and marked.
+The state of results whose **Geometry Fingerprint** or **Flow Study** digest is not equal to the current one. Stale results stay visible and marked. Before the add-in compared the present part, the results are **Checking**. When it could not read the part, they are **Not checked**.
 _Avoid_: Dirty, invalid, outdated
 
 ### Domain
@@ -33,7 +33,7 @@ The volume that the fluid fills. Its kind is **Internal**, **External**, or **Fl
 _Avoid_: Control volume, enclosure, region
 
 **Opening**:
-A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**. The face can be the one around the opening, or the wall of the channel that ends there. The add-in refuses a loop that cannot be an end of a channel, but it accepts a loop inside the part where the channel goes into a wider chamber.
+A closed boundary loop of a CAD face through which fluid enters or leaves an internal **Flow Domain**. The face can be the one around the opening, or the wall of the channel that ends there. The add-in refuses a loop that cannot be an end of a channel. It accepts a loop inside the part, for example where the channel goes into a wider chamber, and gives a warning when it finds free space in front of the **Lid** within the outer limits of the part.
 _Avoid_: Port (Generative uses this word), hole, vent
 
 **Lid**:

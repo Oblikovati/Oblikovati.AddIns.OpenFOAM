@@ -67,9 +67,11 @@ This study gives the pressure drop of water in a pipe.
 | Complete | The run came to its end, and its values are stable |
 | Not converged | The run came to its end, but its values are not reliable. The inspector tells the reason |
 | Diverged | The numbers of the solver grew without a limit. Do not use the values |
-| Stopped | You stopped the run, or the desktop or the add-in ended during it. Its values are not final |
+| Stopped | You stopped the run, or you closed the desktop or deactivated the add-in during it. Its values are not final |
 | Failed | The run gave no usable result. The inspector tells the reason |
 | Stale | The study or the part changed after the run. Solve again |
+| Checking | Flow compares the present part with the part of the run. Wait for the end of this check |
+| Not checked | Flow could not read the part, so it does not know if the result is for the present part. Do not rely on the values |
 
 - **A closed panel** comes back when you select **Open Flow workbench** again.
 - **One run at a time.** More runs wait in the order of their start.
@@ -88,12 +90,14 @@ This study gives the pressure drop of water in a pipe.
 - **One part.** Flow does not work on an assembly.
 - **The view shows only the pressure on the walls.** Velocity, sections, streamlines, and forces are not in the workbench. `flowcase sample` makes sections and streamlines.
 - A slip wall and a moving wall are only in the study file of `flowcase`. The workbench has no control for them.
-- **A narrow channel that goes into a wider chamber:** Flow also offers the rim between them as an opening, because the space opens there in the same way as outside the part. You see its lid and its arrow. Do not select it.
+- **An opening can be inside the part.** Where a narrow channel goes into a wider chamber, Flow also offers the rim between them as an opening. When you select it, the run has the flow up to this rim only, and it can still be Complete. Flow gives a warning in the panel of the new opening, in the tree, in the inspector, and at the result: "The space in front of this opening is within the outer limits of the part". The warning does not stop a run, and it has two limits:
+  - Flow looks at four points in front of the center of the lid, at most one diameter away. A step that is less deep than approximately 1/8 of the diameter gives no warning.
+  - A part with an inner side, for example an L, gives the warning although the opening is correct.
 - An opening needs one CAD face that has its complete rim: the face around it, or the wall in it. When both have two or more parts, Flow cannot close the opening.
 - **An exchanged hole can pass without a message.** When you remove the selected hole and add a different one, and the number of holes in the face stays equal, Flow can use the wrong hole. Examine the lids after such a change. The section [The Two Input Files](#the-two-input-files) has all rules of this check.
 - **Wait a moment before you save.** Flow puts a typed value into the document 0.4 s after the last key. A save before that does not have the last value. When you also close the document in this time, the value is lost without a message.
 - **After a crash of the desktop, the solver continues** and uses the processor, and the window does not show this. It runs until its own end, or until the next **Solve** of the same study. A normal close of the desktop ends the solver.
-- **Two copies of one document file have the same study IDs**, and thus share one case folder. The run of one replaces the result files of the other. A study that you copy in the workbench gets its own ID.
+- **Two copies of one document file have the same study IDs**, and thus share one case folder. The run of one replaces the result files of the other. **When you delete the study in one copy, the result files of the other are also gone.** Its reported values stay in its document. A study that you copy in the workbench gets its own ID.
 
 ### Systems
 
@@ -102,7 +106,7 @@ This study gives the pressure drop of water in a pipe.
 
 ## Versions
 
-The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 34 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and the 34 live tests of that time ([workbench](docs/verification/workbench.md)) passed on both. A newer live test for the warning about an opening inside the part also passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
 
 The workbench, `flowcase run`, and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
 

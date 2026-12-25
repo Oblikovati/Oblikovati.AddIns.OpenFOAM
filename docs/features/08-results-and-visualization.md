@@ -13,7 +13,7 @@
 ### Functional Requirements and Acceptance Criteria
 
 - Fields in M1: pressure, velocity magnitude, wall shear stress. More fields come with their physics.
-- The legend shows quantity, unit, range, study name, and outcome. A stale, stopped, or not converged result has this word in the legend.
+- The legend shows quantity, unit, range, study name, and outcome. A stale, stopped, or not converged result has this word in the legend, and so has a result that the add-in checks or could not check.
 - When the pressures differ by less than 1 % of their size, for example by 1 Pa at 101325 Pa, the legend shows the differences from the reference pressure, and its title names this pressure.
 - Colormaps: `obk.viridis` for magnitudes, `obk.plasma` for temperature, `obk.coolwarm` for signed values with the center at zero or at the reference.
 - A result is in the overlay lane of the view ([ADR-0015](../adr/0015-results-in-the-overlay-lane.md)). The add-in reduces a surface above the budget of 50,000 triangles ([ADR-0016](../adr/0016-budget-of-50000-triangles.md)) and says so. Numbers in the report always come from the complete data.

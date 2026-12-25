@@ -77,7 +77,7 @@ Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in
 
 - **Done** means that each acceptance criterion that belongs to the story has a test or a picture that somebody looked at. A story with one missing criterion is **partly done**.
 - The solver tests and the live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
-- The live tests used a test build of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
+- The live tests used private builds of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
 
 Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
 
@@ -87,9 +87,9 @@ Of the 79 stories, 12 are done, 32 are partly done, and 35 are not done.
 |---|---|---|
 | US-01.03 | More than one study in a part, a copy, a new name, and a question with the size of the results before a delete | `TestCopyIsIndependent`, `TestDeleteStudyWithResultsAsksFirst`, `TestQuestionBeforeADelete` (live) |
 | US-01.04 | The study and its reported values in the document. A save less than 0.4 s after a key does not have the last value | `TestSaveAndOpenKeepsTheValues` (live), `TestNewerBookIsNeverWritten` |
-| US-01.06 | **Stale** in the tree, the legend, and each row of the table | `TestChangedPartIsStale` (live), `TestNewColorIsNotStale`, `TestLostFaceIsAFindingOfItsOpening` |
+| US-01.06 | **Stale** in the tree for each study with a result, in the legend, and in each row of the table | `TestChangedPartIsStale` (live), `TestNewColorIsNotStale`, `TestLostFaceIsAFindingOfItsOpening` |
 | US-01.07 | Undo for each edit of a study | `TestUndoRestoresADeletedCondition`, `TestTypingMakesOneUndoStep` |
-| US-03.04 | One click on the end face or on the wall of a bore closes the opening | `TestFromAPartToAPressureDrop` (live), `TestOneClickClosesAPipeEnd`, `TestDividedEndFacesAreTheSameFlow` (solver) |
+| US-03.04 | One click on the end face or on the wall of a bore closes the opening. An opening that looks into the part gives a warning | `TestFromAPartToAPressureDrop` and `TestPortIntoAChamberIsTold` (live), `TestOneClickClosesAPipeEnd`, `TestDividedEndFacesAreTheSameFlow` (solver) |
 | US-03.06 | Conditions that are bound to face keys, and a witness for each opening. The [README](../../README.md#the-two-input-files) has the limits of the witness: a wrong hole can pass | `TestTwoHundredFacesKeepTheirArea` (solver), `TestWitnessFindsASwappedOrder` |
 | US-05.02 | An arrow with its value at each opening | `TestArrowsOfTheOpenings`, `TestMarksHaveLidsAndLabels`, live pictures |
 | US-05.03 | Each face without a condition is a wall without slip. The tree has their number, and a click highlights them | `TestEachFaceWithoutAConditionIsAWall`, `TestWallsNodeHighlightsTheDefaultWalls` |
