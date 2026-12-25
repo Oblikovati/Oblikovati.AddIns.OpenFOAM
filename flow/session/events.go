@@ -5,13 +5,14 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"oblikovati.org/api/wire"
 )
 
 // hostEvent is each event that Flow reads. The host sends all events to all add-ins.
 type hostEvent interface {
-	wire.CommandStartedEvent | wire.BrowserNodeEvent | wire.EnvironmentChangedEvent
+	wire.CommandStartedEvent | wire.EnvironmentChangedEvent
 }
 
 // workFor gives the work that an event asks for, and nil for an event that is not for Flow.
@@ -25,8 +26,6 @@ func (s *Session) workFor(raw []byte) (func(), error) {
 	switch head.Type {
 	case wire.EventCommandStarted:
 		return readEvent(raw, s.commandStarted)
-	case wire.EventBrowserNode:
-		return readEvent(raw, s.nodeUsed)
 	case wire.EventEnvironmentChanged:
 		return readEvent(raw, s.environmentChanged)
 	}
@@ -52,19 +51,12 @@ func (s *Session) commandStarted(e wire.CommandStartedEvent) func() {
 	return nil
 }
 
-// nodeUsed ignores the double click, because its first click was a select.
-func (s *Session) nodeUsed(e wire.BrowserNodeEvent) func() {
-	if e.Pane != treePane || e.Node != openNode || e.Gesture != "select" {
-		return nil
-	}
-	return s.request("the workbench cannot open", s.bench.open)
-}
-
 func (s *Session) environmentChanged(e wire.EnvironmentChangedEvent) func() {
 	return s.request("the workbench cannot follow the environment", func() error { return s.bench.follow(e.ID) })
 }
 
-// request makes work whose failure the user sees in the status bar.
+// request makes work whose failure the user sees in the status bar. The bar has one line, and
+// the first line of an error is its cause.
 func (s *Session) request(failure string, work func() error) func() {
 	return func() {
 		err := work()
@@ -72,7 +64,8 @@ func (s *Session) request(failure string, work func() error) func() {
 			return
 		}
 		s.deps.Log.Error(failure, "error", err)
-		if err := tell(s.bench.link, fmt.Sprintf("Flow: %s: %v", failure, err)); err != nil {
+		cause, _, _ := strings.Cut(err.Error(), "\n")
+		if err := tell(s.bench.link, fmt.Sprintf("Flow: %s: %s", failure, cause)); err != nil {
 			s.deps.Log.Error("the user did not get a message", "error", err)
 		}
 	}

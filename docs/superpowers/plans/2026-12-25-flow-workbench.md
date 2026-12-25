@@ -17,7 +17,7 @@
 - Module `oblikovati.org/flow`, `go 1.27.0`. The only dependency is `oblikovati.org/api v0.171.0`. Only `flow/hostlink`, `flow/hosttest`, `flow/panels`, `flow/picture`, `flow/session`, `livetest`, and the root package import it.
 - Each `.go` file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`. Copy no code from Elmer or CalculiX (GPL-2.0-only). Copy no code from Generative or OpenVSP; use their patterns only.
 - Functions 4–20 lines, files below 500 lines, at most 2 indentation levels, no `any`. A public function has a comment with one example. An error names the wrong value and the expected form.
-- No panel, no window, no dialog, no process, and no download at activation. Only the `Flow` browser pane appears.
+- No panel, no window, no dialog, no process, and no download at activation: no surface appears.
 - Host exports return at once. `Notify` and `Activate` never call the host on the calling thread and never wait.
 - Unit tests use no network, no OpenFOAM, no container, and no desktop: `make test`. Solver tests have the build tag `solvers`, live tests have the build tag `live`.
 - Coverage of `./flow/...` above 80 %, duplication below 3 %. `make gate` before each commit.
@@ -296,15 +296,15 @@ func (s *Session) Shutdown()          // ends runs, waits for all workers, remov
 func (s *Session) Settle()            // for tests: waits until the mailbox is empty and no short work runs
 ```
 
-- One goroutine reads the mailbox and owns the state. A worker gives its result back with a post to the mailbox. All goroutines are in one wait group. A post after the close returns false.
-- `Start` registers only the missing commands (`commands.list` first), the environment with the ribbon tab `Flow` and the exit label `Finish Flow`, and the pane `flow.tree` with one node `open` "Open Flow workbench". It registers a row "Open Flow workbench" in the context menu of the kind `document`.
-- `Flow.Open` (command, node, or menu) creates the windows, then activates the environment. `Flow.Finish` exits it and removes result graphics and legend. A `command.started` of a different add-in has no effect.
+- One goroutine reads the mailbox and owns the state. A worker gives its result back with a post to the mailbox. All goroutines start through `flow/guard` and are in one wait group. A panic stops Flow and not the desktop: the status bar shows "Flow stopped after an internal error. Deactivate and activate the add-in." A post after the close returns false.
+- `Start` registers only the missing commands (`commands.list` first), the environment with the ribbon tab `Flow` and the exit label `Finish Flow`, and a row "Open Flow workbench" in the context menu of the kind `document`. It makes no pane and no window ([ADR-0014](../../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)).
+- `Flow.Open` (command or menu) makes the pane `flow.tree` and the window `flow.inspector`, then activates the environment. When no part is active, it makes nothing and shows the status text "Open a part to use Flow." A second `Flow.Open` does nothing while the workbench is open. The tree shows one line "No study yet" until Task 9. `Flow.Finish` exits the environment and removes the pane, the inspector, the result graphics, and the legend. A `command.started` of a different add-in has no effect.
 - The user store root moves from `cmd/flowcase` to `pipeline.UserStoreRoot(goos string, env func(string) string) (string, error)`, so that both use one rule.
 - Manifest: `id com.oblikovati.flow`, `displayName Flow`, `version 0.1.0`, `license GPL-3.0-or-later`, `apiCompat 0.171`, `uiTier workbench`, and only the capabilities that the add-in uses. Icon: SVG 1.1, view box 32, no text element.
 - `Makefile`: `build` (header copied from the API module each time, `CGO_ENABLED=1 go build -buildmode=c-shared -o build/oblikovati-flow.so .`), `build-wasm`, `install ADDINS_DIR=<folder>` (no default folder), `test-race`. `gate` also runs `build` and `build-wasm`.
 - `flow/foamrun` does not compile for `js/wasm` today, because the process functions exist only for Unix and Windows. Add a file with the build tag for all other systems whose functions refuse with "A solve needs the desktop". `make gate` then also compiles `./flow/...` for `js/wasm` and for `windows`.
 - The browser build has the same session with a runner that refuses each program with "A solve needs the desktop".
-- [ ] **Step 1:** Failing tests: `TestStartShowsOnlyThePane` (no window, no dialog, no environment active, no probe call), `TestSecondStartRegistersNothingTwice`, `TestOpenAndFinish`, `TestNotifyNeverCallsTheHostOnItsThread` (the desk blocks each call; `Notify` returns in 50 ms), `TestShutdownRemovesEachSurface`, `TestShutdownWaitsForTheStart`, `TestAutomationWithoutASession`, manifest test (JSON is valid, ID equal to the constant).
+- [ ] **Step 1:** Failing tests: `TestStartShowsNothing` (no pane, no window, no dialog, no environment active, no probe call), `TestSecondStartRegistersNothingTwice`, `TestOpenNeedsAPart`, `TestOpenTwice`, `TestFinishRemovesTheSurfaces`, `TestOpenAfterFinish`, `TestSessionStopsAfterAPanic`, `TestNotifyNeverCallsTheHostOnItsThread` (the desk blocks each call; `Notify` returns in 50 ms), `TestShutdownRemovesEachSurface`, `TestShutdownWaitsForTheStart`, `TestAutomationWithoutASession`, manifest test (JSON is valid, ID equal to the constant).
 - [ ] **Step 2:** FAIL. **Step 3:** Implement.
 - [ ] **Step 4:** `make gate` and `make test-race` PASS. `nm -D build/oblikovati-flow.so` shows `ObkAddInId`, `ObkAddInManifest`, `ObkAddInApiMajor`, `ObkAddInApiMinor`, `ObkAddInActivate`, `ObkAddInDeactivate`, `ObkAddInNotify`, `ObkAddInAutomation`, `ObkFree`. Commit.
 
@@ -328,7 +328,7 @@ func (d *Desktop) SaveCloseOpen() uint64
 ```
 
 - `make test-live FLOW_DESKTOP=<program> FLOW_RUNTIME="<label>" [FLOW_LIVE_OUT=<folder>]` builds the add-in first. Without `FLOW_DESKTOP` the tests fail and say what is necessary. The harness does not start a display. `AGENTS.md` gives the command with the `tools/with-xvfb.sh` of the host and the software Vulkan driver.
-- [ ] **Step 1:** `TestAddInStartsQuietly`: `addins.list` has `com.oblikovati.flow` with `activated`, no dockable window of the add-in exists, pane `flow.tree` exists. `TestOpenWorkbench`: `commands.execute Flow.Open` shows the windows, picture `workbench`. `TestAttributesAreStillNotSaved`: writes an attribute, saves, opens; the test **passes** when the value is lost and fails with "the host saves attributes now: see ADR-0013" when it is kept. `TestRecordSurvives`: the same with the interest record, which must be kept.
+- [ ] **Step 1:** `TestAddInStartsQuietly`: `addins.list` has `com.oblikovati.flow` with `activated`, no dockable window and no browser pane of the add-in exists. `TestOpenWorkbench`: `commands.execute Flow.Open` shows the windows, picture `workbench`. `TestAttributesAreStillNotSaved`: writes an attribute, saves, opens; the test **passes** when the value is lost and fails with "the host saves attributes now: see ADR-0013" when it is kept. `TestRecordSurvives`: the same with the interest record, which must be kept.
 - [ ] **Step 2:** Run with the desktop. Expected: PASS. Look at each picture.
 - [ ] **Step 3:** `make gate`, commit.
 

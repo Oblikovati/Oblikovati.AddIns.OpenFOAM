@@ -8,14 +8,16 @@
 
 ### User Stories
 
-- **US-01.01:** As a designer, I want to open **Flow** from the environments list and leave it with **Finish Flow**, so that flow work feels like a part of Oblikovati and not like a different program.
+- **US-01.01:** As a designer, I want to open **Flow** from the menu of my part and leave it with **Finish Flow**, so that flow work feels like a part of Oblikovati and not like a different program.
 - **US-01.02:** As a designer, I want one tree, one inspector, and one bottom dock, so that I always know where to look.
 
 ### Functional Requirements and Acceptance Criteria
 
 - The add-in registers one Tier 4 parallel environment (`uiTier: workbench`). Ribbon order: Study, Domain & Fluid, Boundary Conditions, Mesh, Solve, Results & Probes, Finish.
+- The entry is the row **Open Flow workbench** in the context menu of the part in the Model browser, until the host draws the environments list and the ribbon of an add-in ([ADR-0014](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)). Without a part in front, nothing opens, and the status bar shows "Open a part to use Flow."
+- The tree and the inspector exist only while the workbench is open. **Finish Flow** removes them.
 - Dock budget is `1 + 1 + 1`: study tree (left), inspector (right), monitor and log (bottom).
-- Activation makes no dialog, no message, and no process start. The runtime search runs on a worker and shows its result only in the study tree.
+- Activation makes no pane, no window, no dialog, no message, and no process start. The runtime search runs on a worker and shows its result only in the study tree.
 - 3D picks use a task panel. Settings use a modal dialog. Each long operation has progress and a cancel control.
 - Icons are 3-layer SVG 1.1 files that are correct in the light and the dark theme.
 

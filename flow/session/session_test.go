@@ -20,7 +20,7 @@ const openStarted = `{"type":"command.started","command":"Flow.Open"}`
 // A call of the host on the thread of the test would thus wait without an end.
 func TestNotifyNeverCallsTheHostOnItsThread(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		desk := hosttest.NewDesk()
+		desk := deskWithAPart()
 		host := gatedHost{Caller: desk, gate: make(chan struct{})}
 		flow, _ := newSession(t, host)
 		begin := time.Now()
@@ -61,11 +61,11 @@ func TestShutdownRemovesEachSurface(t *testing.T) {
 	b.expectQuietLog()
 }
 
-// A pane that the host makes during the shutdown must not stay.
+// A menu row that the host makes during the shutdown must not stay.
 func TestShutdownWaitsForTheStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		desk := hosttest.NewDesk()
-		host := gatedHost{desk, wire.MethodBrowserSetPane, make(chan struct{})}
+		host := gatedHost{desk, wire.MethodUISetContextMenu, make(chan struct{})}
 		flow, _ := newSession(t, host)
 		flow.Start()
 		synctest.Wait()
@@ -79,15 +79,15 @@ func TestShutdownWaitsForTheStart(t *testing.T) {
 		}
 		close(host.gate)
 		<-ended
-		if _, shown := desk.Pane("flow.tree"); shown || count(desk.Calls(), wire.MethodBrowserSetPane) != 1 {
-			t.Errorf("got a pane after the shutdown, and the calls %q", desk.Calls())
+		if desk.ContextMenu("com.oblikovati.flow", "document") != nil || count(desk.Calls(), wire.MethodUISetContextMenu) != 2 {
+			t.Errorf("got a menu row after the shutdown, and the calls %q", desk.Calls())
 		}
 	})
 }
 
 func TestShutdownEndsWithAHostThatDoesNotAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		host := gatedHost{hosttest.NewDesk(), "browser.", make(chan struct{})}
+		host := gatedHost{hosttest.NewDesk(), "ui.", make(chan struct{})}
 		flow, log := newSession(t, host)
 		flow.Start()
 		synctest.Wait()
@@ -119,10 +119,10 @@ func TestShutdownEndsWithAHostThatCancelsEachCall(t *testing.T) {
 func TestStartRepeatsACancelledCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		desk := hosttest.NewDesk()
-		desk.FailNext(wire.MethodBrowserSetPane, "request was cancelled before execution")
+		desk.FailNext(wire.MethodUISetContextMenu, "request was cancelled before execution")
 		b := startOn(t, desk)
-		if _, shown := desk.Pane("flow.tree"); !shown {
-			t.Error("got no pane after a cancelled call")
+		if desk.ContextMenu("com.oblikovati.flow", "document") == nil {
+			t.Error("got no menu row after a cancelled call")
 		}
 		b.expectQuietLog()
 		b.flow.Shutdown()

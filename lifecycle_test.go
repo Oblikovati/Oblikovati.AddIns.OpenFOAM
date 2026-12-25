@@ -32,10 +32,7 @@ func newDesk() *hosttest.Desk {
 	return desk
 }
 
-func paneShown(desk *hosttest.Desk) bool {
-	_, shown := desk.Pane("flow.tree")
-	return shown
-}
+func menuShown(desk *hosttest.Desk) bool { return desk.ContextMenu(session.AddInID, "document") != nil }
 
 func TestAutomationWithoutASession(t *testing.T) {
 	flow := newAddIn(io.Discard)
@@ -65,7 +62,7 @@ func TestActivationHasOneSession(t *testing.T) {
 	}
 	flow.deactivate()
 	flow.deactivate()
-	if _, open := desk.Environment(); open || paneShown(desk) {
+	if _, open := desk.Environment(); open || menuShown(desk) {
 		t.Error("the workbench stays after the deactivation")
 	}
 	if log.Len() != 0 {
@@ -78,8 +75,8 @@ func TestActivationAfterADeactivation(t *testing.T) {
 	for range 2 {
 		flow.activate(desk)
 		flow.current.Settle()
-		if !paneShown(desk) {
-			t.Error("got no pane after the activation")
+		if !menuShown(desk) {
+			t.Error("got no menu row after the activation")
 		}
 		flow.deactivate()
 	}
@@ -293,7 +290,7 @@ func TestBrowserAddIn(t *testing.T) {
 }
 
 // The browser build holds a lock during Deactivate that each host call needs. A deactivation
-// that waits for a call thus never ends. The old session must also not touch the pane of the
+// that waits for a call thus never ends. The old session must also not touch the menu of the
 // next one.
 func TestBrowserDeactivationWaitsForNoCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -309,8 +306,8 @@ func TestBrowserDeactivationWaitsForNoCall(t *testing.T) {
 		}
 		close(bridge.gate)
 		time.Sleep(time.Hour)
-		if !paneShown(bridge.desk) {
-			t.Error("the second session has no pane")
+		if !menuShown(bridge.desk) {
+			t.Error("the second session has no menu row")
 		}
 		browser.Deactivate()
 	})

@@ -11,10 +11,12 @@ import (
 	"oblikovati.org/api/wire"
 )
 
+const partKind = "part"
+
 func (d *Desk) listDocuments(noArguments) (wire.ListDocumentsResult, error) {
 	result := wire.ListDocumentsResult{Documents: []wire.DocumentInfo{}}
 	for _, part := range d.documents {
-		result.Documents = append(result.Documents, wire.DocumentInfo{ID: part.id, Name: part.name, Type: "part", Visible: true, Active: part == d.active})
+		result.Documents = append(result.Documents, wire.DocumentInfo{ID: part.id, Name: part.name, Type: part.kind, Visible: true, Active: part == d.active})
 	}
 	return result, nil
 }
@@ -112,6 +114,9 @@ func (d *Desk) Undo() {
 func (d *Desk) activePart() (*openDocument, error) {
 	if d.active == nil {
 		return nil, errors.New("part: no active document")
+	}
+	if d.active.kind != partKind {
+		return nil, fmt.Errorf("the active document %q is of the type %s: expected a part", d.active.name, d.active.kind)
 	}
 	return d.active, nil
 }

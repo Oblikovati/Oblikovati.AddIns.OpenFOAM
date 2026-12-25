@@ -41,10 +41,11 @@ type Desk struct {
 	pick         *wire.BeginPickArgs // nil when the user picks nothing
 }
 
-// openDocument is a part with all that belongs to it.
+// openDocument is a document with all that belongs to it. Only a part has bodies.
 type openDocument struct {
 	id        uint64
 	name      string
+	kind      string // "part" or "assembly"
 	bodies    []deskBody
 	interests []types.DocumentInterestRecord
 	undo      [][]types.DocumentInterestRecord // the interests before each edit
@@ -126,15 +127,24 @@ func (d *Desk) change(edit func()) {
 //
 //	id := desk.AddPart("Pipe", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
 func (d *Desk) AddPart(name string, snap domain.Snapshot) uint64 {
-	id := uint64(0)
+	return d.addDocument(&openDocument{name: name, kind: partKind, bodies: []deskBody{newBody(solidBody, snap)}})
+}
+
+// AddAssembly opens a new assembly without parts and makes it the active document.
+//
+//	id := desk.AddAssembly("Pump")
+func (d *Desk) AddAssembly(name string) uint64 {
+	return d.addDocument(&openDocument{name: name, kind: "assembly"})
+}
+
+func (d *Desk) addDocument(added *openDocument) uint64 {
 	d.change(func() {
-		id = uint64(len(d.documents) + 1)
-		part := &openDocument{id: id, name: name, bodies: []deskBody{newBody(solidBody, snap)}, graphics: map[string]wire.SetClientGraphicsArgs{}}
-		d.documents = append(d.documents, part)
-		announce(d, documentEvent{Type: wire.EventDocumentCreated, Document: name, ID: id})
-		d.bringToFront(part)
+		added.id, added.graphics = uint64(len(d.documents)+1), map[string]wire.SetClientGraphicsArgs{}
+		d.documents = append(d.documents, added)
+		announce(d, documentEvent{Type: wire.EventDocumentCreated, Document: added.name, ID: added.id})
+		d.bringToFront(added)
 	})
-	return id
+	return added.id
 }
 
 // Activate makes a document the active one. It panics for an unknown document.

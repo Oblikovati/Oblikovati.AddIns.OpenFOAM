@@ -25,15 +25,15 @@ const (
 	commandOpen   = "Flow.Open"
 	commandFinish = "Flow.Finish"
 
-	openNode       = "open"
 	menuKind       = "document"
+	partType       = "part"
 	openLabel      = "Open Flow workbench"
 	finishLabel    = "Finish Flow"
 	inspectorWidth = 300 // pixels
 )
 
-// The live window does not draw a ribbon of an add-in, so the pane, the menu, and the header
-// of the inspector start the same commands (ADR-0014).
+// The live window does not draw a ribbon of an add-in, so the context menu of the part and the
+// header of the inspector start the same commands (ADR-0014).
 var flowCommands = []wire.CreateCommandArgs{
 	{
 		ID: commandOpen, DisplayName: openLabel, Tooltip: "Set up and run a flow study of this part",
@@ -56,15 +56,17 @@ type workbench struct {
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
 
-// registration gives the steps of the start. They do not depend on each other.
+// registration gives the steps of the start. They do not depend on each other. None of them
+// shows a surface: a pane that is made here floats over the Home page, or covers the Model
+// browser.
 func (w *workbench) registration() []func() error {
-	return []func() error{w.showPane, w.addCommands, w.addEnvironment, w.addMenu}
+	return []func() error{w.addMenu, w.addCommands, w.addEnvironment}
 }
 
 func (w *workbench) showPane() error {
 	_, err := w.link.Client().Browser().SetPane(wire.BrowserPaneSpec{
 		ID: treePane, Title: "Flow",
-		Nodes: []wire.BrowserNodeSpec{{ID: openNode, Label: openLabel, Tooltip: flowCommands[0].Tooltip}},
+		Nodes: []wire.BrowserNodeSpec{{ID: "empty", Label: "No study yet"}},
 	})
 	w.pane = w.pane || wasSent(err)
 	return err
@@ -106,16 +108,39 @@ func (w *workbench) addMenu() error {
 	return err
 }
 
-// open shows the window before it activates the environment, because the layout names it.
+// open enters the workbench. Only a part has a flow domain, so without one it shows nothing.
 func (w *workbench) open() error {
-	if err := w.showInspector(); err != nil {
+	if w.inside {
+		return nil
+	}
+	front, found, err := w.link.ActiveDocument()
+	if err != nil {
 		return err
 	}
-	if _, err := w.link.Client().UI().ActivateParallelEnvironment(environmentID); err != nil {
-		return err
+	if !found || front.Type != partType {
+		return tell(w.link, "Open a part to use Flow.")
 	}
-	w.inside = true
+	if err := w.enter(); err != nil {
+		return errors.Join(err, w.removeSurfaces())
+	}
 	return nil
+}
+
+// enter makes the surfaces before it activates the environment, because the layout names them.
+func (w *workbench) enter() error {
+	if err := w.showSurfaces(); err != nil {
+		return err
+	}
+	_, err := w.link.Client().UI().ActivateParallelEnvironment(environmentID)
+	w.inside = err == nil
+	return err
+}
+
+func (w *workbench) showSurfaces() error {
+	if err := w.showPane(); err != nil {
+		return err
+	}
+	return w.showInspector()
 }
 
 func (w *workbench) showInspector() error {
@@ -131,14 +156,16 @@ func (w *workbench) showInspector() error {
 }
 
 // finish leaves the environment only when it is that of Flow, because the host has one call
-// that ends the environment of each add-in.
+// that ends the environment of each add-in. After a refused exit the surfaces stay, because
+// the button to finish is on one of them.
 func (w *workbench) finish() error {
-	var exitErr error
 	if w.inside {
-		_, exitErr = w.link.Client().UI().ExitParallelEnvironment()
-		w.inside = exitErr != nil
+		if _, err := w.link.Client().UI().ExitParallelEnvironment(); err != nil {
+			return err
+		}
+		w.inside = false
 	}
-	return errors.Join(exitErr, w.hideResult())
+	return w.clear()
 }
 
 // follow takes the environment from the event of the host. A different program can also enter
@@ -150,9 +177,30 @@ func (w *workbench) follow(active string) error {
 		return nil
 	}
 	if w.inside {
-		return w.showInspector()
+		return w.showSurfaces()
 	}
-	return w.hideResult()
+	return w.clear()
+}
+
+// clear removes all that belongs to the open workbench.
+func (w *workbench) clear() error {
+	if !w.pane && !w.windowed {
+		return nil
+	}
+	return errors.Join(w.hideResult(), w.removeSurfaces())
+}
+
+func (w *workbench) removeSurfaces() error {
+	var windowErr, paneErr error
+	if w.windowed {
+		_, windowErr = w.link.Client().DockableWindows().Delete(inspectorWindow)
+		w.windowed = !wasSent(windowErr)
+	}
+	if w.pane {
+		_, paneErr = w.link.Client().Browser().DeletePane(treePane)
+		w.pane = !wasSent(paneErr)
+	}
+	return errors.Join(windowErr, paneErr)
 }
 
 // hideResult removes the colors and their legend from the active document. The host refuses
@@ -180,20 +228,11 @@ func tell(link hostlink.Link, text string) error {
 // made on the thread of the host, and Flow makes none there. Commands and the environment
 // stay, because the host has no call to remove them.
 func (w *workbench) remove() error {
-	var faults []error
-	if w.windowed {
-		faults = append(faults, w.finish())
-		_, err := w.link.Client().DockableWindows().Delete(inspectorWindow)
-		faults = append(faults, err)
-	}
+	faults := []error{w.finish(), w.clear()} // the second one is for a refused exit
 	if w.menu {
 		_, err := w.link.Client().UI().SetContextMenu(AddInID, menuKind, nil)
 		faults = append(faults, err)
+		w.menu = false
 	}
-	if w.pane {
-		_, err := w.link.Client().Browser().DeletePane(treePane)
-		faults = append(faults, err)
-	}
-	w.windowed, w.menu, w.pane = false, false, false
 	return errors.Join(faults...)
 }

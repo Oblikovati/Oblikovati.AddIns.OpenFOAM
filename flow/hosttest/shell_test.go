@@ -4,6 +4,7 @@ package hosttest_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"oblikovati.org/api/client"
@@ -98,5 +99,18 @@ func shellRefusals() []refusal {
 			}
 			return failure(c.Commands().Execute("Flow.Solve"))
 		}},
+	}
+}
+
+func TestDeskHasAnAssemblyWithoutBodies(t *testing.T) {
+	desk := hosttest.NewDesk()
+	id := desk.AddAssembly("Pump")
+	c := client.New(desk)
+	listed, err := c.Documents().List()
+	if err != nil || len(listed.Documents) != 1 || listed.Documents[0].Type != "assembly" || listed.Documents[0].ID != id {
+		t.Errorf("got the documents %+v and the error %v, want one assembly", listed, err)
+	}
+	if _, err := c.Body().List(); err == nil || !strings.Contains(err.Error(), "expected a part") {
+		t.Errorf("got the error %v, want one for the bodies of an assembly", err)
 	}
 }

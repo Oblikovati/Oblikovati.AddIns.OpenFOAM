@@ -123,7 +123,7 @@ func (a *addIn) automation(method string, req []byte) ([]byte, error) {
 }
 
 // cutLine passes calls to the host until it is cut. Without the cut, an abandoned session
-// could remove the pane of the session after it.
+// could remove the menu row of the session after it.
 type cutLine struct {
 	host client.Caller
 	cut  atomic.Bool

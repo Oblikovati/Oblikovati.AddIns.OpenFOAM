@@ -21,7 +21,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 - [0011 — Study in the Document, Cases in a User Store, and Runs with an Owner](../adr/0011-study-in-the-document-and-cases-in-a-user-store.md)
 - [0012 — Versioned Automation Methods for Hand-Offs between Add-Ins](../adr/0012-versioned-automation-for-hand-offs.md)
 - [0013 — Studies in a Document Interest Record](../adr/0013-studies-in-a-document-interest-record.md)
-- [0014 — Enter the Workbench from the Model Browser](../adr/0014-enter-the-workbench-from-the-browser.md)
+- [0014 — Enter the Workbench from the Menu of the Part](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)
 - [0015 — Results in the Overlay Lane, with a Budget of 100,000 Triangles](../adr/0015-results-in-the-overlay-lane.md)
 
 ---

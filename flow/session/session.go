@@ -66,8 +66,8 @@ func (s *Session) linkUntil(open, patience context.Context) hostlink.Link {
 	return newLink(hostLine{host: s.deps.Host, open: open, patience: patience, guard: s.guard})
 }
 
-// Start shows the pane and registers the commands and the environment. It returns at once,
-// and the work goes on in a goroutine. Call it one time.
+// Start registers the commands, the environment, and the menu row, and shows no surface. It
+// returns at once, and the work goes on in a goroutine. Call it one time.
 //
 //	flow.Start()
 func (s *Session) Start() {

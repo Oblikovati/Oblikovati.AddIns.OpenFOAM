@@ -5,7 +5,6 @@ package session_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
@@ -116,9 +115,13 @@ type bench struct {
 
 func newBench(t *testing.T) bench {
 	t.Helper()
+	return startOn(t, deskWithAPart())
+}
+
+func deskWithAPart() *hosttest.Desk {
 	desk := hosttest.NewDesk()
 	desk.AddPart("Pipe", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16))
-	return startOn(t, desk)
+	return desk
 }
 
 func startOn(t *testing.T, desk *hosttest.Desk) bench {
@@ -140,16 +143,6 @@ func (b bench) command(id string) {
 	b.flow.Settle()
 }
 
-func (b bench) node(pane, node, gesture string) {
-	b.Helper()
-	raw, err := json.Marshal(wire.BrowserNodeEvent{Type: wire.EventBrowserNode, Pane: pane, Node: node, Gesture: gesture})
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.flow.Notify(raw)
-	b.flow.Settle()
-}
-
 // drawResult puts a result with its legend into the view, as a run will do.
 func (b bench) drawResult() {
 	b.Helper()
@@ -166,6 +159,15 @@ func (b bench) expectOpen(want bool) {
 	environment, active := b.desk.Environment()
 	if active != want || want && environment.ID != "com.oblikovati.flow.workbench" {
 		b.Errorf("got the environment %q (active: %v), want the workbench active: %v", environment.ID, active, want)
+	}
+}
+
+func (b bench) expectSurfaces(want bool) {
+	b.Helper()
+	_, pane := b.desk.Pane("flow.tree")
+	_, window := b.desk.Window("flow.inspector")
+	if pane != want || window != want {
+		b.Errorf("got the pane: %v, and the inspector: %v, want both: %v", pane, window, want)
 	}
 }
 

@@ -11,28 +11,9 @@ import (
 	"oblikovati.org/api/types"
 	"oblikovati.org/api/wire"
 
+	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/hosttest"
 )
-
-func TestStartShowsOnlyThePane(t *testing.T) {
-	b := newBench(t)
-	pane, shown := b.desk.Pane("flow.tree")
-	if !shown || pane.Title != "Flow" || len(pane.Nodes) != 1 || pane.Nodes[0].ID != "open" || pane.Nodes[0].Label != "Open Flow workbench" {
-		t.Errorf("got the pane %+v, want one node to open the workbench", pane)
-	}
-	rows := []wire.ContextMenuItemSpec{{Label: "Open Flow workbench", CommandID: "Flow.Open"}}
-	if got := b.desk.ContextMenu("com.oblikovati.flow", "document"); !slices.Equal(got, rows) {
-		t.Errorf("got the menu rows %v, want %v", got, rows)
-	}
-	quiet := []string{wire.MethodCommandsList, wire.MethodCommandsCreate, wire.MethodBrowserSetPane, wire.MethodUIRegisterParallelEnvironment, wire.MethodUISetContextMenu}
-	for _, method := range b.desk.Calls() {
-		if !slices.Contains(quiet, method) {
-			t.Errorf("the start called %s, want only %q", method, quiet)
-		}
-	}
-	b.expectOpen(false)
-	b.expectQuietLog()
-}
 
 func TestStartRegistersOnlyTheMissingCommands(t *testing.T) {
 	desk := hosttest.NewDesk()
@@ -58,29 +39,6 @@ func TestSecondStartRegistersNothingTwice(t *testing.T) {
 	second.command("Flow.Open")
 	second.expectOpen(true)
 	second.expectQuietLog()
-}
-
-func TestOpenAndFinish(t *testing.T) {
-	for name, open := range map[string]func(b bench){
-		"command": func(b bench) { b.command("Flow.Open") },
-		"node":    func(b bench) { b.node("flow.tree", "open", "select") },
-		"menu":    func(b bench) { b.command(b.desk.ContextMenu("com.oblikovati.flow", "document")[0].CommandID) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			b := newBench(t)
-			open(b)
-			b.expectOpen(true)
-			window, exists := b.desk.Window("flow.inspector")
-			if !exists || !window.Visible || !slices.Equal(window.HeaderCommandIDs, []string{"Flow.Finish"}) {
-				t.Errorf("got the inspector %+v, want a visible one with the button to finish", window)
-			}
-			b.drawResult()
-			b.command("Flow.Finish")
-			b.expectOpen(false)
-			b.expectResult(false)
-			b.expectQuietLog()
-		})
-	}
 }
 
 // The live window does not draw these parts yet, but the contract has them (ADR-0014).
@@ -109,19 +67,6 @@ func TestWorkbenchFollowsTheContract(t *testing.T) {
 	}
 }
 
-// The user can close the window. The next open shows it again.
-func TestOpenShowsAClosedWindowAgain(t *testing.T) {
-	b := newBench(t)
-	b.command("Flow.Open")
-	if _, err := b.host.DockableWindows().SetVisible("flow.inspector", false); err != nil {
-		t.Fatal(err)
-	}
-	b.command("Flow.Open")
-	if window, _ := b.desk.Window("flow.inspector"); !window.Visible {
-		t.Error("the inspector is hidden after Flow.Open")
-	}
-}
-
 func TestOtherEventsHaveNoEffect(t *testing.T) {
 	b := newBench(t)
 	from := len(b.desk.Calls())
@@ -130,14 +75,13 @@ func TestOtherEventsHaveNoEffect(t *testing.T) {
 		`{"type":"command.ended","command":"Flow.Open","failed":false}`,
 		`{"type":"model.changed","document":"Pipe","changes":1}`,
 		`{"type":"ui.environmentChanged","environment":0}`,
+		`{"type":"browser.node","pane":"flow.tree","node":"empty","gesture":"select"}`,
 		`{"type":"future.event","command":"Flow.Open"}`,
 		`{}`,
 	} {
 		b.flow.Notify([]byte(raw))
 	}
-	b.node("generative.tree", "open", "select")
-	b.node("flow.tree", "study/S1", "select")
-	b.node("flow.tree", "open", "double") // the first click of the two was the select
+	b.flow.Settle()
 	if got := b.desk.Calls()[from:]; len(got) != 0 {
 		t.Errorf("got the calls %q, want none", got)
 	}
@@ -158,24 +102,6 @@ func TestDamagedEventIsLogged(t *testing.T) {
 	}
 }
 
-// The gallery of a later host, or a program, can also enter and leave the environment.
-func TestEnvironmentThatADifferentProgramUses(t *testing.T) {
-	b := newBench(t)
-	if _, err := b.host.UI().ActivateParallelEnvironment("com.oblikovati.flow.workbench"); err != nil {
-		t.Fatal(err)
-	}
-	b.flow.Settle()
-	if window, exists := b.desk.Window("flow.inspector"); !exists || !window.Visible {
-		t.Errorf("got the inspector %+v, want a visible one", window)
-	}
-	b.drawResult()
-	if _, err := b.host.UI().ExitParallelEnvironment(); err != nil {
-		t.Fatal(err)
-	}
-	b.flow.Settle()
-	b.expectResult(false)
-}
-
 func TestFinishKeepsTheEnvironmentOfAnotherAddIn(t *testing.T) {
 	b := newBench(t)
 	b.command("Flow.Open")
@@ -192,40 +118,160 @@ func TestFinishKeepsTheEnvironmentOfAnotherAddIn(t *testing.T) {
 	}
 }
 
-// The graphics of a document disappear with it.
-func TestFinishWithoutADocument(t *testing.T) {
-	b := startOn(t, hosttest.NewDesk())
-	b.command("Flow.Open")
-	b.command("Flow.Finish")
-	b.expectOpen(false)
+// A pane at the start floats over the ribbon while the Home page is there, and it covers the
+// Model browser while a document is open (ADR-0014).
+func TestStartShowsNothing(t *testing.T) {
+	b := newBench(t)
+	rows := []wire.ContextMenuItemSpec{{Label: "Open Flow workbench", CommandID: "Flow.Open"}}
+	if got := b.desk.ContextMenu("com.oblikovati.flow", "document"); !slices.Equal(got, rows) {
+		t.Errorf("got the menu rows %v, want %v", got, rows)
+	}
+	quiet := []string{wire.MethodCommandsList, wire.MethodCommandsCreate, wire.MethodUIRegisterParallelEnvironment, wire.MethodUISetContextMenu}
+	for _, method := range b.desk.Calls() {
+		if !slices.Contains(quiet, method) {
+			t.Errorf("the start called %s, want only %q", method, quiet)
+		}
+	}
+	b.expectSurfaces(false)
 	b.expectQuietLog()
 }
 
-func TestUserSeesWhyTheWorkbenchStaysClosed(t *testing.T) {
-	b := newBench(t)
-	b.desk.FailNext(wire.MethodUIActivateParallelEnvironment, "no answer")
-	b.command("Flow.Open")
-	if text := b.desk.StatusText(); !strings.Contains(text, "Flow") || !strings.Contains(text, "no answer") {
-		t.Errorf("got the status text %q, want the name of the add-in and the reason", text)
+func TestOpenShowsTheWorkbench(t *testing.T) {
+	for name, command := range map[string]func(b bench) string{
+		"command": func(bench) string { return "Flow.Open" },
+		"menu":    func(b bench) string { return b.desk.ContextMenu("com.oblikovati.flow", "document")[0].CommandID },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t)
+			b.command(command(b))
+			b.expectOpen(true)
+			b.expectSurfaces(true)
+			pane, _ := b.desk.Pane("flow.tree")
+			if pane.Title != "Flow" || len(pane.Nodes) != 1 || pane.Nodes[0].Label != "No study yet" {
+				t.Errorf("got the pane %+v, want one line", pane)
+			}
+			if window, _ := b.desk.Window("flow.inspector"); !window.Visible || !slices.Equal(window.HeaderCommandIDs, []string{"Flow.Finish"}) {
+				t.Errorf("got the inspector %+v, want a visible one with the button to finish", window)
+			}
+			b.expectQuietLog()
+		})
 	}
-	if !strings.Contains(b.log.String(), "no answer") {
-		t.Errorf("got the log %s, want the reason", b.log)
-	}
-	b.command("Flow.Open")
-	b.expectOpen(true)
 }
 
-// Without the pane the user cannot open the workbench, so a different fault must not stop it.
-func TestFailedRegistrationKeepsThePane(t *testing.T) {
+func TestOpenNeedsAPart(t *testing.T) {
+	assembly := hosttest.NewDesk()
+	assembly.AddPart("Pipe", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16))
+	assembly.AddAssembly("Pump")
+	for name, desk := range map[string]*hosttest.Desk{"no document": hosttest.NewDesk(), "an assembly in front": assembly} {
+		t.Run(name, func(t *testing.T) {
+			b := startOn(t, desk)
+			b.command("Flow.Open")
+			b.expectOpen(false)
+			b.expectSurfaces(false)
+			if text := desk.StatusText(); text != "Open a part to use Flow." {
+				t.Errorf("got the status text %q", text)
+			}
+			b.command("Flow.Finish")
+			b.expectQuietLog()
+		})
+	}
+}
+
+func TestOpenTwice(t *testing.T) {
+	b := newBench(t)
+	b.command("Flow.Open")
+	from := len(b.desk.Calls())
+	b.command("Flow.Open")
+	if got := b.desk.Calls()[from:]; !slices.Equal(got, []string{wire.MethodCommandsExecute}) {
+		t.Errorf("got the calls %q, want only the command of the test", got)
+	}
+}
+
+func TestFinishRemovesTheSurfaces(t *testing.T) {
+	b := newBench(t)
+	b.command("Flow.Open")
+	b.drawResult()
+	b.command("Flow.Finish")
+	b.expectOpen(false)
+	b.expectSurfaces(false)
+	b.expectResult(false)
+	if b.desk.ContextMenu("com.oblikovati.flow", "document") == nil {
+		t.Error("the way into the workbench is not there any more")
+	}
+	b.expectQuietLog()
+}
+
+func TestOpenAfterFinish(t *testing.T) {
+	b := newBench(t)
+	for range 2 {
+		b.command("Flow.Open")
+		b.expectOpen(true)
+		b.expectSurfaces(true)
+		b.command("Flow.Finish")
+		b.expectSurfaces(false)
+	}
+	b.expectQuietLog()
+}
+
+// When the host refuses the exit, the button to finish must stay.
+func TestRefusedFinishKeepsTheSurfaces(t *testing.T) {
+	b := newBench(t)
+	b.command("Flow.Open")
+	b.desk.FailNext(wire.MethodUIExitParallelEnvironment, "no answer")
+	b.command("Flow.Finish")
+	b.expectSurfaces(true)
+	b.command("Flow.Finish")
+	b.expectOpen(false)
+	b.expectSurfaces(false)
+}
+
+// The gallery of a later host, or a program, can also enter and leave the environment.
+func TestEnvironmentThatADifferentProgramUses(t *testing.T) {
+	b := newBench(t)
+	if _, err := b.host.UI().ActivateParallelEnvironment("com.oblikovati.flow.workbench"); err != nil {
+		t.Fatal(err)
+	}
+	b.flow.Settle()
+	b.expectSurfaces(true)
+	b.drawResult()
+	if _, err := b.host.UI().ExitParallelEnvironment(); err != nil {
+		t.Fatal(err)
+	}
+	b.flow.Settle()
+	b.expectResult(false)
+	b.expectSurfaces(false)
+}
+
+func TestFailedOpenLeavesNothing(t *testing.T) {
+	for _, method := range []string{wire.MethodBrowserSetPane, wire.MethodDockableWindowsSet, wire.MethodUIActivateParallelEnvironment} {
+		t.Run(method, func(t *testing.T) {
+			b := newBench(t)
+			b.desk.FailNext(method, "no answer")
+			b.command("Flow.Open")
+			b.expectOpen(false)
+			b.expectSurfaces(false)
+			if text := b.desk.StatusText(); !strings.HasPrefix(text, "Flow: ") || !strings.HasSuffix(text, "no answer") {
+				t.Errorf("got the status text %q, want the name of the add-in and the reason in one line", text)
+			}
+			if !strings.Contains(b.log.String(), "no answer") {
+				t.Errorf("got the log %s, want the reason", b.log)
+			}
+			b.command("Flow.Open")
+			b.expectOpen(true)
+			b.expectSurfaces(true)
+		})
+	}
+}
+
+// The row is the only way into the workbench, so a different fault must not stop it.
+func TestFailedRegistrationKeepsTheMenu(t *testing.T) {
 	desk := hosttest.NewDesk()
 	desk.FailNext(wire.MethodCommandsList, "no answer")
 	b := startOn(t, desk)
-	if _, shown := desk.Pane("flow.tree"); !shown {
-		t.Error("got no pane")
+	if desk.ContextMenu("com.oblikovati.flow", "document") == nil {
+		t.Error("got no menu row")
 	}
 	if !strings.Contains(b.log.String(), "no answer") {
 		t.Errorf("got the log %s, want the reason", b.log)
 	}
-	b.node("flow.tree", "open", "select")
-	b.expectOpen(true)
 }
