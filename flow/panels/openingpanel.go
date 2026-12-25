@@ -47,7 +47,7 @@ type LoopChoice struct {
 	DiameterMM float64
 	Center     domain.Point // in metres
 	Fault      string       // why the user cannot have it, or ""
-	// FrontInPart tells that the space in front of the opening is in the box of the part.
+	// FrontInPart tells that the part goes beyond the free space in front of the opening.
 	FrontInPart bool
 }
 
@@ -158,8 +158,8 @@ func (d OpeningDraft) frontIsInPart() bool {
 	return len(d.Loops) != 0 && d.Loops[d.Selected].Fault == "" && d.Loops[d.Selected].FrontInPart
 }
 
-// FirstLoop gives the best first choice: an opening at the outer limits of the part, then one
-// that the user can have, then the first one.
+// FirstLoop gives the best first choice: an opening that the user can have and that has no
+// warning about the space in front of it, then one that the user can have, then the first one.
 //
 //	draft.Selected = panels.FirstLoop(draft.Loops)
 func FirstLoop(loops []LoopChoice) int {

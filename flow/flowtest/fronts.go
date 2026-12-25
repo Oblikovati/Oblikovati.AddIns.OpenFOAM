@@ -2,7 +2,11 @@
 
 package flowtest
 
-import "oblikovati.org/flow/flow/domain"
+import (
+	"math"
+
+	"oblikovati.org/flow/flow/domain"
+)
 
 // SteppedSnapshot is a turned part of 30 mm with a port of 10 mm from x = 0 to 60 mm, which goes
 // into a chamber of 20 mm up to x = 100 mm. The rim of the face "step" is the end of the port and
@@ -20,7 +24,7 @@ func SteppedSnapshot(segments int) domain.Snapshot {
 
 // AngleSnapshot is an L of 40 mm by 40 mm with legs of 10 mm and a width of 30 mm. A square
 // channel of 10 mm goes through the upright leg, from the face "outside" to the face "inside".
-// The channel ends at the two faces, but the space in front of "inside" is in the box of the part.
+// The channel ends at the two faces, but the other leg goes beyond the space in front of "inside".
 //
 //	snap := flowtest.AngleSnapshot()
 func AngleSnapshot() domain.Snapshot {
@@ -33,6 +37,36 @@ func AngleSnapshot() domain.Snapshot {
 		plane("bottom", domain.Point{0, 0, 0}, domain.Point{0, 30, 0}, domain.Point{40, 30, 0}, domain.Point{40, 0, 0}),
 		plane("front", outline...), flippedFace(plane("back", movedY(outline, 30)...)),
 	}}
+}
+
+// Tilted turns a part around an axis through the origin. The axis can have each length above 0. A
+// part has the same openings in each direction, so each rule about them must give the same answer.
+//
+//	snap := flowtest.Tilted(flowtest.SteppedSnapshot(32), domain.Point{1, 2, 3}, 30)
+func Tilted(snap domain.Snapshot, axis domain.Point, degrees float64) domain.Snapshot {
+	faces := make([]domain.Face, len(snap.Faces))
+	for i, f := range snap.Faces {
+		faces[i] = f
+		faces[i].Vertices = make([]domain.Point, len(f.Vertices))
+		for j, v := range f.Vertices {
+			faces[i].Vertices[j] = turnedAround(axis, degrees*math.Pi/180, v)
+		}
+	}
+	snap.Faces = faces
+	return snap
+}
+
+// turnedAround uses the formula of Rodrigues.
+func turnedAround(axis domain.Point, rad float64, p domain.Point) domain.Point {
+	length := math.Hypot(math.Hypot(axis[0], axis[1]), axis[2])
+	u := domain.Point{axis[0] / length, axis[1] / length, axis[2] / length}
+	along := (u[0]*p[0] + u[1]*p[1] + u[2]*p[2]) * (1 - math.Cos(rad))
+	across := domain.Point{u[1]*p[2] - u[2]*p[1], u[2]*p[0] - u[0]*p[2], u[0]*p[1] - u[1]*p[0]}
+	var turned domain.Point
+	for i := range p {
+		turned[i] = p[i]*math.Cos(rad) + across[i]*math.Sin(rad) + u[i]*along
+	}
+	return turned
 }
 
 // plane is a flat face through corners in millimetres, counterclockwise from outside. Each corner

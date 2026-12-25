@@ -3,10 +3,29 @@
 package flowtest_test
 
 import (
+	"math"
 	"testing"
 
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
 )
+
+// 120 degrees around the diagonal puts x on y, y on z, and z on x. The first part stays as it is.
+func TestTiltedTurnsEachCornerOfACopy(t *testing.T) {
+	snap := flowtest.AngleSnapshot()
+	turned := flowtest.Tilted(snap, domain.Point{2, 2, 2}, 120)
+	for i, f := range flowtest.AngleSnapshot().Faces {
+		for j, v := range f.Vertices {
+			got := turned.Faces[i].Vertices[j]
+			if math.Abs(got[0]-v[2])+math.Abs(got[1]-v[0])+math.Abs(got[2]-v[1]) > 1e-15 {
+				t.Fatalf("got the corner %v for %v, want its numbers in the order z, x, y", got, v)
+			}
+			if snap.Faces[i].Vertices[j] != v {
+				t.Fatalf("got the corner %v in the first part, want %v as before", snap.Faces[i].Vertices[j], v)
+			}
+		}
+	}
+}
 
 func TestSteppedAndAngleFacetsAreClosedAndPointOutward(t *testing.T) {
 	area := func(diameterM float64) float64 { return polygonArea(diameterM, 32) }

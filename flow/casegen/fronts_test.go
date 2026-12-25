@@ -23,6 +23,7 @@ func between(snap domain.Snapshot, inlet, outlet string) study.Study {
 // front of one of them. The case thus tells it and is not refused.
 func TestCaseTellsThatThePartGoesOn(t *testing.T) {
 	stepped, angle, pipe := flowtest.SteppedSnapshot(32), flowtest.AngleSnapshot(), flowtest.PipeSnapshot(0.010, 0.014, 0.100, 32)
+	tiltedPipe, tiltedStep := flowtest.Tilted(pipe, domain.Point{0, 0, 1}, 30), flowtest.Tilted(stepped, domain.Point{1, 2, 3}, 30)
 	for name, c := range map[string]struct {
 		s    study.Study
 		snap domain.Snapshot
@@ -33,6 +34,9 @@ func TestCaseTellsThatThePartGoesOn(t *testing.T) {
 		"complete":       {between(stepped, "end-0", "end-1"), stepped, ""},
 		"inner side":     {between(angle, "outside", "inside"), angle, "L0002"},
 		"pipe":           {flowtest.PipeStudy(pipe), pipe, ""},
+		"tilted pipe":    {flowtest.PipeStudy(tiltedPipe), tiltedPipe, ""},
+		"tilted port":    {between(tiltedStep, "end-0", "step"), tiltedStep, "L0002"},
+		"tilted chamber": {between(tiltedStep, "end-0", "end-1"), tiltedStep, ""},
 	} {
 		in, err := casegen.NewInput(c.s, c.snap, 4)
 		if err != nil {

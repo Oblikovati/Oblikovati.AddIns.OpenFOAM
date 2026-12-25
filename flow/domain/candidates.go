@@ -21,7 +21,8 @@ type Candidate struct {
 	Opening   study.Opening
 	Lid       Face // empty with a Fault about the rim
 	DiameterM float64
-	// FrontRoomM is the free space in the part in front of the lid, see RoomsInFront, or 0.
+	// FrontRoomM is the free space in front of the lid that the part goes beyond, see
+	// RoomsInFront, or 0.
 	FrontRoomM float64
 	Fault      error // why it cannot be an opening, or nil
 }

@@ -148,8 +148,9 @@ func isFlatAngle(angle float64) bool { return min(angle, 2*math.Pi-angle) < flat
 //
 // The rule looks only at the angles. It thus also accepts a rim inside the part where a port goes
 // into a wider chamber: there the space opens in the same way as outside the part. RoomsInFront
-// finds the free space in front of such a rim, and the user gets a warning. It is no refusal,
-// because an opening at an inner side of a part, for example of an L, has the same space.
+// looks for free space in front of a rim that the part goes beyond, and the user gets a warning.
+// It is no refusal, because an opening at an inner side of a part, for example of an L, or beside
+// a feature that goes farther, has the same space. A very shallow step gives no warning.
 func (a rimAngles) isOpening() bool {
 	empty := a.own + a.other
 	return !a.isOnOwnFace() && !a.isOnNeighbour() && empty > math.Pi+convexAngle && empty < 2*math.Pi

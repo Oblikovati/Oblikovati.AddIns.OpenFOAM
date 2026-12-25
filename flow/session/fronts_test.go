@@ -52,10 +52,15 @@ func (b bench) expectNotice(want bool) {
 // Both ends of the port have one diameter. The end in the chamber is not the first choice, also
 // when it is the first one in the list.
 func TestFirstChoiceIsTheEndOfTheChannel(t *testing.T) {
+	upright := domain.Point{0, 0, 1}
 	for name, c := range map[string]struct {
 		snap  domain.Snapshot
 		first string // the number in the list
-	}{"port first": {hexStepped(), "1: "}, "chamber first": {mirrored(hexStepped()), "2: "}} {
+	}{
+		"port first": {hexStepped(), "1: "}, "chamber first": {mirrored(hexStepped()), "2: "},
+		"at 150 degrees": {flowtest.Tilted(hexStepped(), upright, 150), "2: "},
+		"at 210 degrees": {flowtest.Tilted(hexStepped(), upright, 210), "2: "},
+	} {
 		t.Run(name, func(t *testing.T) {
 			picking(t, c.snap, func(b bench) {
 				b.command("Flow.AddInlet")

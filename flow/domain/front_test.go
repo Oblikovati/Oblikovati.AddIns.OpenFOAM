@@ -48,19 +48,26 @@ func countersunk() domain.Snapshot {
 		turned("end-1", 100, 24, 100, 10), turned("bore", 100, 10, 1, 10))
 }
 
-// The corpus of the final review of plan 2a, and a part with an inner side.
-func TestOpeningWithThePartInFront(t *testing.T) {
-	for name, c := range map[string]struct {
-		snap            domain.Snapshot
-		openings, found []string
-	}{
+// frontPart is a part with its openings, and those that look into the part.
+type frontPart struct {
+	snap            domain.Snapshot
+	openings, found []string
+}
+
+// frontParts is the corpus of the final review of plan 2a, and a part with an inner side.
+func frontParts() map[string]frontPart {
+	return map[string]frontPart{
 		"pipe":        {flowtest.PipeSnapshot(0.010, 0.014, 0.100, 32), []string{"10 mm at 0", "10 mm at 100"}, nil},
 		"elbow":       {flowtest.ElbowSnapshot(0.010, 0.014, 0.020, 0.030, 32), nil, nil},
 		"stepped":     {flowtest.SteppedSnapshot(32), []string{"10 mm at 0", "10 mm at 60", "20 mm at 100"}, []string{"10 mm at 60"}},
 		"counterbore": {counterbored(5), []string{"10 mm at 100", "10 mm at 5", "20 mm at 0"}, []string{"10 mm at 5"}},
 		"countersink": {countersunk(), []string{"10 mm at 1", "10 mm at 100", "20 mm at 0"}, nil},
 		"angle":       {flowtest.AngleSnapshot(), []string{"10 mm at 0", "10 mm at 10"}, []string{"10 mm at 10"}},
-	} {
+	}
+}
+
+func TestOpeningWithThePartInFront(t *testing.T) {
+	for name, c := range frontParts() {
 		t.Run(name, func(t *testing.T) {
 			s, at := withAllOpenings(t, c.snap)
 			if got := slices.Sorted(maps.Values(at)); c.openings != nil && !slices.Equal(got, c.openings) {
@@ -79,6 +86,27 @@ func TestOpeningWithThePartInFront(t *testing.T) {
 		})
 	}
 }
+
+// The direction of a part in space changes nothing in it. The box of the part along the axes has
+// space in front of each real end when the part is not parallel to them.
+func TestTiltedPartHasTheSameFronts(t *testing.T) {
+	axes := []domain.Point{{0, 0, 1}, {0, 1, 0}, {1, 1, 1}, {-1, 2, 3}}
+	for name, c := range frontParts() {
+		t.Run(name, func(t *testing.T) {
+			s, _ := withAllOpenings(t, c.snap)
+			want := domain.RoomsInFront(s, c.snap)
+			for _, axis := range axes {
+				for _, degrees := range []float64{5, 12, 30, 45, 60, 90} {
+					if got := domain.RoomsInFront(s, flowtest.Tilted(c.snap, axis, degrees)); !maps.EqualFunc(got, want, isSameLength) {
+						t.Errorf("%g degrees around %v: got the rooms %v, want %v", degrees, axis, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func isSameLength(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 // The mesh has no cell in a gap that is smaller than one, so there is no flow to miss.
 func TestSpaceInFrontNeedsRoomForACell(t *testing.T) {
