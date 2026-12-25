@@ -13,7 +13,7 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
-// sampledMesh takes the openings from the mesh and the surface of the case, because
+// sampledMesh takes the openings and the walls from the mesh and the surface of the case, because
 // they are those of the result.
 func (r *caseRun) sampledMesh(solved Report) (casegen.SampledMesh, error) {
 	mesh := casegen.SampledMesh{Cells: solved.Mesh.Cells, SurfaceCellM: solved.SurfaceCellM}
@@ -25,8 +25,21 @@ func (r *caseRun) sampledMesh(solved Report) (casegen.SampledMesh, error) {
 	if err != nil {
 		return mesh, err
 	}
+	mesh.Walls = wetWalls(patches)
 	mesh.Openings, err = wetOpenings(patches, regions)
 	return mesh, err
+}
+
+// wetWalls are the faces of the part that have faces in the mesh. The others are outside the
+// fluid.
+func wetWalls(patches []PatchCount) []study.PatchID {
+	var walls []study.PatchID
+	for _, patch := range patches {
+		if id := study.PatchID(patch.Name); id.Kind() == study.PatchFace && patch.Faces > 0 {
+			walls = append(walls, id)
+		}
+	}
+	return walls
 }
 
 // wetOpenings are the openings that have faces in the mesh.

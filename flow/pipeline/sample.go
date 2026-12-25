@@ -16,7 +16,7 @@ import (
 	"oblikovati.org/flow/flow/vtp"
 )
 
-// Samples are the sections and the streamlines of one request, by their names. The
+// Samples are the sections, the streamlines, and the surfaces of one request, by their names. The
 // shapes have the raw fields of the files, as Sample tells. Files are the paths
 // relative to the case folder. Outcome is that of the run that made the result: a
 // sample is not better than its solve. Warnings name the lines that can be cut.
@@ -34,7 +34,7 @@ func (e SampleError) Error() string {
 	return fmt.Sprintf("%s: %s: %s", e.Report.Stage, e.Report.Outcome, e.Report.Text())
 }
 
-// Sample makes sections and streamlines from the last result of a study, without a
+// Sample makes sections, streamlines, and surfaces of patches from the last result of a study, without a
 // new solve. It waits for a run of the study. The result has one entry for each name
 // of the request, with lengths in m and the raw fields of the files: U is in m/s, and
 // p is the kinematic pressure in m²/s² relative to the reference pressure of the case.
@@ -189,22 +189,36 @@ func (s *sampling) prepare() error {
 // is no evidence for a result, so each name without one is in the error.
 func (s *sampling) read() (Samples, error) {
 	samples := Samples{Outcome: s.solved.Outcome, Files: map[string]string{}, Shapes: map[string]vtp.PolyData{}}
+	if err := errors.Join(s.readSurfaces(samples), s.readStreamlines(&samples)); err != nil {
+		return Samples{}, sampleFault(faulted("the program wrote no usable result for the request", err))
+	}
+	return samples, nil
+}
+
+func (s *sampling) readSurfaces(samples Samples) error {
 	var faults []error
 	for _, p := range s.request.Planes {
 		samples.Files[p.Name] = casegen.SectionFile(s.file, s.time, p.Name)
 		shape, err := s.section(p, samples.Files[p.Name])
 		samples.Shapes[p.Name], faults = shape, append(faults, err)
 	}
+	for _, p := range s.request.Patches {
+		samples.Files[p.Name] = casegen.PatchFile(s.file, s.time, p.Name)
+		shape, err := s.patches(p, samples.Files[p.Name])
+		samples.Shapes[p.Name], faults = shape, append(faults, err)
+	}
+	return errors.Join(faults...)
+}
+
+func (s *sampling) readStreamlines(samples *Samples) error {
+	var faults []error
 	for _, l := range s.request.Streamlines {
 		samples.Files[l.Name] = casegen.StreamlineFile(s.file, s.time, l.Name)
 		shape, err := s.streamlines(l, samples.Files[l.Name])
 		samples.Shapes[l.Name], faults = shape, append(faults, err)
 		samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
 	}
-	if err := errors.Join(faults...); err != nil {
-		return Samples{}, sampleFault(faulted("the program wrote no usable result for the request", err))
-	}
-	return samples, nil
+	return errors.Join(faults...)
 }
 
 // section refuses a plane without a surface. For a plane that does not touch the
@@ -216,6 +230,19 @@ func (s *sampling) section(p casegen.PlaneSample, name string) (vtp.PolyData, er
 	}
 	if err != nil {
 		return vtp.PolyData{}, fmt.Errorf("plane %q: %w", p.Name, err)
+	}
+	return shape, nil
+}
+
+// patches refuses a surface without a triangle. The request had only patches with faces, so
+// OpenFOAM did not make what it was asked for.
+func (s *sampling) patches(p casegen.PatchSample, name string) (vtp.PolyData, error) {
+	shape, err := s.shape(name)
+	if err != nil {
+		return vtp.PolyData{}, fmt.Errorf("patches %q: %w", p.Name, err)
+	}
+	if len(shape.Triangles) == 0 {
+		return vtp.PolyData{}, fmt.Errorf("patches %q: the file %s has 0 triangles, expected one or more", p.Name, name)
 	}
 	return shape, nil
 }

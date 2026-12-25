@@ -81,7 +81,7 @@ func TestSampleJSONNames(t *testing.T) {
 
 func TestSampleTakesMoreThanOnePlane(t *testing.T) {
 	b := newSolvedBench(t)
-	b.runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"a", "b"}, nil)
+	b.runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"a", "b"}, nil, nil)
 	b.expect(t, 0, `"name":"b"`, "", "sample", b.study, "-plane", "b:0.05,0,0:1,0,0", "-plane", "a:0.08,-1e-3,0:0,0,-2")
 	raw, err := filepath.Glob(filepath.Join(b.store, "S1", "system", "flowSample_*"))
 	if err != nil || len(raw) != 1 {
@@ -144,7 +144,7 @@ func TestSampleRefusesAPlaneInAnOpening(t *testing.T) {
 
 func TestSampleFaultsHaveTheCodeOfTheirOutcome(t *testing.T) {
 	b := newSolvedBench(t)
-	b.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, nil)
+	b.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, nil, nil)
 	b.expect(t, 6, `"error":`, `plane "mid"`, "sample", b.study, "-plane", midPlane)
 	watches := b.watches
 	b.runner.Scripts["postProcess"] = flowtest.Script{UntilCancel: true, AtStart: func(string) { b.signals <- syscall.SIGINT }}

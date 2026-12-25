@@ -4,6 +4,7 @@ package flowtest
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 const (
 	PipePlane       = "mid"
 	PipeStreamlines = "jet"
+	PipeWalls       = "walls"
 	PipePlaneArea   = 5e-5  // m²
 	PipePlaneSpeed  = 0.002 // m/s
 	PipeLineLength  = 0.1   // m, the longest of the two lines
@@ -23,20 +25,20 @@ const (
 // SampleScript is a postProcess that writes a result for each of the names, as
 // OpenFOAM does for a request file in system/. The time is that of PipeRunner.
 //
-//	runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"mid"}, nil)
-func SampleScript(planes, streamlines []string) Script {
+//	runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"mid"}, nil, nil)
+func SampleScript(planes, streamlines, patches []string) Script {
 	return Script{Log: completeLog, BeforeEnd: func(caseFolder string) {
 		requests, err := filepath.Glob(filepath.Join(caseFolder, "system", "flowSample_*"))
 		if err != nil || len(requests) == 0 {
 			panic(fmt.Sprintf("got the request files %q and the error %v, expected one or more", requests, err))
 		}
 		for _, path := range requests {
-			writeSamples(caseFolder, casegen.File{Path: "system/" + filepath.Base(path)}, planes, streamlines)
+			writeSamples(caseFolder, casegen.File{Path: "system/" + filepath.Base(path)}, planes, streamlines, patches)
 		}
 	}}
 }
 
-func writeSamples(caseFolder string, request casegen.File, planes, streamlines []string) {
+func writeSamples(caseFolder string, request casegen.File, planes, streamlines, patches []string) {
 	const time = "87"
 	files := map[string]string{}
 	for _, name := range planes {
@@ -44,6 +46,9 @@ func writeSamples(caseFolder string, request casegen.File, planes, streamlines [
 	}
 	for _, name := range streamlines {
 		files[casegen.StreamlineFile(request, time, name)] = TracksFile(PipeLineLength)
+	}
+	for _, name := range patches {
+		files[casegen.PatchFile(request, time, name)] = WallFile()
 	}
 	script := Script{Files: files}
 	if err := script.write(caseFolder, os.DevNull); err != nil {
@@ -62,6 +67,35 @@ func PlaneFile() string {
 			"<Polys>"+dataArray("connectivity", 1, "0 1 2")+dataArray("offsets", 1, "3")+"</Polys>"+
 			"<PointData>"+dataArray("p", 1, fmt.Sprint(half, half, half))+
 			dataArray("U", 3, fmt.Sprintf("%g 0 0 0 0 0 0 0 0", PipePlaneSpeed))+"</PointData>")
+}
+
+// The shape of WallFile.
+const (
+	wallRings, wallSides = 11, 8
+	wallRadius           = 0.005 // m
+)
+
+// WallFile is a VTP file with the bore of the pipe, which goes along x from 0 to
+// PipeLineLength. Its pressure falls from PipeInletPressure to 0 with x.
+//
+//	text := flowtest.WallFile()
+func WallFile() string {
+	var places, pressures, corners, ends strings.Builder
+	for i := range wallRings * wallSides {
+		part, angle := float64(i/wallSides)/(wallRings-1), 2*math.Pi*float64(i%wallSides)/wallSides
+		fmt.Fprintf(&places, "%g %g %g ", part*PipeLineLength, wallRadius*math.Cos(angle), wallRadius*math.Sin(angle))
+		fmt.Fprintf(&pressures, "%g ", (1-part)*PipeInletPressure)
+	}
+	squares := (wallRings - 1) * wallSides
+	for i := range squares {
+		next := i - i%wallSides + (i+1)%wallSides
+		fmt.Fprintf(&corners, "%d %d %d %d ", i, next, next+wallSides, i+wallSides)
+		fmt.Fprintf(&ends, "%d ", 4*(i+1))
+	}
+	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfPolys='%d'", wallRings*wallSides, squares),
+		"<Points>"+dataArray("Points", 3, places.String())+"</Points>"+
+			"<Polys>"+dataArray("connectivity", 1, corners.String())+dataArray("offsets", 1, ends.String())+"</Polys>"+
+			"<PointData>"+dataArray("p", 1, pressures.String())+"</PointData>")
 }
 
 // TracksFile is a VTP file with a line along x of a length in metres, and a line

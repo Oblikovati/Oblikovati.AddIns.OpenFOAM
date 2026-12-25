@@ -38,7 +38,7 @@ func PipeRunner(ranks int) *ScriptedRunner {
 		"decomposePar":   {Log: completeLog},
 		"simpleFoam":     {Log: SolverLog(true), Files: solverFiles(ranks)},
 		"reconstructPar": {Log: completeLog, Files: fields},
-		"postProcess":    SampleScript([]string{PipePlane}, []string{PipeStreamlines}),
+		"postProcess":    SampleScript([]string{PipePlane}, []string{PipeStreamlines}, []string{PipeWalls}),
 	}}
 }
 

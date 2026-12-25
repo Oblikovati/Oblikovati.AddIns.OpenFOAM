@@ -159,7 +159,7 @@ func TestSamplesHaveTheResultsAndTheirSource(t *testing.T) {
 // The seed set without an axis made a fatal block, no file, and the exit code 0.
 func TestSampleWithoutLinesIsAnError(t *testing.T) {
 	pipe := solvedPipe(t, 1)
-	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript([]string{flowtest.PipePlane}, nil)
+	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript([]string{flowtest.PipePlane}, nil, nil)
 	pipe.expectSampleFault(t, context.Background(), pipeline.Failed, `streamlines "jet"`)
 }
 
@@ -172,7 +172,7 @@ func TestStreamlinesWithoutALengthAreAnError(t *testing.T) {
 // OpenFOAM writes no file for a plane that does not touch the fluid (v2512).
 func TestPlaneOutsideTheFluidIsNamed(t *testing.T) {
 	pipe := solvedPipe(t, 1)
-	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, []string{flowtest.PipeStreamlines})
+	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, []string{flowtest.PipeStreamlines}, nil)
 	pipe.expectSampleFault(t, context.Background(), pipeline.Failed, `plane "mid"`, "touches the fluid")
 	pipe = solvedPipe(t, 1)
 	pipe.replaceSamples(t, "*/87/plane_mid.vtp", flowtest.TracksFile(1)) // a file without triangles

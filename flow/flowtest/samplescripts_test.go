@@ -33,6 +33,11 @@ func TestSampleFilesHaveTheirConstants(t *testing.T) {
 	if err != nil || slices.Max(speed.Values) != flowtest.PipePlaneSpeed {
 		t.Errorf("got the speeds %v and the error %v, want the largest %g", speed.Values, err, flowtest.PipePlaneSpeed)
 	}
+	walls := readSample(t, flowtest.WallFile())
+	pressure, err = walls.AreaMean("p")
+	if err != nil || math.Abs(pressure-flowtest.PipeInletPressure/2) > 1e-10 || len(walls.Triangles) == 0 {
+		t.Errorf("got the pressure %g on %d triangles of the walls and the error %v, want the middle of the drop", pressure, len(walls.Triangles), err)
+	}
 	tracks := readSample(t, flowtest.TracksFile(flowtest.PipeLineLength))
 	if got := tracks.LineLengths(); !slices.Equal(got, []float64{flowtest.PipeLineLength, 0}) {
 		t.Errorf("got the lengths %v, want %g and 0", got, flowtest.PipeLineLength)
@@ -49,8 +54,8 @@ func TestSampleScriptWritesEachRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	flowtest.SampleScript([]string{"a"}, []string{"b"}).BeforeEnd(folder)
-	for _, name := range []string{"flowSample_1/87/plane_a.vtp", "flowSample_2/87/plane_a.vtp", "sets/flowSample_1_b/87/track0.vtp"} {
+	flowtest.SampleScript([]string{"a"}, []string{"b"}, []string{"c"}).BeforeEnd(folder)
+	for _, name := range []string{"flowSample_1/87/plane_a.vtp", "flowSample_2/87/plane_a.vtp", "flowSample_1/87/patch_c.vtp", "sets/flowSample_1_b/87/track0.vtp"} {
 		if _, err := os.Stat(filepath.Join(folder, "postProcessing", filepath.FromSlash(name))); err != nil {
 			t.Error(err)
 		}
@@ -60,5 +65,5 @@ func TestSampleScriptWritesEachRequest(t *testing.T) {
 			t.Error("got no panic for a folder without a request")
 		}
 	}()
-	flowtest.SampleScript(nil, nil).BeforeEnd(t.TempDir())
+	flowtest.SampleScript(nil, nil, nil).BeforeEnd(t.TempDir())
 }
