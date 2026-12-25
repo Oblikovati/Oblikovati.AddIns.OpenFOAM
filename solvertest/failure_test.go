@@ -75,16 +75,7 @@ func firstLine(text string) string {
 // the mesher stops with "Unknown region name" and looks for no leak.
 func TestOpenEndLeaks(t *testing.T) {
 	c := pipeCase("leak", defaultCells, usualFacets, 1)
-	in, err := casegen.NewInput(c.study, c.snap, c.ranks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	outlet := &in.Surface.Regions[len(in.Surface.Regions)-1]
-	if outlet.Patch != "L0002" {
-		t.Fatalf("the last region is %s, want L0002", outlet.Patch)
-	}
-	outlet.Triangles = outlet.Triangles[:1]
-	run := c.execute(t, in, 1e-4, func(made casegen.Case) casegen.Case { return made })
+	run := c.execute(t, c.inputWithOpenOutlet(t), 1e-4, func(made casegen.Case) casegen.Case { return made })
 	run.mustBe(t, pipeline.Failed)
 	leakFile, named := strings.CutPrefix(run.lastReason(), "leak: ")
 	if !named {
@@ -95,6 +86,20 @@ func TestOpenEndLeaks(t *testing.T) {
 	if len(path.Points) == 0 {
 		t.Error("the leak path has no points")
 	}
+}
+
+func (c flowCase) inputWithOpenOutlet(t *testing.T) casegen.Input {
+	t.Helper()
+	in, err := casegen.NewInput(c.study, c.snap, c.ranks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outlet := &in.Surface.Regions[len(in.Surface.Regions)-1]
+	if outlet.Patch != "L0002" {
+		t.Fatalf("the last region is %s, want L0002", outlet.Patch)
+	}
+	outlet.Triangles = outlet.Triangles[:1]
+	return in
 }
 
 func readShape(t *testing.T, path string) vtp.PolyData {
@@ -112,18 +117,7 @@ func readShape(t *testing.T, path string) vtp.PolyData {
 func TestStopKeepsTheFields(t *testing.T) {
 	c := pipeCase("stopped", defaultCells, usualFacets, 1)
 	c.study.Stop.ResidualTarget, c.study.Stop.MaxIterations = 1e-30, 1_000_000
-	ctx, cancel := testContext(t)
-	defer cancel()
-	atStop := 0
-	stopAfter20 := func(_ string, iteration, _ int) {
-		if iteration >= 20 && atStop == 0 {
-			atStop = iteration
-			cancel()
-		}
-	}
-	run := c.runWith(t, stopAfter20, func(_ context.Context, e pipeline.Engine) (pipeline.Report, error) {
-		return e.Run(ctx, c.study, c.snap, c.ranks)
-	})
+	run, atStop := c.runUntil(t, 20)
 	run.mustBe(t, pipeline.Stopped)
 	if atStop == 0 {
 		t.Fatal("the run stopped at the time limit of the test, want a stop after 20 iterations")
@@ -133,8 +127,31 @@ func TestStopKeepsTheFields(t *testing.T) {
 	if last.iteration < atStop {
 		t.Errorf("the last result is of the iteration %d, want %d or more", last.iteration, atStop)
 	}
+	last.checkFields(t)
+}
+
+// runUntil stops the run as a user does, at the first progress from an iteration on. It
+// gives that iteration, or 0 when the run ended before it.
+func (c flowCase) runUntil(t *testing.T, iteration int) (run solved, atStop int) {
+	t.Helper()
+	ctx, cancel := testContext(t)
+	defer cancel()
+	stop := func(_ string, now, _ int) {
+		if now >= iteration && atStop == 0 {
+			atStop = now
+			cancel()
+		}
+	}
+	run = c.runWith(t, stop, func(_ context.Context, e pipeline.Engine) (pipeline.Report, error) {
+		return e.Run(ctx, c.study, c.snap, c.ranks)
+	})
+	return run, atStop
+}
+
+func (f timeFolder) checkFields(t *testing.T) {
+	t.Helper()
 	for _, field := range []string{"U", "p"} {
-		if info, err := os.Stat(filepath.Join(last.folder, field)); err != nil || info.Size() == 0 {
+		if info, err := os.Stat(filepath.Join(f.folder, field)); err != nil || info.Size() == 0 {
 			t.Errorf("the field %s is empty or absent: %v", field, err)
 		}
 	}

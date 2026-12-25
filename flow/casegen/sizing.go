@@ -79,17 +79,17 @@ func areaOf(surface domain.Surface) float64 {
 	return area
 }
 
-// bandCells is the number of cells of one level on a line through the surface.
+// BandCells is the number of cells of one level on a line through the surface.
 // It is a measured value: pipes with 4 to 48 cells across the bore and levels from
 // 1 to 6 gave 1.5 to 3.5 in OpenFOAM v2512 with the cellsBetweenLevels of this package.
 // An elbow gave 2.6 (solvertest, TestElbow).
-const bandCells = 4
+const BandCells = 4
 
 // estimateCells gives the largest number of cells that the mesher has at one
 // time. It is the sum of three parts:
 //
 //   - the background cells of the box,
-//   - for each level a band of bandCells at the surface, thus bandCells times the
+//   - for each level a band of BandCells at the surface, thus BandCells times the
 //     area divided by the area of a cell face,
 //   - the layer cells on all of the surface.
 //
@@ -102,7 +102,7 @@ func estimateCells(mesh study.MeshRequest, areaM2 float64, counts [3]float64, su
 	full, cells := box, box
 	for level := range mesh.SurfaceLevel {
 		full *= 8
-		cells += float64(bandCells * math.Ldexp(surfaceFaces, -2*level))
+		cells += float64(BandCells * math.Ldexp(surfaceFaces, -2*level))
 	}
 	return math.Ceil(min(cells, full) + float64(float64(mesh.Layers)*surfaceFaces))
 }

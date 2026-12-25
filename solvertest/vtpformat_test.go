@@ -63,6 +63,20 @@ func TestByteCountOfBinaryConnectivity(t *testing.T) {
 	t.Logf("OpenFOAM %d: is the rule overstatedByWriter necessary: %t", testBench.runtime.Version().API, needed)
 }
 
+// isOverstated fails for a wrong number of bytes that the rule does not correct.
+func (a rawArray) isOverstated(t *testing.T, headerType string) bool {
+	t.Helper()
+	named, present := a.byteCount(t, headerType)
+	t.Logf("%s of %s: the header names %d bytes, and %d follow", a.Name, a.Type, named, present)
+	if named == present {
+		return false
+	}
+	if valueBytes := map[string]uint64{"Int32": 4, "Int64": 8}[a.Type]; a.Name != "connectivity" || named != present*valueBytes {
+		t.Errorf("the array %s of %s has a different defect than the one of v2512", a.Name, a.Type)
+	}
+	return true
+}
+
 // checkByteCounts is true for a file whose connectivity needs the rule.
 func checkByteCounts(t *testing.T, path string) bool {
 	t.Helper()
@@ -72,18 +86,10 @@ func checkByteCounts(t *testing.T, path string) bool {
 	}
 	needed, connectivities := false, 0
 	for _, a := range append(file.Lines, file.Polys...) {
-		named, present := a.byteCount(t, file.HeaderType)
-		t.Logf("%s: %s of %s: the header names %d bytes, and %d follow", filepath.Base(path), a.Name, a.Type, named, present)
 		if a.Name == "connectivity" {
 			connectivities++
 		}
-		if named == present {
-			continue
-		}
-		needed = true
-		if valueBytes := map[string]uint64{"Int32": 4, "Int64": 8}[a.Type]; a.Name != "connectivity" || named != present*valueBytes {
-			t.Errorf("%s: the array %s of %s has a different defect than the one of v2512", path, a.Name, a.Type)
-		}
+		needed = a.isOverstated(t, file.HeaderType) || needed
 	}
 	if connectivities != 1 {
 		t.Errorf("%s has %d connectivity arrays, want 1", path, connectivities)

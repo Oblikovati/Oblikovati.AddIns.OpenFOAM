@@ -45,22 +45,26 @@ func runOnBench(m *testing.M) int {
 		return 1
 	}
 	fmt.Fprintf(os.Stderr, "solvertest: runtime %q, %s\n", chosen.Label(), evidenceNote(chosen.Version()))
-	folder, err := os.MkdirTemp("", "flow-solvertest-")
+	code, err := runInFolder(m, bench{ctx: ctx, runtime: chosen, window: window})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "solvertest: folder for the cases: %v\n", err)
-		return 1
-	}
-	store, err := prepareFolder(folder)
-	code := 1
-	if err == nil {
-		testBench = bench{ctx: ctx, runtime: chosen, window: window, store: store}
-		code = m.Run()
-	}
-	if err := errors.Join(err, os.RemoveAll(folder)); err != nil {
-		fmt.Fprintf(os.Stderr, "solvertest: case store: %v\n", err)
+		fmt.Fprintf(os.Stderr, "solvertest: folder of the cases: %v\n", err)
 		return 1
 	}
 	return code
+}
+
+// runInFolder removes the folder of all cases after the tests.
+func runInFolder(m *testing.M, b bench) (code int, err error) {
+	folder, err := os.MkdirTemp("", "flow-solvertest-")
+	if err != nil {
+		return 1, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(folder)) }()
+	if b.store, err = prepareFolder(folder); err != nil {
+		return 1, err
+	}
+	testBench = b
+	return m.Run(), nil
 }
 
 // prepareFolder also moves the temporary files into the folder. With a native runtime,

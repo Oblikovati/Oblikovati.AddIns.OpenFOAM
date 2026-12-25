@@ -21,7 +21,7 @@ make test-solvers FLOW_RUNTIME="<label>" FLOW_WINDOW=2512
 
 The second line permits a version outside the window for a development check. Without a label, the target fails and prints the labels of the installations on the computer.
 
-The runtime was the container image `opencfd/openfoam-default:latest`. All tests also passed with the native runtime, inside a container of the same image. The pressures, velocities, areas, and numbers of cells were the same for the two runtimes. An installation directly on a computer is not tested.
+The runtime was the container image `opencfd/openfoam-default:latest` with the digest `sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319`. All tests also passed with the native runtime, inside a container of the same image. The pressures, velocities, areas, and numbers of cells were the same for the two runtimes. An installation directly on a computer is not tested.
 
 ## Analytic Case
 
@@ -56,7 +56,7 @@ A pipe with all lengths × 0.1 and the velocity × 10 has the same Reynolds numb
 |---|---:|---:|---:|---:|---:|---:|
 | Small pipe | 12 | 23,124 | 1.93638 Pa | +1.04 % | 39.85 mm/s | -0.37 % |
 
-The differences are equal to those of the large pipe. Thus no limit in the case depends on the size of the part.
+The differences are equal to those of the large pipe. Thus no limit in the case depends on the size of the part, for a part 10 times smaller.
 
 ### Convergence with the Mesh
 
@@ -95,7 +95,17 @@ Each start point gives one long line and one very short line, thus the file has 
 
 ## Pipes with a Total Pressure at the Inlet
 
-The pipe is 100 mm long, and the outlet is at 0 Pa. The expected velocity comes from the correlation of Shah (1978) for the entry length of a round pipe with a uniform inlet, together with the pressure that becomes velocity. The mesh is the default mesh with 23,124 cells. All runs are Complete.
+The pipe is 100 mm long, and the outlet is at 0 Pa. The expected velocity U comes from the correlation of Shah (1978) for the entry length of a round pipe with a uniform inlet, together with the pressure that becomes velocity:
+
+```text
+total pressure = (density U² / 2) (1 + 4 x+ F)
+F  = 3.44/sqrt(x+) + (1.25/(4 x+) + 16 - 3.44/sqrt(x+)) / (1 + C/x+²)
+x+ = L / (D Re),  Re = U D / viscosity,  C = 0.00021
+```
+
+The paper itself was not read. A second source confirms the constant 3.44 and gives C = 2.12e-4. This value of C changes the expected velocities by 0.03 % or less.
+
+The mesh is the default mesh with 23,124 cells. All runs are Complete.
 
 | Total pressure | Reynolds number | Iterations | Expected mean velocity | Obtained | Difference |
 |---:|---:|---:|---:|---:|---:|
@@ -113,7 +123,7 @@ The elbow has a bore of 10 mm, a bend of 90° with a radius of 15 mm at the cent
 | Cells | | 24,198 |
 | Layers on the two legs and the bend | 3 of 3, limit 80 % | 3 of 3, 100 % of the thickness |
 | Largest number of cells during the mesher run | 111,005 (estimate) | 58,909 |
-| Cells of one level on a line through the surface (`bandCells`) | 4 (constant) | 2.55 |
+| Cells of one level on a line through the surface (`BandCells`) | 4 (constant) | 2.55 |
 | Area of the section in the bend | 7.854e-5 m² | 7.80056e-5 m² (-0.68 %) |
 | Pressure drop from the inlet to the outlet | 0.0713446 Pa (straight pipe of equal length) | 0.0719261 Pa (+0.82 %) |
 
@@ -140,6 +150,10 @@ The bore of the usual pipe is divided into many CAD faces, which continue each o
 | 1,000 | 24 | 1.6 mm × 2 mm | 1,000 | 6.4 % | 63 |
 
 The limit of 5 % is for the case with 200 faces. A face of the second case has only approximately 4 × 5 cells. Two of its 1,000 faces also have a warning about their layers.
+
+The engine makes the same comparison after each mesh run, for all openings and all walls. A difference of more than 5 % is a warning in the report, with the patch, its CAD face, and the two areas. The report lists the 10 worst patches and gives the number of all of them. The case with 1,000 faces has these warnings, and the case with 200 faces has none. The comparison needed 0.04 s for 1,000 faces, and the mesh run needed 17.8 s.
+
+A CAD face that goes through an opening is only in part at the fluid, and it takes a part of the opening. The engine does not compare such a face and such an opening. A test has a rod of 3 mm that comes out of the outlet: the side of the rod has 50 % of its CAD area in the mesh, the outlet has 90 %, and there is no warning about an area.
 
 These tests found a defect. The mesher did not move its points to the edge between two smooth faces, and areas were up to 17 % (200 faces) and 27 % (1,000 faces) wrong. The entry `multiRegionFeatureSnap` in `snapControls` is now `true`.
 

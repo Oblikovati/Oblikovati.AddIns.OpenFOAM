@@ -78,8 +78,23 @@ func mostCells(t *testing.T, folder string) int {
 }
 
 // checkCellEstimate compares the largest number of cells with the estimate that
-// refuses a mesh, and gives the measured value for the constant bandCells of casegen.
+// refuses a mesh, and gives the measured value for the constant BandCells of casegen.
+// Without layers the estimate is the box and the band, so the difference between it and
+// the box is the band of BandCells.
 func checkCellEstimate(t *testing.T, c flowCase, run solved) {
+	t.Helper()
+	size := c.sizing(t)
+	c.study.Mesh.Layers = 0
+	withoutLayers := c.sizing(t)
+	most, box := mostCells(t, run.folder), size.Counts[0]*size.Counts[1]*size.Counts[2]
+	band := casegen.BandCells * float64(most-box) / float64(withoutLayers.EstimatedCells-box)
+	t.Logf("cells: most %d, estimate %d, box %d, band %.2f", most, size.EstimatedCells, box, band)
+	if most == 0 || most > size.EstimatedCells {
+		t.Errorf("the mesher had %d cells, want 1 to the estimate of %d", most, size.EstimatedCells)
+	}
+}
+
+func (c flowCase) sizing(t *testing.T) casegen.Sizing {
 	t.Helper()
 	in, err := casegen.NewInput(c.study, c.snap, c.ranks)
 	if err != nil {
@@ -93,17 +108,5 @@ func checkCellEstimate(t *testing.T, c flowCase, run solved) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	surfaceFaces := 0.0
-	for _, region := range in.Surface.Regions {
-		surfaceFaces += region.AreaM2 / (size.SurfaceM * size.SurfaceM)
-	}
-	box, perLevel := float64(size.Counts[0]*size.Counts[1]*size.Counts[2]), 0.0
-	for level := range c.study.Mesh.SurfaceLevel {
-		perLevel += math.Ldexp(surfaceFaces, -2*level)
-	}
-	most := mostCells(t, run.folder)
-	t.Logf("cells: most %d, estimate %d, box %.0f, band %.2f", most, size.EstimatedCells, box, (float64(most)-box)/perLevel)
-	if most == 0 || most > size.EstimatedCells {
-		t.Errorf("the mesher had %d cells, want 1 to the estimate of %d", most, size.EstimatedCells)
-	}
+	return size
 }

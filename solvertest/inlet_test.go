@@ -17,6 +17,7 @@ import (
 // speed and the loss of a developing flow by R. K. Shah, "A Correlation for Laminar
 // Hydrodynamic Entry Length Solutions for Circular and Noncircular Ducts", J. Fluids
 // Eng. 100 (1978). dp is the kinematic pressure in m2/s2.
+// The paper was not read. A second source gives 2.12e-4 for the last constant.
 func shahSpeed(dp, lengthM, diameterM, viscosity float64) float64 {
 	low, high := 0.0, math.Sqrt(2*dp)
 	for range 100 { // the pressure increases with the speed

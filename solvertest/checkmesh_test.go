@@ -28,10 +28,10 @@ func allChecks(t *testing.T, run solved) foamlog.MeshReport {
 	defer cancel()
 	log := filepath.Join(t.TempDir(), "log.checkMesh")
 	witness := &witnessRunner{Runner: foamrun.NewRunner()}
-	_, err = witness.Run(ctx, spec, log, foamrun.StopLadder{KillAfter: cleanupReserve / 4})
+	exit, err := witness.Run(ctx, spec, log, foamrun.StopLadder{KillAfter: cleanupReserve / 4})
 	checkNothingStays(t, witness.programs)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || exit.Code != 0 { // checkMesh also ends with 0 when a check fails
+		t.Fatalf("checkMesh ended with the code %d (%v), want 0", exit.Code, err)
 	}
 	report, err := foamlog.ReadCheckMesh(strings.NewReader(readText(t, log)))
 	if err != nil {
