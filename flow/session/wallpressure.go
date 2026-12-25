@@ -22,13 +22,14 @@ const (
 )
 
 // wallSample makes the picture of the pressure on the walls of one solved study. Only its
-// worker uses it after the start, and the studio only compares and cancels it.
+// worker uses it after the start. The studio compares and cancels it, and only the studio uses
+// asked.
 type wallSample struct {
 	key     runKey
 	study   study.Study // shares no memory with the book
 	run     studybook.RunSummary
 	program foamrun.Runtime
-	asked   bool // the user gave the command
+	asked   bool // the user gave the command, possibly after the start
 	cancel  context.CancelFunc
 }
 

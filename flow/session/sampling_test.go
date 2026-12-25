@@ -214,6 +214,71 @@ func TestRunOfAStudyThatChangedShowsAStaleResult(t *testing.T) {
 	})
 }
 
+// loseReport removes the report of the run while the program works, as a run of a copy of the
+// document does. The result is then not that of this run any more, and the sample is refused.
+func (b solverBench) loseReport(atStart func()) {
+	b.change("postProcess", func(s *flowtest.Script) {
+		s.AtStart = func(string) { atStart() }
+		before := s.BeforeEnd
+		s.BeforeEnd = func(folder string) {
+			if before != nil {
+				before(folder)
+			}
+			if err := os.Remove(filepath.Join(folder, "flowReport.json")); err != nil {
+				b.Error(err)
+			}
+		}
+	})
+}
+
+// The user expects the picture after a run that came to its end.
+func TestRefusedPictureAfterARunIsTold(t *testing.T) {
+	for outcome, converged := range map[string]bool{"Complete": true, "Not converged": false} {
+		t.Run(outcome, func(t *testing.T) {
+			solving(t, func(b solverBench) {
+				b.change("simpleFoam", func(s *flowtest.Script) { s.Log = flowtest.SolverLog(converged) })
+				b.loseReport(func() {})
+				b.press("Flow.Solve")
+				b.expectOutcome(outcome)
+				b.expectResult(false)
+				b.expectStatus("not on this computer")
+				if text := b.log.String(); !strings.Contains(text, "no pressure to show") {
+					t.Errorf("got the log %q, want the refusal", text)
+				}
+			})
+		})
+	}
+}
+
+// A stopped run is quiet, but a command of the user gets an answer, also when the picture is on
+// its way already.
+func TestShowDuringTheSampleOfAStoppedRunGetsAnAnswer(t *testing.T) {
+	for name, asks := range map[string]bool{"quiet": false, "asked": true} {
+		t.Run(name, func(t *testing.T) {
+			solving(t, func(b solverBench) {
+				gate := make(chan struct{})
+				b.loseReport(func() { <-gate })
+				b.untilStop()
+				b.press("Flow.Solve")
+				b.press("Flow.Stop")
+				if b.running() == "" {
+					t.Fatal("no program makes the pressure of the stopped run")
+				}
+				before := b.desk.StatusText()
+				if asks {
+					b.press("Flow.ShowPressure")
+				}
+				close(gate)
+				b.rest()
+				b.expectResult(false)
+				if got := b.desk.StatusText(); strings.Contains(got, "not on this computer") != asks {
+					t.Errorf("got the status text %q after %q, want an answer: %v", got, before, asks)
+				}
+			})
+		})
+	}
+}
+
 func TestFailedSampleIsTold(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.change("postProcess", func(s *flowtest.Script) { s.Log, s.Exit.Code = wrongPatchLog, 1 })

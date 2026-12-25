@@ -46,6 +46,7 @@ func (s *studio) showPressure() error {
 	}
 	key := b.keyOf(entry.Study.ID)
 	if d := s.display; d != nil && d.key == key && d.sample != nil {
+		d.sample.asked = true // the user waits for an answer now, also when a run started it
 		return nil
 	}
 	w := &wallSample{key: key, run: *b.lastRun(*entry), program: program, asked: true}
@@ -141,7 +142,7 @@ func (s *studio) sampled(w *wallSample, made *wallPicture, err error) error {
 	if !refused {
 		return err
 	}
-	if !w.asked { // a run that was stopped early has no fields, and that is no news
+	if !w.asked && w.run.Outcome == pipeline.Stopped { // stopped early, it has no fields, and that is no news
 		return nil
 	}
 	s.deps.Log.Info("the last run has no pressure to show", "error", refusal)
