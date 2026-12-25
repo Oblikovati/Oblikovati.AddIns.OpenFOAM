@@ -85,8 +85,11 @@ func TestLibraryIsBuiltWithCAndChecked(t *testing.T) {
 			t.Errorf("got the variables %q, want %s", got, want)
 		}
 	}
-	if line := w.fake.Lines("go build")[0]; !strings.Contains(line, "-buildmode=c-shared") || !strings.Contains(line, "-trimpath") {
-		t.Errorf("got %q, want a library without the paths of this computer", line)
+	// Without the two last flags, a build in a different folder gives different bytes.
+	for _, want := range []string{"-buildmode=c-shared", "-trimpath", "-ldflags=-buildid="} {
+		if line := w.fake.Lines("go build")[0]; !strings.Contains(line, want) {
+			t.Errorf("got %q, want %s", line, want)
+		}
 	}
 	w.library = librarytest.Of("windows", "ObkFree")
 	if _, err := w.builder.Library(context.Background(), mustPlatform(t, "windows-amd64"), "build"); err == nil || !strings.Contains(err.Error(), "ObkAddInId") {
