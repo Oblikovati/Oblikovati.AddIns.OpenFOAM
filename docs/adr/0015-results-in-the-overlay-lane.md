@@ -1,5 +1,7 @@
 # Results in the Overlay Lane, with a Budget of 100,000 Triangles
 
+> [ADR-0016](0016-budget-of-50000-triangles.md) replaces the budget. The lane stays.
+
 The walls of an internal flow are inside a solid part, so the part hides its own result. We measured the options in the live desktop (`next/live`, commit 2c4865d44, software renderer) on 2026-12-25. The graphics lane `overlay` draws over the solid and keeps the depth order between its own triangles. The user sees the flow walls in the part, and the document does not change. Results use this lane.
 
 | Triangles in one set | JSON | Time of `clientGraphics.set` | Time of `updateScalars` |

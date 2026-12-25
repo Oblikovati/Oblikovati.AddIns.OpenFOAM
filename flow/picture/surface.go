@@ -16,8 +16,8 @@ import (
 // ResultClient is the group with the colors of a result.
 const ResultClient = "flow.result"
 
-// Budget is the largest number of triangles for all results together (ADR-0015).
-const Budget = 100_000
+// Budget is the largest number of triangles for all results together (ADR-0016).
+const Budget = 50_000
 
 // Shown is a result that has a color at each point of a shape. Values and Reference are in
 // Unit. Reference is the value in the middle of the colors when there are values on both of

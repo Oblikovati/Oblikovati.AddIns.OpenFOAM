@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"oblikovati.org/flow/flow/picture"
@@ -39,6 +40,18 @@ func TestReduceKeepsTheBudgetAndTheRange(t *testing.T) {
 	}
 	if got := less.Area(); math.Abs(got-tube.Area()) > 0.02*tube.Area() {
 		t.Errorf("got the area %g, want almost the %g of the complete surface", got, tube.Area())
+	}
+}
+
+// The window stops for each triangle that it reads (ADR-0016).
+func TestSurfaceOf60000TrianglesIsReduced(t *testing.T) {
+	tube := largeTube(300, 100)
+	graphics, legend := shown(t, tube, pressures(falling(tube, 5, 1)))
+	if got := len(graphics.Nodes[0].Primitives[0].Indices) / 3; got > 50_000 {
+		t.Errorf("got %d triangles for the window, want at most 50000", got)
+	}
+	if !strings.HasSuffix(legend.Title, "reduced") {
+		t.Errorf("got the title %q for %d triangles, want the word reduced", legend.Title, len(tube.Triangles))
 	}
 }
 
