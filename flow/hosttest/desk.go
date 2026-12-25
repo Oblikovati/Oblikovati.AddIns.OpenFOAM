@@ -42,6 +42,7 @@ type Desk struct {
 	pick         *wire.BeginPickArgs // nil when the user picks nothing
 	prompts      []wire.ShowPromptArgs
 	selection    []string
+	highlights   map[string]highlightSet
 }
 
 // openDocument is a document with all that belongs to it. Only a part has bodies.
@@ -68,6 +69,7 @@ func NewDesk() *Desk {
 		windows:      map[string]wire.DockableWindowSpec{},
 		taskPanels:   map[string]wire.TaskPanelSpec{},
 		menus:        map[menuPlace][]wire.ContextMenuItemSpec{},
+		highlights:   map[string]highlightSet{},
 	}
 }
 

@@ -51,6 +51,11 @@ var methods = map[string]answer{
 	wire.MethodPromptsShow:    answers((*Desk).showPrompt),
 	wire.MethodModelSelection: answers((*Desk).selected),
 
+	wire.MethodModelHighlightSetCreate:   answers((*Desk).createHighlightSet),
+	wire.MethodModelHighlightSetAddItems: answers((*Desk).addHighlightItems),
+	wire.MethodModelHighlightSetDelete:   does((*Desk).deleteHighlightSet),
+	wire.MethodModelHighlightSetList:     answers((*Desk).listHighlightSets),
+
 	wire.MethodClientGraphicsSet:          answers((*Desk).setGraphics),
 	wire.MethodClientGraphicsDelete:       does((*Desk).deleteGraphics),
 	wire.MethodClientGraphicsSetLegend:    does((*Desk).setLegend),
@@ -75,7 +80,8 @@ type request interface {
 		wire.SetDockableWindowArgs | wire.SetDockableWindowVisibleArgs | wire.SetDockableWindowValueArgs | wire.PatchDockableWindowControlsArgs | wire.DeleteDockableWindowArgs |
 		wire.ShowTaskPanelArgs | wire.UpdateTaskPanelArgs | wire.CloseTaskPanelArgs |
 		wire.SetClientGraphicsArgs | wire.DeleteClientGraphicsArgs | wire.SetViewportLegendArgs | wire.DeleteViewportLegendArgs |
-		wire.BeginPickArgs | wire.CancelPickArgs | wire.ShowPromptArgs
+		wire.BeginPickArgs | wire.CancelPickArgs | wire.ShowPromptArgs |
+		wire.CreateHighlightSetArgs | wire.HighlightSetItemsArgs | wire.HighlightSetRefArgs
 }
 
 // reply is each result type that the desk writes.
@@ -84,7 +90,7 @@ type reply interface {
 		wire.ListDocumentsResult | wire.ListDocumentInterestsResult |
 		wire.BodyListResult | wire.BodyRangeBoxResult | wire.FacetSetResult | wire.BodyFaceGeometryResult |
 		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.ListEnvironmentsResult | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult |
-		wire.ShowPromptResult | wire.SelectionResult
+		wire.ShowPromptResult | wire.SelectionResult | wire.HighlightSetInfo | wire.ListHighlightSetsResult
 }
 
 // answers makes an answer from a method of the desk that gives a result.

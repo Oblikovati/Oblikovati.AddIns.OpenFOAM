@@ -3,6 +3,7 @@
 package hosttest_test
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func workbenchDesk(t *testing.T) (*hosttest.Desk, *client.Client) {
 // reply is each result type of the client calls in these tests.
 type reply interface {
 	wire.OKResult | wire.SetClientGraphicsResult | wire.FacetSetResult | wire.BodyFaceGeometryResult | wire.BodyRangeBoxResult |
-		wire.ListDocumentInterestsResult | wire.ShowPromptResult
+		wire.ListDocumentInterestsResult | wire.ShowPromptResult | wire.HighlightSetInfo
 }
 
 // failure drops the result of a client call.
@@ -52,7 +53,7 @@ type refusal struct {
 }
 
 func TestDeskRefusesWhatTheHostRefuses(t *testing.T) {
-	for _, rules := range [][]refusal{commandRefusals(), panelRefusals(), patchRefusals(), layoutRefusals(), pickRefusals(), graphicsRefusals(), legendRefusals(), documentRefusals(), shellRefusals()} {
+	for _, rules := range [][]refusal{commandRefusals(), panelRefusals(), patchRefusals(), layoutRefusals(), pickRefusals(), highlightRefusals(), graphicsRefusals(), legendRefusals(), documentRefusals(), shellRefusals()} {
 		for _, r := range rules {
 			_, c := workbenchDesk(t)
 			if err := r.call(c); err == nil || !strings.Contains(err.Error(), r.text) {
@@ -177,6 +178,26 @@ func pickRefusals() []refusal {
 		}},
 		{"cancel of a pick that is not active", "expected the active pick", func(c *client.Client) error {
 			return failure(c.Interaction().CancelPick("p"))
+		}},
+	}
+}
+
+func highlightRefusals() []refusal {
+	create := func(rule, text, name, color string) refusal {
+		return refusal{rule, text, func(c *client.Client) error {
+			first := failure(c.Model().CreateHighlightSet("walls", "#38bdf8"))
+			return errors.Join(first, failure(c.Model().CreateHighlightSet(name, color)))
+		}}
+	}
+	return []refusal{
+		create("second set with one name", "already exists", "walls", "#38bdf8"),
+		create("set without a name", "must not be empty", " ", "#38bdf8"),
+		create("color with a name", "expected #rrggbb", "inlets", "teal"),
+		{"faces of an unknown set", "no highlight set", func(c *client.Client) error {
+			return failure(c.Model().AddHighlightItems("walls", []string{"face:0a"}))
+		}},
+		{"delete of an unknown set", "no highlight set", func(c *client.Client) error {
+			return failure(c.Model().DeleteHighlightSet("walls"))
 		}},
 	}
 }

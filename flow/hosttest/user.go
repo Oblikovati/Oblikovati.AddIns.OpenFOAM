@@ -77,6 +77,38 @@ func (d *Desk) showPrompt(args wire.ShowPromptArgs) (wire.ShowPromptResult, erro
 	return wire.ShowPromptResult{}, nil
 }
 
+// TypeInTaskPanel sets a control of an open task panel, as a key or a choice of the user does.
+// It panics for a control that is not there.
+//
+//	desk.TypeInTaskPanel("flow.opening", "value", "0.5")
+func (d *Desk) TypeInTaskPanel(id, control, value string) {
+	d.change(func() {
+		panel := d.taskPanels[id]
+		changed, found := withValue(panel.Controls, control, value)
+		if !found {
+			panic(fmt.Sprintf("the task panel %q has no control %q, expected one of %+v", id, control, panel.Controls))
+		}
+		panel.Controls = changed
+		d.taskPanels[id] = panel
+		announce(d, wire.PanelValueChangedEvent{Type: wire.EventPanelValueChanged, WindowId: id, ControlId: control, Value: value})
+	})
+}
+
+// EndTaskPanel presses OK, or Cancel when accepted is false. Both close the panel. It panics for
+// a panel that is not open, and for a disabled OK.
+//
+//	desk.EndTaskPanel("flow.opening", true)
+func (d *Desk) EndTaskPanel(id string, accepted bool) {
+	d.change(func() {
+		panel, open := d.taskPanels[id]
+		if !open || accepted && panel.OKDisabled {
+			panic(fmt.Sprintf("the task panel %q (open: %v) has a disabled OK: %v, expected a button that the user can press", id, open, panel.OKDisabled))
+		}
+		delete(d.taskPanels, id)
+		announce(d, wire.TaskPanelClosedEvent{Type: wire.EventTaskPanelClosed, ID: id, Accepted: accepted})
+	})
+}
+
 // Select replaces the selection of the window. A face is "face:<key>".
 //
 //	desk.Select("face:end-0")
