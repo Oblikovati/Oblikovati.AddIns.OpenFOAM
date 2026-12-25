@@ -1,28 +1,38 @@
 # Verification: Workbench in the Desktop
 
-This page shows what the workbench does in the real desktop. The numbers come from the tests in `livetest/` and from two runs through MCPBridge, on 2026-12-25. The desktop had a window of 1440 × 900 pixels, a display without a screen (Xvfb), and the software Vulkan driver. Other programs also used the computer. We recorded the load for the full runs and for all runs with API 0.171 after them: 14 to 94 on 32 threads. Read each time as an approximate value.
+This page shows what the workbench does in the real desktop. The numbers come from the tests in `livetest/` and from two runs through MCPBridge, on 2026-12-25. The desktop had a window of 1440 × 900 pixels, a display without a screen (Xvfb), and the software Vulkan driver. Other programs also used the computer. We recorded the load for all runs with API 0.171 from the full runs on: 14 to 94 on 32 threads. For the full runs with API 0.172, we recorded it only at the end: 25 to 43. Read each time as an approximate value.
 
 ## API and Desktop
 
 | API of Flow | Desktop | Runs |
 |---|---|---|
-| 0.171 | A build of the branch `next/live`, commit 2c4865d44, with API 0.171 | All runs on this page that the next row does not name |
-| 0.172 | A private test build of the same commit, with API 0.172 | `TestAddInStartsQuietly` on v2606 and v2612, and the second [run through MCPBridge](#run-through-mcpbridge) |
+| 0.171 | A copy of a debug build of the branch `next/live`. Its source is **about** commit 2c4865d44: nobody recorded the exact commit | All runs on this page that the next row does not name |
+| 0.172 | A private test build. Its source is exactly commit 2c4865d44 with API 0.172 and with the changes that the next list names | The full runs of commit d7a3496, and the second [run through MCPBridge](#run-through-mcpbridge) |
 
-- **`rust` and `next/live` did not have API 0.172 on 2026-12-25.** Only the branch `next/preview` (commit 4dc7c093e) had it, and no run on this page used that branch. The test build has empty values for the new fields of the API, and it does not have the new functions. Flow uses none of them.
+- **The changes of the test build:** it uses API 0.172, it has empty values for the new fields of the API, and it does not have the new functions. Flow uses none of them.
+- **No run on this page used a branch that has API 0.172 itself.** On 2026-12-25 at 20:46, the local branch `next/live` had it (commit 701d52a39), and `rust` did not. [F12.3](../features/12-host-integration-and-verification.md#f123--host-prerequisites) gives the state of the branches.
 - **A desktop with API 0.171 refuses this version of Flow.** We started `TestAddInStartsQuietly` one time in the first desktop. Flow did not start, and the desktop wrote: `add-in API 0.172: expected nonnegative version with major 0 and minor <= 171 for host 0.171`.
 - `TestAddInStartsQuietly` also reads the automation methods of Flow with `automation.describe`. The list is empty, because Flow has no other method yet.
 
 ## Runtimes
 
-| OpenFOAM version | Runtime | Live tests |
-|---|---|---|
-| v2606 | `docker 2606 opencfd/openfoam-run:2606`, the official image | 32 of 32 pass, 832 s |
-| v2612 | `docker 2612 opencfd/openfoam-default:2612-local-build`, our own build ([origin](laminar-pipe.md#runtimes-of-the-version-window)) | 32 of 32 pass, 749 s |
+| OpenFOAM version | Runtime |
+|---|---|
+| v2606 | `docker 2606 opencfd/openfoam-run:2606`, the official image |
+| v2612 | `docker 2612 opencfd/openfoam-default:2612-local-build`, our own build ([origin](laminar-pipe.md#runtimes-of-the-version-window)) |
 
-These two full runs used the code of commit 3a419c3, with API 0.171 and a budget of 100,000 triangles. After the change of the budget to 50,000 ([ADR-0016](../adr/0016-budget-of-50000-triangles.md)), these tests ran again on both versions, and all of them passed: `TestDeactivateDuringARun`, `TestChangedPartIsStale`, `TestSolveAfterACrash`, `TestPressureOnTheWalls`, `TestColorsOnBothSidesOfTheReference`, and `TestPressureWithALargeReference`. The section [Limits](#limits) gives the runs of `TestLargeResultIsReducedAndQuick`, also the failed ones.
+The full runs of `make test-live`:
 
-AGENTS.md gives the command for the tests. The AI agent that made this page looked at the pictures, and no person did. It looked at most of them only as small pictures on a sheet. It looked at these in full size: the reduced result, the three pictures of the deactivation, and the part after a reversed change. The pictures are not in git.
+| Code | API | Budget | v2606 | v2612 |
+|---|---|---:|---|---|
+| 3a419c3 | 0.171 | 100,000 triangles | 34 of 34 pass, 832 s | 34 of 34 pass, 749 s |
+| d7a3496 | 0.172 | 50,000 triangles | 34 of 34 pass, 1068 s | 34 of 34 pass, 1094 s |
+
+32 of the 34 tests start a desktop. The other two, `TestDesktopKeepsItsFilesInTheTestFolder` and `TestFaultLines`, check the harness and need none.
+
+Between the two full runs, the tests ran in parts, with API 0.171. After the change of the budget to 50,000 ([ADR-0016](../adr/0016-budget-of-50000-triangles.md)), these tests ran again on both versions, and all of them passed: `TestDeactivateDuringARun`, `TestChangedPartIsStale`, `TestSolveAfterACrash`, `TestPressureOnTheWalls`, `TestColorsOnBothSidesOfTheReference`, and `TestPressureWithALargeReference`. The section [Limits](#limits) gives the runs of `TestLargeResultIsReducedAndQuick`, also the failed ones.
+
+[AGENTS.md](../../AGENTS.md#make-targets) gives the command for the tests. AI agents looked at the pictures, and no person did. They looked at most of them only as small pictures on a sheet, also at the 54 pictures of each version from the full runs of commit d7a3496. Those showed no defect. One agent looked at these in full size, from the runs with API 0.171: the reduced result, the three pictures of the deactivation, and the part after a reversed change. The pictures are not in git.
 
 ## Workflow
 
@@ -40,34 +50,34 @@ The pressure drop is 0.21 % above 0.0690489 Pa, the value of the same pipe witho
 `TestSolveAfterACrash` ends the desktop with SIGKILL while the solver runs. It then starts a new desktop with the same settings and the same case store.
 
 - **The solver goes on after the crash.** Its container was there 15 s after the kill and also immediately before the next **Solve**. Flow has no time limit for it. By its design, it ends when the solver converges or gets to the largest iteration of the study, and Docker then removes the container. No test measured this end.
-- **The next Solve of the same study ends it.** It was gone 5.0 s (v2606) and 3.8 s (v2612) after **Solve**. The new run was Complete, and no container stayed.
+- **The next Solve of the same study ends it.** In the full runs of commit d7a3496, it was gone 3.8 s (v2606) and 3.5 s (v2612) after **Solve**. An earlier run gave 5.0 s and 3.8 s. The new run was Complete, and no container stayed.
 - Until then, the solver uses the processor without a sign in the window. This is the decision of [ADR-0011](../adr/0011-study-in-the-document-and-cases-in-a-user-store.md).
 
-When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 2.6 s (v2606) and 2.8 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`, code of commit 3a419c3).
+When a person closes the window during a run, the desktop deactivates Flow first. The desktop ended after 3.1 s (v2606) and 2.7 s (v2612), and no container stayed (`TestClosedWindowLeavesNoSolver`, code of commit d7a3496). With the code of commit 3a419c3, it was 2.6 s and 2.8 s.
 
 ## Limits
 
-The longest time without an answer of the window, for a wall with 128,664 triangles. The view gets 46,760 of them, and the legend says "reduced". The code is that of commit 30ac316, and each version ran two times.
+The longest time without an answer of the window, for a wall with 128,664 triangles. The view gets 46,760 of them, and the legend says "reduced". The first two numbers are from the code of commit 30ac316 with API 0.171. The third number is from the full run of commit d7a3496 with API 0.172.
 
 | Part of the workflow | v2606 | v2612 |
 |---|---:|---:|
-| Nothing | 90 and 79 ms | 75 and 208 ms |
-| Opening of the workbench | 675 and 776 ms | 798 and 827 ms |
-| Run | 178 and 223 ms | 248 and 263 ms |
-| Drawing of the result | 408 and 434 ms | 493 and 442 ms |
+| Nothing | 90, 79, and 77 ms | 75, 208, and 72 ms |
+| Opening of the workbench | 675, 776, and 880 ms | 798, 827, and 794 ms |
+| Run | 178, 223, and 243 ms | 248, 263, and 156 ms |
+| Drawing of the result | 408, 434, and 521 ms | 493, 442, and 429 ms |
 
-A part with 303 faces, with the code of commit 3a419c3:
+A part with 303 faces, first with the code of commit 3a419c3 and then with that of commit d7a3496:
 
 | Measurement | v2606 | v2612 |
 |---|---:|---:|
-| Facets only | 271 ms | 271 ms |
-| Facets and the geometry of each face | 19.7 s | 20.2 s |
-| From **Solve** to the start of the mesher | 1.5 s | 1.5 s |
+| Facets only | 271 and 359 ms | 271 and 312 ms |
+| Facets and the geometry of each face | 19.7 and 41.0 s | 20.2 and 23.7 s |
+| From **Solve** to the start of the mesher | 1.5 and 1.9 s | 1.5 and 1.7 s |
 
-- **Large result.** The test permits 1 s without an answer. **The window does not always keep this limit when the computer has a high load.** With the budget of 50,000 triangles, the test ran 10 times for this page and failed 2 times, with 1.10 s and 1.46 s. The 1.46 s were at the opening. The 1.10 s started 4 s before the picture was there, which is near the drawing. These two runs were in the time with the highest load, up to 94 on 32 threads. The other 8 runs passed, 4 of them with a separate number for each part.
+- **Large result.** The test permits 1 s without an answer. **The window does not always keep this limit when the computer has a high load.** With the budget of 50,000 triangles, the test ran 12 times for this page and failed 2 times, with 1.10 s and 1.46 s. The 1.46 s were at the opening. The 1.10 s started 4 s before the picture was there, which is near the drawing. These two runs were in the time with the highest load, up to 94 on 32 threads. The other 10 runs passed, 6 of them with a separate number for each part.
 - **The budget makes only the drawing shorter.** With 100,000 triangles, the drawing needed 699 to 758 ms in 4 runs with the same test. One of these 4 runs failed, because its opening needed 1122 ms. With all digits, the first drawing in a new desktop without a run needed 870 ms, and the next two 558 and 586 ms. With 7 digits, the three needed 409, 428, and 431 ms, but they were not the first in their desktop. [ADR-0016](../adr/0016-budget-of-50000-triangles.md) has all measurements.
 - **The pause at the opening comes from the desktop.** The first text and the first clear surface in a new desktop stop its window, also when the workbench is closed.
-- **Many faces.** The desktop answers one call for each frame of its window, so the geometry of one face needs approximately 70 ms. Flow asked for each face, and the mesher started 21.1 s after **Solve**. Now Flow asks only for the walls that move. A study with many moving walls still waits for each of them.
+- **Many faces.** The desktop answers one call for each frame of its window, so the geometry of one face needs approximately 70 ms (135 ms in the slowest of the runs above). Flow asked for each face, and the mesher started 21.1 s after **Solve**. Now Flow asks only for the walls that move. A study with many moving walls still waits for each of them.
 
 ## Colors Around the Reference Pressure
 

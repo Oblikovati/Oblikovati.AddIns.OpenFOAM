@@ -4,10 +4,12 @@ This page compares the engine with analytic values. The numbers come from the te
 
 ## Runtimes of the Version Window
 
-| OpenFOAM version | Origin of the runtime | Solver tests on 2026-12-25 |
+| OpenFOAM version | Origin of the runtime | Solver tests of this page, on 2026-12-25 |
 |---|---|---|
-| v2606 | The official image `opencfd/openfoam-run:2606`, digest `sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb` | 26 of 26 pass, 966 s on a computer with other load |
-| v2612 | **Our own build.** No official image and no package existed. The official source tag `OpenFOAM-v2612` (commit `1938cc3c`, 2026-12-16) was compiled with its `Allwmake` in a container of `opencfd/openfoam-default` (Ubuntu 24.04). The local image is `opencfd/openfoam-default:2612-local-build` | 26 of 26 pass, 397 s |
+| v2606 | The official image `opencfd/openfoam-run:2606`, digest `sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb` | 26 of 26 pass, 966 s on a computer with other load, code of commit 3fcad4d |
+| v2612 | **Our own build.** No official image and no package existed. The official source tag `OpenFOAM-v2612` (commit `1938cc3c`, 2026-12-16) was compiled with its `Allwmake` in a container of `opencfd/openfoam-default` (Ubuntu 24.04). The local image is `opencfd/openfoam-default:2612-local-build` | 26 of 26 pass, 397 s, code of commit f93f106 |
+
+Later on the same day, the suite had two more tests: [divided end faces](#divided-end-faces) and [pressure on the wall](#pressure-on-the-wall). With the code of commit 8c58a58, 28 of 28 tests passed on v2606 (694 s) and on v2612 (591 s). The two sections have the numbers of that run. All other numbers are from the runs in the table.
 
 **Run the tests on v2612 again when an official package exists.** The result of our own build is no evidence for the build of a different person.
 
@@ -130,6 +132,25 @@ These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse 
 
 With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high (measured with v2512), which is outside the limit of 5 %. The limit did not change. The bore of the coarse mesh is 2 % too small, and the inlet has a fixed flow rate. The velocity is thus 2 % higher, and this is 4 % of the difference between the fluid and the wall.
 
+### Divided End Faces
+
+`TestDividedEndFacesAreTheSameFlow` has the same pipe with end rings that are divided into parts. The lids then come from the wall of the bore and not from the rings. The mesh is the coarse one with 8,960 cells. The values are equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Pressure drop from x = 50 mm to x = 80 mm | 0.0191654 Pa | 0.0197842 Pa | +3.23 % |
+| Center velocity | 4 mm/s | 3.93849 mm/s | -1.54 % |
+| Pressure drop from the inlet to the outlet, compared with the usual pipe | 0.0700112 Pa | 0.0700073 Pa | -0.01 % |
+
+### Pressure on the Wall
+
+`TestWallPressureOfThePipe` samples the wall of the bore, as the workbench does for its colors. The values are equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Area of the wall | 0.00314159 m² | 0.00313304 m² | -0.27 % |
+| Pressure at x = 50 mm | 0.0319424 Pa | 0.0321132 Pa | +0.53 % |
+
 ### Local Reverse Flow
 
 The elbow has a bend radius of 7.5 mm, an outlet leg of 5 mm, and the Reynolds number 1900. A vortex after the bend goes through the outlet. The report has the warning `local reverse flow` with 2.93e-7 m³/s, or 1.9 % of the fluid that goes through the outlet in the two directions. The sum of the negative face fluxes in the result file is equal.
@@ -192,7 +213,7 @@ The mesher runs on 1 rank and the solver on 4 ranks. **The times depend on the c
 | 200 | 24 | 114,386 | 60.4 s | 14.0 s | 16.7 s | 6.5 s | 21.4 MB | 74.5 MB (v2606), 74.6 MB (v2612) |
 | 1,000 | 24 | 117,506 | 37.2 s | 16.8 s | 15.7 s | 7.9 s | 22.2 MB | 98.2 MB |
 
-The case with 200 faces and 12 cells needed 111 iterations with v2606 and 112 with v2612. The case with 1,000 faces needed 107 iterations. It thus has two written results (100 and 107), and the other cases with 24 cells have one. This is a part of the larger case. For this part, one patch for each CAD face is not expensive: with 1,000 faces, the mesh needs approximately 35 % more time than with one face (v2612).
+The case with 200 faces and 12 cells needed 111 iterations with v2606 and 112 with v2612. The case with 1,000 faces needed 107 iterations. It thus has two written results (100 and 107), and the other cases with 24 cells have one. This is a part of the larger case. For this part, one patch for each CAD face is not expensive: with 1,000 faces, the mesh needed approximately 35 % more time than with one face, in this one run with v2612. The time of a mesh changes from run to run, so this percentage is only approximate.
 
 ## Mesh Checks
 
@@ -204,7 +225,7 @@ With `-allGeometry -allTopology`, one check fails for the default mesh: **"Conca
 
 ## Binary Files
 
-The header of each binary array of a section and of a streamline file names the number of bytes that follow it. `TestByteCountOfBinaryConnectivity` fails when a header is wrong, and `flow/vtp` refuses such a file with an error that names the array and the two numbers.
+The header of a binary array names the number of bytes that follow it. `TestByteCountOfBinaryConnectivity` reads the cell arrays (lines and polygons) of one section and of one streamline file, and it fails when one of their headers is wrong. It does not read the headers of the points and of the fields. `flow/vtp` checks the header of each array that it reads, and it refuses a wrong one with an error that names the array and the two numbers.
 
 | Version | Header of `connectivity` |
 |---|---|
