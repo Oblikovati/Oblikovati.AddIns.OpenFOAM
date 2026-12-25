@@ -38,6 +38,20 @@ func ProcessStart(process int) (string, error) {
 	if fields[0] == "Z" || fields[0] == "X" {
 		return "", ErrNoProcess
 	}
-	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
-	return strings.TrimSpace(string(boot)) + "/" + fields[startField], err
+	boot, err := bootID()
+	return boot + "/" + fields[startField], err
+}
+
+// bootID is different after each start of the computer.
+func bootID() (string, error) {
+	raw, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(raw)), err
+}
+
+// startedBeforeThisBoot is true only when a text of ProcessStart proves that the
+// computer started again after it.
+func startedBeforeThisBoot(start string) bool {
+	then, _, isStart := strings.Cut(start, "/")
+	now, err := bootID()
+	return isStart && err == nil && then != now
 }

@@ -45,7 +45,7 @@ func endLeftoverProcess(p StartedProgram) error {
 	}
 	start, err := ProcessStart(p.Process)
 	if errors.Is(err, ErrNoProcess) {
-		return refuseChildren(p.Process)
+		return refuseChildren(p)
 	}
 	if err != nil {
 		return fmt.Errorf("process %d of an earlier run: %w", p.Process, err)
@@ -62,10 +62,14 @@ func endLeftoverProcess(p StartedProgram) error {
 }
 
 // refuseChildren finds children without their first process. Without its start time
-// there is no proof that they belong to the earlier run, so they are only named.
-func refuseChildren(process int) error {
-	if group, stay := orphansOf(process); stay {
-		return fmt.Errorf("process %d of an earlier run ended, but %s can still run: expected no process, end them first", process, group)
+// there is no proof that they belong to the earlier run, so they are only named. After
+// a new start of the computer they are different programs.
+func refuseChildren(p StartedProgram) error {
+	if startedBeforeThisBoot(p.Start) {
+		return nil
+	}
+	if group, stay := orphansOf(p.Process); stay {
+		return fmt.Errorf("process %d of an earlier run ended, but %s can still run: expected no process, end them first", p.Process, group)
 	}
 	return nil
 }

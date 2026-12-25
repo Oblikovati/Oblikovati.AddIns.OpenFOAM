@@ -37,3 +37,7 @@ func ProcessStart(process int) (string, error) {
 	}
 	return strconv.FormatInt(created.Nanoseconds(), 10), nil
 }
+
+// startedBeforeThisBoot is always false, and Windows does not need it: the system ends
+// the children of a run with its job.
+func startedBeforeThisBoot(string) bool { return false }

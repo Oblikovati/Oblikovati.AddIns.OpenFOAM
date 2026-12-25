@@ -38,3 +38,7 @@ func ProcessStart(process int) (string, error) {
 	}
 	return strings.Join(fields[1:], " "), nil
 }
+
+// startedBeforeThisBoot is always false: the text of ps does not name the start of the
+// computer.
+func startedBeforeThisBoot(string) bool { return false }
