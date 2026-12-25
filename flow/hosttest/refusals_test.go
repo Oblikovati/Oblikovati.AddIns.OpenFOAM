@@ -103,7 +103,7 @@ func panelRefusals() []refusal {
 		window("window without a title", "expected both with text", wire.DockableWindowSpec{ID: "w"}),
 		window("unknown control kind", "expected a kind from 0 to 22", control(wire.PanelControlSpec{ID: "x", Kind: 23})),
 		window("plot with different lengths", "expected the same number", plot(wire.PlotSeriesSpec{ID: "s", X: []float64{1, 2}, Y: []float64{1}})),
-		window("plot with too few keys", "got 1 keys for 2 points", plot(wire.PlotSeriesSpec{ID: "s", X: []float64{1, 2}, Y: []float64{1, 2}, Keys: []string{"a"}})),
+		window("plot with too few keys", "control \"p\": plot series \"s\": got 1 keys for 2 points", plot(wire.PlotSeriesSpec{ID: "s", X: []float64{1, 2}, Y: []float64{1, 2}, Keys: []string{"a"}})),
 		window("unknown series", "expected one of", plot(wire.PlotSeriesSpec{ID: "s", Kind: "pie"})),
 		window("canvas", "the fake desk does not check a canvas", control(wire.PanelControlSpec{ID: "c", Kind: types.PanelCanvas2D, Canvas: &wire.PanelCanvas2DSpec{}})),
 		pane("two nodes with one ID", wire.BrowserNodeSpec{ID: "a", Children: []wire.BrowserNodeSpec{{ID: "a"}}}),

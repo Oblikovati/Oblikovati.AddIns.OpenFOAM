@@ -33,6 +33,9 @@ import (
 	"oblikovati.org/flow/flow/studybook"
 )
 
+// noMethods is the answer to automation.describe. The client of the API refuses null for the list.
+const noMethods = `{"methods":[]}`
+
 const openStarted = `{"type":"command.started","command":"Flow.Open"}`
 
 func newDesk() *hosttest.Desk {
@@ -68,6 +71,18 @@ func TestAutomationWithoutASession(t *testing.T) {
 	}
 }
 
+// The session of an add-in that was active must not answer after its end.
+func TestAutomationAfterADeactivation(t *testing.T) {
+	flow := quietAddIn(io.Discard)
+	flow.activate(newDesk())
+	flow.current.Settle()
+	flow.deactivate()
+	raw, err := flow.automation(wire.AutomationDescribe, nil)
+	if raw != nil || err == nil || !strings.Contains(err.Error(), "not active") {
+		t.Errorf("got %s and the error %v, want only an error that asks for an active add-in", raw, err)
+	}
+}
+
 func TestActivationHasOneSession(t *testing.T) {
 	flow, desk, log := quietAddIn(io.Discard), newDesk(), &bytes.Buffer{}
 	flow.log = slog.New(slog.NewJSONHandler(log, nil))
@@ -79,8 +94,8 @@ func TestActivationHasOneSession(t *testing.T) {
 	}
 	flow.notify([]byte(openStarted))
 	first.Settle()
-	if raw, err := flow.automation(wire.AutomationDescribe, nil); err != nil || !json.Valid(raw) {
-		t.Errorf("got %s and the error %v, want JSON", raw, err)
+	if raw, err := flow.automation(wire.AutomationDescribe, nil); err != nil || string(raw) != noMethods {
+		t.Errorf("got %s and the error %v, want %s", raw, err, noMethods)
 	}
 	if _, open := desk.Environment(); !open {
 		t.Error("the event did not open the workbench")
@@ -368,10 +383,13 @@ func TestBrowserAddIn(t *testing.T) {
 		if _, open := bridge.desk.Environment(); !open {
 			t.Error("the event did not open the workbench")
 		}
-		if raw, err := browser.Automation(wire.AutomationDescribe, nil); err != nil || !json.Valid(raw) {
-			t.Errorf("got %s and the error %v, want JSON", raw, err)
+		if raw, err := browser.Automation(wire.AutomationDescribe, nil); err != nil || string(raw) != noMethods {
+			t.Errorf("got %s and the error %v, want %s", raw, err, noMethods)
 		}
 		browser.Deactivate()
+		if raw, err := browser.Automation(wire.AutomationDescribe, nil); err == nil {
+			t.Errorf("got %s after the deactivation, want an error", raw)
+		}
 	})
 }
 

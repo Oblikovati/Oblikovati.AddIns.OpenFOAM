@@ -38,6 +38,9 @@ func checkControl(c wire.PanelControlSpec) error {
 		return nil
 	}
 	for _, s := range c.Plot.Series {
+		if err := s.Validate(); err != nil { // names the series
+			return err
+		}
 		if err := checkSeries(s); err != nil {
 			return fmt.Errorf("series %q: %w", s.ID, err)
 		}
@@ -46,9 +49,6 @@ func checkControl(c wire.PanelControlSpec) error {
 }
 
 func checkSeries(s wire.PlotSeriesSpec) error {
-	if err := s.Validate(); err != nil {
-		return err
-	}
 	if !slices.Contains(seriesKinds, s.Kind) {
 		return fmt.Errorf("kind %q: expected one of %q", s.Kind, seriesKinds[1:])
 	}
