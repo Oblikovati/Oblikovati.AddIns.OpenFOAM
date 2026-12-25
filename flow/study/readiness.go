@@ -336,7 +336,7 @@ func isFraction(v float64) bool {
 func CheckRegime(s Study, hydraulicDiameterM map[PatchID]float64, areaM2 map[PatchID]float64) []Finding {
 	var findings []Finding
 	for _, c := range s.Conditions {
-		if c.Kind != ConditionVelocityInlet && c.Kind != ConditionFlowRateInlet {
+		if !givesSpeed(c.Kind) {
 			continue
 		}
 		diameter, area := hydraulicDiameterM[c.Patch], areaM2[c.Patch]
@@ -355,10 +355,45 @@ func noGeometry(c Condition, diameterM, areaM2 float64) Finding {
 	return Finding{codeRegimeNoGeometry, string(c.Patch), message}
 }
 
-func checkReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) []Finding {
+// Reynolds is the Reynolds number of a flow with a mean speed through a hydraulic
+// diameter. It is not finite when the viscosity is 0.
+//
+//	re := study.Reynolds(0.002, 0.010, 1e-6) // 20
+func Reynolds(speedMS, hydraulicDiameterM, kinematicViscosityM2S float64) float64 {
+	return speedMS * hydraulicDiameterM / kinematicViscosityM2S
+}
+
+// OpeningReynolds is the Reynolds number of the inlet on an opening. It is false when
+// no velocity or flow-rate inlet on the patch gives a speed, or when the diameter, the
+// area for a flow rate, or the viscosity does not permit a number.
+//
+//	re, ok := s.OpeningReynolds("L0001", 0.010, 7.85e-5)
+func (s Study) OpeningReynolds(patch PatchID, hydraulicDiameterM, areaM2 float64) (float64, bool) {
+	i := slices.IndexFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && givesSpeed(c.Kind) })
+	if i < 0 || !isPositive(hydraulicDiameterM) {
+		return 0, false
+	}
+	return conditionReynolds(s.Conditions[i], hydraulicDiameterM, areaM2, s.Fluid)
+}
+
+// givesSpeed tells if the value of the condition fixes the mean speed in an opening.
+func givesSpeed(kind ConditionKind) bool {
+	return kind == ConditionVelocityInlet || kind == ConditionFlowRateInlet
+}
+
+// conditionReynolds is false, with the number 0, when the values give no finite number.
+func conditionReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) (float64, bool) {
 	speed, ok := inletSpeed(c, areaM2)
-	reynolds := speed * diameterM / fluid.KinematicViscosityM2S
-	if !ok || !isFinite(reynolds) || reynolds <= maxLaminarReynolds {
+	reynolds := Reynolds(speed, diameterM, fluid.KinematicViscosityM2S)
+	if !ok || !isPositive(fluid.KinematicViscosityM2S) || !isFinite(reynolds) {
+		return 0, false
+	}
+	return reynolds, true
+}
+
+func checkReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) []Finding {
+	reynolds, ok := conditionReynolds(c, diameterM, areaM2, fluid)
+	if !ok || reynolds <= maxLaminarReynolds {
 		return nil
 	}
 	message := fmt.Sprintf("condition %q gives Reynolds number %.0f: expected %d or less for laminar flow",

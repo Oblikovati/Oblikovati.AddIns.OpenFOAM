@@ -27,7 +27,7 @@ func studyScale(s study.Study, sizes casegen.OpeningSizes, surface domain.Surfac
 	if speed == 0 { // nothing moves the fluid: Reynolds number 1 keeps the scale above 0
 		speed = s.Fluid.KinematicViscosityM2S / diameter
 	}
-	reynolds := speed * diameter / s.Fluid.KinematicViscosityM2S
+	reynolds := study.Reynolds(speed, diameter, s.Fluid.KinematicViscosityM2S)
 	return PressureScale(speed, reynolds, diagonal(surface), diameter), nil
 }
 
