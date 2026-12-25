@@ -9,6 +9,7 @@ import (
 
 	"oblikovati.org/api/wire"
 
+	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/pipeline"
 )
 
@@ -107,4 +108,18 @@ func TestResultThatWaitsIsToldOneTime(t *testing.T) {
 		b.press("Flow.Open")
 		b.expectStatus("the result cannot be shown: ")
 	}, pipeEntry(), named(pipeEntry(), "S2", "Second"))
+}
+
+func TestCloseTellsOfAResultThatWaits(t *testing.T) {
+	solving(t, func(b solverBench) {
+		release := b.hold()
+		b.press("Flow.Solve")
+		b.desk.AddPart("Other", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16))
+		b.rest()
+		release()
+		b.desk.CloseDocument(1)
+		b.rest()
+		b.expectStatus("Flow keeps the result and offers it")
+		b.expectQuietLog()
+	})
 }

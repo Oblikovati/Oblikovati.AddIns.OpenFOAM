@@ -32,7 +32,7 @@ type openBook struct {
 	change   int                          // the number of the last change of the part
 	readings map[string]reading           // for each study that was selected
 	texts    map[string]map[string]string // study ID and control to the text as the user typed it
-	results  map[string]runResult         // of runs that ended while the document was not in front
+	results  map[string]runResult         // of runs that ended, until they are in the document
 }
 
 // look finds the document in front and reads its studies.
@@ -154,13 +154,29 @@ func (s *studio) lookAndShow() error { return errors.Join(s.look(), s.show()) }
 
 // closed ends the workbench after the last part closed. The host keeps the environment then.
 func (s *studio) closed(document uint64) error {
-	s.dropTyping(s.books[document]) // the document does not take a value any more
+	told := s.forget(document)
+	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
+		return told
+	}
+	return errors.Join(told, s.leaveClosed())
+}
+
+// forget drops all that Flow has of a closed document. Its runs go on, and the next open finds
+// their results in the case folders.
+func (s *studio) forget(document uint64) error {
+	b, known := s.books[document]
+	s.dropTyping(b) // the document does not take a value any more
 	delete(s.books, document)
 	delete(s.bench.marked, document)
-	s.runs.forget(document) // they go on, and the next open finds their results
-	if !s.bench.inside || s.front != nil && s.front.document.ID != document {
+	s.runs.forget(document)
+	if !known || len(b.results) == 0 {
 		return nil
 	}
+	return s.bench.say(sayKept)
+}
+
+// leaveClosed goes from the closed document to the one that is in front now.
+func (s *studio) leaveClosed() error {
 	s.front = nil
 	open, err := s.bench.hasPart()
 	if err != nil {
