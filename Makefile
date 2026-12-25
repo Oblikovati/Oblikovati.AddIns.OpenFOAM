@@ -54,10 +54,11 @@ test-wasm: ## Run the refusal of a solve in the browser build (needs Node.js)
 # FLOW_RUNTIME is the label of an installation. Without it the tests fail and print the
 # labels of this computer. FLOW_WINDOW=2512, for example, permits a development check
 # with a version outside the tested window. Such a run is no evidence for the window.
+SOLVER_LIMIT ?= 60m
 test-solvers: export FLOW_RUNTIME ?=
 test-solvers: export FLOW_WINDOW ?=
-test-solvers: ## Run the tests that start OpenFOAM: FLOW_RUNTIME="<label>" [FLOW_WINDOW=<API number>]
-	go test -tags solvers -count=1 -v -timeout 60m ./solvertest/...
+test-solvers: ## Run the tests that start OpenFOAM: FLOW_RUNTIME="<label>" [FLOW_WINDOW=<API number>] [SOLVER_LIMIT=60m]
+	go test -tags solvers -count=1 -v -timeout $(SOLVER_LIMIT) ./solvertest/...
 
 # FLOW_DESKTOP is the desktop program. The tests start one window for each test and need a
 # display. FLOW_RUNTIME is for the tests that solve. FLOW_LIVE_OUT gets the pictures.
