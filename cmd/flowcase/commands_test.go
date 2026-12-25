@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/foamrun"
 )
 
 // expect runs a command line and checks the exit code and parts of the outputs.
@@ -99,7 +101,7 @@ func TestExportNeedsNoRuntime(t *testing.T) {
 
 func TestExportRefusesAFolderWithFiles(t *testing.T) {
 	b := newBench(t)
-	b.expect(t, 2, `"error":`, "empty folder", "export", b.study, b.snapshot, b.directory)
+	b.expect(t, 2, `"error":`, "an empty folder", "export", b.study, b.snapshot, b.directory)
 	entries, err := os.ReadDir(b.directory)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("got %d entries, %v: want only the two files of the bench", len(entries), err)
@@ -140,7 +142,7 @@ func TestRunMapsTheOutcomeToTheExitCode(t *testing.T) {
 		t.Run(c.outcome, func(t *testing.T) {
 			b := newBench(t)
 			c.fault(b)
-			b.expect(t, c.code, `"Outcome":"`+c.outcome+`"`, "Mesh", "run", b.study, b.snapshot)
+			b.expect(t, c.code, `"outcome":"`+c.outcome+`"`, "Mesh", "run", b.study, b.snapshot)
 			b.answer(t)
 		})
 	}
@@ -159,7 +161,7 @@ func (b *bench) solverScript(log string, files map[string]string) {
 func TestInterruptSaysThatTheStopIsInWork(t *testing.T) {
 	b := newBench(t)
 	b.interruptSolve()
-	b.expect(t, 5, `"Outcome":"Stopped"`, "ends nothing by force", "run", b.study, b.snapshot)
+	b.expect(t, 5, `"outcome":"Stopped"`, "ends nothing by force", "run", b.study, b.snapshot)
 }
 
 func TestRunSelectsTheStoreAndTheRanks(t *testing.T) {
@@ -167,7 +169,7 @@ func TestRunSelectsTheStoreAndTheRanks(t *testing.T) {
 	b.runner = flowtest.PipeRunner(3)
 	b.tool.runner = b.runner
 	other := filepath.Join(b.directory, "other")
-	b.expect(t, 0, `"RuntimeLabel":"native 2612 `, filepath.Join(other, "S1"), "run", "-store", other, b.study, "-ranks=3", b.snapshot)
+	b.expect(t, 0, `"runtimeLabel":"native 2612 `, filepath.Join(other, "S1"), "run", "-store", other, b.study, "-ranks=3", b.snapshot)
 	if !slices.Contains(b.runner.Commands(), "mpirun -np 3 simpleFoam -parallel") {
 		t.Fatalf("got %q", b.runner.Commands())
 	}
@@ -192,7 +194,7 @@ func TestRunRefusesARuntime(t *testing.T) {
 func TestRunTakesTheFirstTestedRuntime(t *testing.T) {
 	b := newBench(t)
 	b.tool.probe = fakeComputer{map[string]string{root2612: "2612", "/usr/lib/openfoam/openfoam2706": "2706"}}
-	b.expect(t, 0, `"RuntimeLabel":"native 2612 `, "", "run", b.study, b.snapshot)
+	b.expect(t, 0, `"runtimeLabel":"native 2612 `, "", "run", b.study, b.snapshot)
 }
 
 func TestRunRefusesAStoreThatCannotBeUsed(t *testing.T) {
@@ -200,16 +202,60 @@ func TestRunRefusesAStoreThatCannotBeUsed(t *testing.T) {
 	b.expect(t, 2, `"error":`, "with space", "run", b.study, b.snapshot, "-store", filepath.Join(b.directory, "with space"))
 }
 
+func TestExportIntoAFolderWithoutParentIsAUsageError(t *testing.T) {
+	b := newBench(t)
+	folder := filepath.Join(b.directory, "absent", "case")
+	b.expect(t, 2, `"error":`, "an empty folder", "export", b.study, b.snapshot, folder)
+}
+
+// Only a run has a program to stop. Ctrl-C ends each other command at once.
+func TestOnlyRunHasTheStopHandler(t *testing.T) {
+	b := newBench(t)
+	b.expect(t, 0, "", "", "check", b.study)
+	b.expect(t, 0, "", "", "runtimes")
+	b.expect(t, 0, "", "", "export", b.study, b.snapshot, filepath.Join(b.directory, "out"))
+	if b.watches != 0 {
+		t.Fatalf("got %d stop handlers for commands without a run", b.watches)
+	}
+	b.expect(t, 0, "", "", "run", b.study, b.snapshot)
+	if b.watches != 1 {
+		t.Fatalf("got %d stop handlers for one run", b.watches)
+	}
+}
+
+// closedPipe is a standard error that nobody reads any more.
+type closedPipe struct{}
+
+func (closedPipe) Write([]byte) (int, error) { return 0, syscall.EPIPE }
+
+func TestRunGoesOnWhenProgressCannotBeWritten(t *testing.T) {
+	b := newBench(t)
+	b.tool.stderr = &lockedWriter{to: closedPipe{}}
+	b.expect(t, 0, `"outcome":"Complete"`, "", "run", b.study, b.snapshot)
+}
+
+func TestRefusedDefaultStoreNamesTheFlag(t *testing.T) {
+	b := newBench(t)
+	b.store = filepath.Join(b.directory, "home of ana", "cases")
+	b.expect(t, 2, `"error":`, "-store", "run", b.study, b.snapshot)
+}
+
 func TestUserStoreRoot(t *testing.T) {
 	env := map[string]string{"HOME": "/home/ana", "LOCALAPPDATA": "/local"}
 	get := func(name string) string { return env[name] }
 	for goos, want := range map[string]string{
 		"linux":   "/home/ana/.local/share/oblikovati-flow/cases",
-		"darwin":  "/home/ana/Library/Application Support/oblikovati-flow/cases",
+		"darwin":  "/home/ana/.oblikovati/flow/cases",
 		"windows": "/local/oblikovati-flow/cases",
 	} {
-		if got, err := userStoreRoot(goos, get); err != nil || got != filepath.FromSlash(want) {
+		got, err := userStoreRoot(goos, get)
+		if err != nil || got != filepath.FromSlash(want) {
 			t.Errorf("%s: got %q, %v", goos, got, err)
+		}
+		if goos != "windows" { // a test on Unix cannot judge a drive path
+			if err := foamrun.CheckCasePath(got); err != nil {
+				t.Errorf("%s: the default store is refused: %v", goos, err)
+			}
 		}
 	}
 	env["XDG_DATA_HOME"] = "/data"

@@ -54,16 +54,31 @@ func (t tool) run(ctx context.Context, args arguments) verdict {
 
 // openStore gives the store and the folder of the case of the study in it.
 func (t tool) openStore(root, studyID string) (pipeline.Store, string, error) {
-	var err error
 	if root == "" {
-		root, err = t.storeRoot()
+		return t.defaultStore(studyID)
 	}
-	if err == nil {
-		root, err = filepath.Abs(root)
-	}
+	root, err := filepath.Abs(root)
 	if err != nil {
 		return pipeline.Store{}, "", err
 	}
+	return storeAt(root, studyID)
+}
+
+// defaultStore tells how to select a different folder, when the one of the user
+// cannot be used, for example below a home folder with a space.
+func (t tool) defaultStore(studyID string) (pipeline.Store, string, error) {
+	root, err := t.storeRoot()
+	if err != nil {
+		return pipeline.Store{}, "", err
+	}
+	store, folder, err := storeAt(root, studyID)
+	if err != nil {
+		err = fmt.Errorf("the default case store: %w; select a different folder with -store", err)
+	}
+	return store, folder, err
+}
+
+func storeAt(root, studyID string) (pipeline.Store, string, error) {
 	store, err := pipeline.OpenStore(root)
 	if err != nil {
 		return pipeline.Store{}, "", err

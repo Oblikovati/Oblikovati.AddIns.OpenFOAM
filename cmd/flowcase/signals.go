@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 )
 
 // lockedWriter lets the progress of a run and the signal messages share a stream.
@@ -23,6 +25,21 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 	return w.to.Write(p)
+}
+
+// watchProcessSignals is the stop handler of this process for a run. A closed
+// pipe on a standard stream does not end the process while a solver runs: the
+// write gives an error, the progress ignores it, and the run goes on to its end.
+func watchProcessSignals(parent context.Context, stderr io.Writer) (context.Context, func()) {
+	signals, pipes := make(chan os.Signal, 1), make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(pipes, syscall.SIGPIPE)
+	ctx, end := stopOnSignal(parent, signals, stderr)
+	return ctx, func() {
+		signal.Stop(signals)
+		signal.Stop(pipes)
+		end()
+	}
 }
 
 // stopOnSignal cancels the context at the first signal. A further signal only

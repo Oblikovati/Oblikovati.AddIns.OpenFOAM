@@ -43,11 +43,14 @@ type tool struct {
 	runner         foamrun.Runner
 	storeRoot      func() (string, error) // the case store without -store
 	window         foamrun.Window
+	// watch installs the stop handler of a run. end removes it.
+	watch func(parent context.Context, stderr io.Writer) (ctx context.Context, end func())
 }
 
 type command struct {
 	files int
 	flags []string
+	stops bool // it has a program to stop, so a signal must not end the process
 	run   func(tool, context.Context, arguments) verdict
 }
 
@@ -56,7 +59,7 @@ func commandNamed(name string) (command, bool) {
 		"runtimes": {files: 0, run: tool.runtimes},
 		"check":    {files: 1, run: tool.check},
 		"export":   {files: 3, flags: []string{"ranks"}, run: tool.export},
-		"run":      {files: 2, flags: []string{"ranks", "runtime", "store"}, run: tool.run},
+		"run":      {files: 2, flags: []string{"ranks", "runtime", "store"}, stops: true, run: tool.run},
 	}[name]
 	return found, known
 }
@@ -71,6 +74,11 @@ func (t tool) execute(ctx context.Context, line []string) int {
 	if err != nil {
 		fmt.Fprintf(t.stderr, "flowcase: %v\n%s", err, usage)
 		return exitRefused
+	}
+	if chosen.stops { // also over the answer, which a signal must not cut
+		watched, end := t.watch(ctx, t.stderr)
+		defer end()
+		ctx = watched
 	}
 	return t.answer(chosen.run(t, ctx, args))
 }

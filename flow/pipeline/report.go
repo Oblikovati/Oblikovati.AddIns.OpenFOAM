@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"slices"
@@ -16,9 +17,11 @@ import (
 // ReportedValue is one number of a study. Definition tells how it was calculated,
 // and Outcome tells how far it can be trusted.
 type ReportedValue struct {
-	Name, Unit, Definition string
-	Value                  float64
-	Outcome                Outcome
+	Name       string  `json:"name"`
+	Unit       string  `json:"unit"`
+	Definition string  `json:"definition"`
+	Value      float64 `json:"value"`
+	Outcome    Outcome `json:"outcome"`
 }
 
 // StageReport is the outcome of one stage. Reason is empty only for Complete. It
@@ -26,24 +29,48 @@ type ReportedValue struct {
 // SourceID is the condition, the patch, or the field of the study that repairs the
 // fault, as in casegen.SourceMap, and Fatal is the message of OpenFOAM.
 type StageReport struct {
-	Stage            string
-	Outcome          Outcome
-	Reason, SourceID string
-	Fatal            *foamlog.Fatal
+	Stage    string         `json:"stage"`
+	Outcome  Outcome        `json:"outcome"`
+	Reason   string         `json:"reason"`
+	SourceID string         `json:"sourceId"`
+	Fatal    *foamlog.Fatal `json:"fatal"`
 }
 
 // Report is the result of a run. Its outcome is that of the last stage. DryPatches
 // are the faces that are not in the fluid, and Warnings are facts that do not change
-// the outcome. Fingerprint is empty for a run that got no snapshot.
+// the outcome. Fingerprint is empty for a run that got no snapshot. The JSON names
+// are a contract for scripts and for the add-in.
 type Report struct {
-	StudyDigest, Fingerprint, RuntimeLabel string
-	Version                                foamrun.Version
-	Stages                                 []StageReport
-	Values                                 []ReportedValue
-	Mesh                                   foamlog.MeshReport
-	DryPatches                             []study.PatchID
-	Warnings                               []string
-	Outcome                                Outcome
+	StudyDigest  string             `json:"studyDigest"`
+	Fingerprint  string             `json:"fingerprint"`
+	RuntimeLabel string             `json:"runtimeLabel"`
+	Version      foamrun.Version    `json:"version"`
+	Stages       []StageReport      `json:"stages"`
+	Values       []ReportedValue    `json:"values"`
+	Mesh         foamlog.MeshReport `json:"mesh"`
+	DryPatches   []study.PatchID    `json:"dryPatches"`
+	Warnings     []string           `json:"warnings"`
+	Outcome      Outcome            `json:"outcome"`
+}
+
+// MarshalJSON writes each list as an array, also a list without entries, so that
+// a reader never gets null for it.
+//
+//	raw, err := json.Marshal(report)
+func (r Report) MarshalJSON() ([]byte, error) {
+	type fields Report // without this method
+	listed := fields(r)
+	listed.Stages, listed.Values = orEmpty(r.Stages), orEmpty(r.Values)
+	listed.DryPatches, listed.Warnings = orEmpty(r.DryPatches), orEmpty(r.Warnings)
+	listed.Mesh.FailedChecks, listed.Mesh.Layers = orEmpty(r.Mesh.FailedChecks), orEmpty(r.Mesh.Layers)
+	return json.Marshal(listed)
+}
+
+func orEmpty[E comparable](list []E) []E {
+	if list == nil {
+		return []E{}
+	}
+	return list
 }
 
 // reportedValues gives the values of the last iteration. A number that is not

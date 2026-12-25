@@ -10,7 +10,10 @@ import (
 )
 
 // Version is the openfoam.com API number, for example 2612, and its patch level.
-type Version struct{ API, Patch int }
+type Version struct {
+	API   int `json:"api"`
+	Patch int `json:"patch"`
+}
 
 // ParseAPIInfo reads the text of META-INFO/api-info.
 //

@@ -11,19 +11,19 @@ import (
 
 // LayerRow is one patch in the layer table of snappyHexMesh.
 type LayerRow struct {
-	Patch            string
-	Faces            int
-	Requested        float64 // layers
-	Obtained         float64 // layers, the mean over the faces
-	ThicknessPercent float64 // of the requested thickness
+	Patch            string  `json:"patch"`
+	Faces            int     `json:"faces"`
+	Requested        float64 `json:"requested"`        // layers
+	Obtained         float64 `json:"obtained"`         // layers, the mean over the faces
+	ThicknessPercent float64 `json:"thicknessPercent"` // of the requested thickness
 }
 
 // MeshReport is what the logs tell about a mesh.
 type MeshReport struct {
-	OK           bool
-	Cells        int
-	FailedChecks []string
-	Layers       []LayerRow // from ReadLayers; ReadCheckMesh leaves it empty
+	OK           bool       `json:"ok"`
+	Cells        int        `json:"cells"`
+	FailedChecks []string   `json:"failedChecks"`
+	Layers       []LayerRow `json:"layers"` // from ReadLayers; ReadCheckMesh leaves it empty
 }
 
 // ReadCheckMesh reads a checkMesh log. A log without a verdict is an error. One

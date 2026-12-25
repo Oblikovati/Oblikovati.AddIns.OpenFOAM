@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -60,6 +61,7 @@ type bench struct {
 	study, snapshot  string
 	store, directory string
 	signals          chan os.Signal
+	watches          int // how many times the stop handler was installed
 }
 
 func newBench(t *testing.T) *bench {
@@ -70,6 +72,10 @@ func newBench(t *testing.T) *bench {
 		stdout: &b.stdout, stderr: &lockedWriter{to: &b.stderr},
 		probe: fakeComputer{map[string]string{root2612: "2612"}}, runner: b.runner,
 		storeRoot: func() (string, error) { return b.store, nil }, window: foamrun.TestedWindow,
+	}
+	b.tool.watch = func(ctx context.Context, stderr io.Writer) (context.Context, func()) {
+		b.watches++
+		return stopOnSignal(ctx, b.signals, stderr)
 	}
 	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
 	b.study = b.writeStudy(t, flowtest.PipeStudy(snap))
@@ -103,9 +109,7 @@ func (b *bench) writeStudy(t *testing.T, s study.Study) string {
 func (b *bench) call(args ...string) int {
 	b.stdout.Reset()
 	b.stderr.Reset()
-	ctx, end := stopOnSignal(context.Background(), b.signals, b.tool.stderr)
-	defer end()
-	return b.tool.execute(ctx, args)
+	return b.tool.execute(context.Background(), args)
 }
 
 // answer is the one JSON value on standard output.

@@ -12,10 +12,10 @@ import (
 
 // Fatal is the fatal block of a log.
 type Fatal struct {
-	Kind    string // "FATAL ERROR" or "FATAL IO ERROR"
-	Message string // without rank prefixes, lines joined with "\n"
-	File    string // the dictionary that the error names, or empty
-	Line    int    // the first line in File, or 0
+	Kind    string `json:"kind"`    // "FATAL ERROR" or "FATAL IO ERROR"
+	Message string `json:"message"` // without rank prefixes, lines joined with "\n"
+	File    string `json:"file"`    // the dictionary that the error names, or empty
+	Line    int    `json:"line"`    // the first line in File, or 0
 }
 
 const (
