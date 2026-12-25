@@ -109,7 +109,7 @@ func removeNamed(ctx context.Context, removeArgv []string, limit time.Duration) 
 	if err == nil || strings.Contains(strings.ToLower(err.Error()), "no such container") {
 		return nil
 	}
-	return fmt.Errorf("the container can still run: %w", err)
+	return fmt.Errorf("%w: its container is not removed: %w", ErrStillRuns, err)
 }
 
 // report gives the identity of the program to the hook of the specification. A

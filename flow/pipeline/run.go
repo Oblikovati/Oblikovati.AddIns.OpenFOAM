@@ -182,6 +182,10 @@ func (r *caseRun) logPath(step casegen.Step) string {
 func (r *caseRun) start(ctx context.Context, request foamrun.Request, logPath string, ladder foamrun.StopLadder) programEnd {
 	request.RunName, request.CaseDir = "flow-"+r.study.ID+"-"+request.Program, r.folder
 	end := programEnd{program: request.Program, logPath: logPath}
+	if r.lock.kept {
+		end.err = fmt.Errorf("not started: an earlier program of this run: %w", foamrun.ErrStillRuns)
+		return end
+	}
 	spec, err := r.engine.Runtime.Process(request)
 	if err != nil {
 		end.err = err
@@ -192,7 +196,16 @@ func (r *caseRun) start(ctx context.Context, request foamrun.Request, logPath st
 	if cancelledBeforeStart(ctx, end) {
 		end.exit.StoppedBy, end.err = "before the start", nil
 	}
+	if errors.Is(end.err, foamrun.ErrStillRuns) {
+		end.err = r.keepLock(end.err)
+	}
 	return end
+}
+
+// keepLock tells the user why the lock file is there after the run.
+func (r *caseRun) keepLock(fault error) error {
+	stays := fmt.Errorf("%w; the lock file %s stays, and the next start of this study ends the program first", fault, r.lock.path)
+	return errors.Join(stays, r.lock.keep())
 }
 
 // cancelledBeforeStart is false for each fault of the runner itself. Such a fault,

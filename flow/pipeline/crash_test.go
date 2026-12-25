@@ -85,6 +85,34 @@ func TestAStartEndsTheProgramOfACrashedHost(t *testing.T) {
 	}
 }
 
+// The process that could not end its program lives, and a later run of it must do so.
+func TestTheNextStartEndsTheProgramOfAKeptLock(t *testing.T) {
+	store := testStore(t)
+	t.Setenv(crashStore, store.root)
+	lock, err := store.lock(context.Background(), "S1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, ended := make(chan foamrun.StartedProgram, 1), make(chan struct{})
+	spec := foamrun.ProcessSpec{Argv: []string{os.Args[0], "-test.run=^TestCrashProgram$"}, Dir: store.root}
+	spec.OnStart = func(p foamrun.StartedProgram) error { defer func() { started <- p }(); return lock.recordProgram(p) }
+	go func() {
+		defer close(ended)
+		_, _ = foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(store.root, "log"), foamrun.StopLadder{})
+	}()
+	program := <-started
+	if err := lock.keep(); err != nil {
+		t.Fatal(err)
+	}
+	lock.release()
+	expectLocked(t, store)
+	select {
+	case <-ended:
+	case <-time.After(crashLife / 2): // the program would end by itself later
+		t.Fatalf("the program %d runs after the next start", program.Process)
+	}
+}
+
 func TestAProgramThatCannotBeEndedKeepsTheLock(t *testing.T) {
 	store := testStore(t)
 	t.Setenv("PATH", store.root) // without an engine

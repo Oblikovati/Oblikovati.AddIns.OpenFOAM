@@ -62,10 +62,13 @@ func (s Store) Lock(studyID string) (release func(), err error) {
 	return lock.release, nil
 }
 
-// caseLock is the lock of one run. Its release can be called more than one time.
+// caseLock is the lock of one run. Its release can be called more than one time. After
+// keep, the release leaves the lock file, but it still lets the next run of this process
+// in: that run ends the program of the file first, as after a crash.
 type caseLock struct {
 	path    string
-	owner   lockOwner
+	owner   lockOwner // with the last program that started
+	kept    bool
 	release func()
 }
 
@@ -87,10 +90,18 @@ func (s Store) lock(ctx context.Context, studyID string) (*caseLock, error) {
 		leaveGate()
 		return nil, err
 	}
-	return &caseLock{path: path, owner: self, release: sync.OnceFunc(func() {
-		_ = os.Remove(path) // a lock file that stays names this process, and claimLock takes it
+	return newCaseLock(path, self, leaveGate), nil
+}
+
+func newCaseLock(path string, owner lockOwner, leaveGate func()) *caseLock {
+	held := &caseLock{path: path, owner: owner}
+	held.release = sync.OnceFunc(func() {
+		if !held.kept {
+			_ = os.Remove(path) // a lock file that stays names this process, and claimLock takes it
+		}
 		leaveGate()
-	})}, nil
+	})
+	return held
 }
 
 // enterGate waits for the other run of this process in the same case folder.
@@ -107,9 +118,16 @@ func enterGate(ctx context.Context, folder string) (leave func(), err error) {
 // recordProgram writes the program that has started into the lock file. After a crash
 // of this process, the next start can thus end it.
 func (l *caseLock) recordProgram(started foamrun.StartedProgram) error {
-	owner := l.owner
-	owner.Program = &started
-	return replaceLock(l.path, owner)
+	l.owner.Program = &started
+	return replaceLock(l.path, l.owner)
+}
+
+// keep is for a program that can still run: without the lock file, the next run would
+// start a second solver in the same folder (ADR-0011). It writes the file again, because
+// an error of the first writing is one reason to end a program.
+func (l *caseLock) keep() error {
+	l.kept = true
+	return replaceLock(l.path, l.owner)
 }
 
 // claimLock makes the lock file. When a different program is quicker, the next

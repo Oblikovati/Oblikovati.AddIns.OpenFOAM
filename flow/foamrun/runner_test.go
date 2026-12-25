@@ -281,7 +281,7 @@ func TestAnAbsentContainerIsRemoved(t *testing.T) {
 		t.Fatalf("got %+v, %v, want no error: an old engine refuses to remove an absent container", exit, err)
 	}
 	spec.RemoveArgv = []string{engine, folder, "second-time"}
-	if _, err := foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(folder, "log"), foamrun.StopLadder{}); err == nil {
-		t.Fatal("a removal that failed gave no error")
+	if _, err := foamrun.NewRunner().Run(context.Background(), spec, filepath.Join(folder, "log"), foamrun.StopLadder{}); !errors.Is(err, foamrun.ErrStillRuns) {
+		t.Fatalf("got the error %v for a removal that failed, want ErrStillRuns", err)
 	}
 }

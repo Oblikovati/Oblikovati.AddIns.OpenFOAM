@@ -4,6 +4,7 @@ package foamrun
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -25,8 +26,8 @@ func TestStopReportsAProcessThatStays(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	exit, err := runner{}.supervise(ctx, p, ProcessSpec{}, StopLadder{})
-	if exit != (Exit{Code: -1, StoppedBy: "kill"}) || err == nil || !strings.Contains(err.Error(), strconv.Itoa(session.id)) {
-		t.Errorf("got %+v, %v, want an error that names the process %d", exit, err, session.id)
+	if exit != (Exit{Code: -1, StoppedBy: "kill"}) || !errors.Is(err, ErrStillRuns) || !strings.Contains(err.Error(), strconv.Itoa(session.id)) {
+		t.Errorf("got %+v, %v, want ErrStillRuns with the process %d", exit, err, session.id)
 	}
 	p.group, p.killLimit = session, leftoverLimit
 	if err := p.end(); err != nil {

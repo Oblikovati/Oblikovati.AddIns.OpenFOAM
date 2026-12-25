@@ -27,11 +27,17 @@ type Exit struct {
 	StoppedBy string
 }
 
+// ErrStillRuns is in the error of a runner that could not end its program or container.
+// Start no other program in the same folder then: EndLeftover can end it later.
+//
+//	stays := errors.Is(err, foamrun.ErrStillRuns)
+var ErrStillRuns = errors.New("the program can still run")
+
 // Runner starts one program, writes its complete output to the log file, and
 // stops it with the ladder when the context is cancelled. Run returns after the
 // end of the program, its children, and its container. An exit code or a stop is
 // not an error; an error is a program that did not start, a step that failed, or an
-// error of OnStart.
+// error of OnStart. ErrStillRuns is in the error when Run returns before the end.
 type Runner interface {
 	Run(ctx context.Context, spec ProcessSpec, logPath string, ladder StopLadder) (Exit, error)
 }

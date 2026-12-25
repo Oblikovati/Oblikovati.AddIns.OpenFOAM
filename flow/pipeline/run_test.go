@@ -5,6 +5,7 @@ package pipeline_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -299,6 +300,57 @@ func TestCancelBetweenTwoProgramsStartsNoOther(t *testing.T) {
 	expectStage(t, pipe.run(t, ctx, 1), pipeline.StageMesh, pipeline.Stopped, "before the start")
 	if got := pipe.runner.Commands(); !slices.Equal(got, []string{"blockMesh"}) {
 		t.Fatalf("got the commands %q, want only blockMesh", got)
+	}
+}
+
+// stillRuns is the answer of a runner that could not end its program.
+func stillRuns() error { return fmt.Errorf("container flow-S1: %w", foamrun.ErrStillRuns) }
+
+func lockText(t *testing.T, pipe *scriptedPipe) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(pipe.root, "S1.lock"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// A second solver in the same folder is forbidden (ADR-0011), so the lock must name the
+// program until the next start has ended it.
+func TestAProgramThatCanStillRunKeepsTheLock(t *testing.T) {
+	pipe := newScriptedPipe(t, 1)
+	usual := pipe.runner.Scripts["blockMesh"]
+	pipe.change("blockMesh", func(s *flowtest.Script) { s.Err, s.Exit.Code = stillRuns(), -1 })
+	last := expectStage(t, pipe.run(t, context.Background(), 1), pipeline.StageMesh, pipeline.Failed, "S1.lock stays")
+	if !strings.Contains(last.Reason, "can still run") || !strings.Contains(last.Reason, "the next start") {
+		t.Errorf("got the reason %q, want one that tells of the program and of the next start", last.Reason)
+	}
+	if got := lockText(t, pipe); !strings.Contains(got, strconv.Itoa(flowtest.ScriptedProcess)) {
+		t.Fatalf("got the lock %q after the run, want the program that can still run", got)
+	}
+	pipe.runner.Scripts["blockMesh"] = usual
+	if report := pipe.run(t, context.Background(), 1); report.Outcome != pipeline.Complete {
+		t.Fatalf("got %+v for the next run, want Complete", report)
+	}
+	if got := lockText(t, pipe); got != "" {
+		t.Errorf("got the lock %q after the next run, want none", got)
+	}
+}
+
+// After a stop of the solver, the engine usually joins the results of the ranks.
+func TestNoProgramStartsBesideOneThatCanStillRun(t *testing.T) {
+	pipe := newScriptedPipe(t, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	pipe.change("simpleFoam", func(s *flowtest.Script) {
+		s.Exit, s.Err = foamrun.Exit{Code: -1, StoppedBy: "kill"}, stillRuns()
+		s.BeforeEnd = func(string) { cancel() }
+	})
+	expectStage(t, pipe.run(t, ctx, 4), pipeline.StageSolve, pipeline.Stopped, "S1.lock stays")
+	if got := pipe.runner.Commands(); !strings.Contains(got[len(got)-1], "simpleFoam") {
+		t.Errorf("got the commands %q, want none after simpleFoam", got)
+	}
+	if got := lockText(t, pipe); !strings.Contains(got, strconv.Itoa(flowtest.ScriptedProcess)) {
+		t.Errorf("got the lock %q after the run, want the program that can still run", got)
 	}
 }
 

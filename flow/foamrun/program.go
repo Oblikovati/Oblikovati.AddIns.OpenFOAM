@@ -88,8 +88,8 @@ func (p *program) endsBefore(deadline time.Time) bool {
 func (p *program) end() error {
 	for deadline := time.Now().Add(p.killLimit); !p.hasExited() || !p.group.isEmpty(); time.Sleep(groupPoll) {
 		if time.Now().After(deadline) {
-			return fmt.Errorf("program %q, process %d: it or its child runs %v after the kill (%s), expected no process",
-				p.cmd.Args, p.cmd.Process.Pid, p.killLimit, p.group)
+			return fmt.Errorf("%w: program %q, process %d: it or its child runs %v after the kill (%s), expected no process",
+				ErrStillRuns, p.cmd.Args, p.cmd.Process.Pid, p.killLimit, p.group)
 		}
 		p.group.kill()
 	}
