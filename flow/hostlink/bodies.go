@@ -93,11 +93,12 @@ func (l Link) ReadFacets(b Body, toleranceCM float64) (domain.Snapshot, error) {
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	return l.withAxes(b, faces)
+	return l.withAxes(b, faces, b.FaceKeys)
 }
 
 // ReadForStudy gives the facets that are fine enough for the smallest opening of a study.
-// The size of an opening comes from a first reading with a tolerance for the full body.
+// The size of an opening comes from a first reading with a tolerance for the full body. Only
+// the walls that move get their axes.
 // An opening that the part does not have now gives no size, and domain.Assemble names it
 // later. The same part and study always give the same fingerprint.
 //
@@ -111,12 +112,23 @@ func (l Link) ReadForStudy(s study.Study, bodyKey string) (domain.Snapshot, erro
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
-	return l.withAxes(b, faces)
+	return l.withAxes(b, faces, movingFaces(s))
+}
+
+// movingFaces gives the keys of the walls that move. Only the check of their direction needs
+// an axis, and the live host needs a frame of its window for each one: 20 s for 300 faces.
+func movingFaces(s study.Study) []string {
+	var keys []string
+	for _, f := range s.Faces {
+		if slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.Kind == study.ConditionMovingWall && c.Patch == f.Patch }) {
+			keys = append(keys, f.FaceKey)
+		}
+	}
+	return keys
 }
 
 // ReadShape gives the snapshot of ReadForStudy without the axes, and with the same
-// fingerprint. It needs a small number of calls for each body, and an axis needs one for
-// each face. It is thus for the check after each change of the part.
+// fingerprint. It is for the check after each change of the part.
 //
 //	snap, err := link.ReadShape(s, body)
 func (l Link) ReadShape(s study.Study, b Body) (domain.Snapshot, error) {
@@ -177,9 +189,12 @@ func openingDiameter(snap domain.Snapshot, o study.Opening, kind study.DomainKin
 	return domain.HydraulicDiameter(lid)
 }
 
-// withAxes takes the faces in centimetres.
-func (l Link) withAxes(b Body, faces []domain.Face) (domain.Snapshot, error) {
+// withAxes takes the faces in centimetres, and the keys of those that get an axis.
+func (l Link) withAxes(b Body, faces []domain.Face, keys []string) (domain.Snapshot, error) {
 	for i := range faces {
+		if !slices.Contains(keys, faces[i].Key) {
+			continue
+		}
 		axis, err := l.axis(b, faces[i].Key)
 		if err != nil {
 			return domain.Snapshot{}, fmt.Errorf("read the geometry of face %q of body %q: %w", faces[i].Key, b.Name, err)

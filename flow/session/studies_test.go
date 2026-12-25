@@ -4,6 +4,7 @@ package session_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,6 +56,17 @@ func (b bench) store(raw string) {
 // pipeEntry is a complete study of the pipe of the desk.
 func pipeEntry() studybook.Entry {
 	return studybook.Entry{Study: flowtest.PipeStudy(flowtest.PipeSnapshot(0.010, 0.014, 0.100, 16)), BodyKey: "pipe"}
+}
+
+// movingEntry has a wall that moves, so Solve asks the host for the axis of its face. No other
+// part of the session makes this call: a test can keep it to stay in the reading.
+func movingEntry() studybook.Entry {
+	entry := pipeEntry()
+	i := slices.IndexFunc(entry.Study.Faces, func(f study.PatchBinding) bool { return f.FaceKey == "bore" })
+	entry.Study.Conditions = append(entry.Study.Conditions, study.Condition{
+		ID: "moving", Kind: study.ConditionMovingWall, Patch: entry.Study.Faces[i].Patch, Value: study.Quantity{Value: 1, Unit: "mm/s"}, Direction: [3]float64{1, 0, 0},
+	})
+	return entry
 }
 
 func encoded(t *testing.T, entries ...studybook.Entry) string {

@@ -220,9 +220,6 @@ func TestReadForStudyIsRepeatable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if read.Faces[0].Axis == nil {
-			t.Error("got no axis for the bore")
-		}
 		if _, err := domain.Assemble(s, read); err != nil {
 			t.Error(err)
 		}
@@ -231,6 +228,40 @@ func TestReadForStudyIsRepeatable(t *testing.T) {
 	if len(prints) != 1 {
 		t.Errorf("got %d fingerprints for one part and one study, want 1", len(prints))
 	}
+}
+
+// The live host needs a frame of its window for each call, which is 20 s for a part with 300
+// faces. Only the direction of a moving wall needs the axis of its face.
+func TestOnlyAMovingWallNeedsItsAxis(t *testing.T) {
+	desk, snap := pipeDesk()
+	link, s := hostlink.New(desk), flowtest.PipeStudy(snap)
+	for moving, want := range map[bool]int{false: 0, true: 1} {
+		read := s
+		if moving {
+			read = withMovingBore(s)
+		}
+		from := len(desk.Calls())
+		got, err := link.ReadForStudy(read, "pipe")
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := slices.DeleteFunc(desk.Calls()[from:], func(method string) bool { return method != wire.MethodBodyFaceGeometry })
+		if len(calls) != want {
+			t.Errorf("a wall moves: %v: got %d calls for the geometry of a face, want %d", moving, len(calls), want)
+		}
+		if axis := got.Faces[0].Axis; moving && (axis == nil || !isNear(axis.Origin[0], 0.02)) {
+			t.Errorf("got the axis %v of the wall that moves, want one from 0.02 m", axis)
+		}
+	}
+}
+
+// withMovingBore shares no conditions with the study.
+func withMovingBore(s study.Study) study.Study {
+	i := slices.IndexFunc(s.Faces, func(f study.PatchBinding) bool { return f.FaceKey == "bore" })
+	s.Conditions = append(slices.Clone(s.Conditions), study.Condition{
+		ID: "moving", Kind: study.ConditionMovingWall, Patch: s.Faces[i].Patch, Value: study.Quantity{Value: 1, Unit: "mm/s"}, Direction: [3]float64{1, 0, 0},
+	})
+	return s
 }
 
 // The check after each change of a part compares the fingerprint of a run with this one.
@@ -303,8 +334,8 @@ func TestToleranceFollowsTheSmallestOpening(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bore := read.Faces[0]; !isNear(domain.Area(bore), domain.Area(snap.Faces[0])) || bore.Axis == nil || !isNear(bore.Axis.Origin[0], 0.02) {
-			t.Errorf("%s: got a bore of %g m² with the axis %v, want %g m² and the axis from 0.02 m", name, domain.Area(bore), bore.Axis, domain.Area(snap.Faces[0]))
+		if bore := read.Faces[0]; !isNear(domain.Area(bore), domain.Area(snap.Faces[0])) {
+			t.Errorf("%s: got a bore of %g m², want %g m²", name, domain.Area(bore), domain.Area(snap.Faces[0]))
 		}
 		if !slices.EqualFunc(host.tolerances, c.want, func(a, b float64) bool { return math.Abs(a-b) <= 1e-9*b }) {
 			t.Errorf("%s: got the tolerances %v cm, want %v cm", name, host.tolerances, c.want)

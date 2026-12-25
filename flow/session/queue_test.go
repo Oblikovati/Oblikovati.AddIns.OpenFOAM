@@ -120,7 +120,7 @@ func TestQuickSolveStopSolve(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
 		b := solverBench{startBetween(t, desk, gatedHost{desk, wire.MethodBodyFaceGeometry, gate}, c), c.runner}
-		b.store(encoded(t, pipeEntry()))
+		b.store(encoded(t, movingEntry()))
 		b.command("Flow.Open")
 		for _, command := range []string{"Flow.Solve", "Flow.Stop", "Flow.Solve"} {
 			if _, err := b.host.Commands().Execute(command); err != nil {
@@ -156,7 +156,7 @@ func TestPartBehindDuringTheReadingDoesNotRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
 		b := solverBench{startBetween(t, desk, gatedHost{desk, wire.MethodBodyFaceGeometry, gate}, c), c.runner}
-		b.store(encoded(t, pipeEntry()))
+		b.store(encoded(t, movingEntry()))
 		b.command("Flow.Open")
 		if _, err := b.host.Commands().Execute("Flow.Solve"); err != nil {
 			t.Fatal(err)
@@ -217,7 +217,7 @@ func TestShutdownDuringTheReadingStartsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
 		b := solverBench{startBetween(t, desk, gatedHost{desk, wire.MethodBodyFaceGeometry, gate}, c), c.runner}
-		b.store(encoded(t, pipeEntry()))
+		b.store(encoded(t, movingEntry()))
 		b.command("Flow.Open")
 		if _, err := b.host.Commands().Execute("Flow.Solve"); err != nil {
 			t.Fatal(err)
@@ -241,7 +241,7 @@ func TestFailedReadingOfTheFacetsIsTold(t *testing.T) {
 		b.expectBadge(pipeRow, "Ready")
 		b.press("Flow.Solve")
 		b.expectOutcome("Complete")
-	})
+	}, movingEntry())
 }
 
 // The part can change a moment before the Solve, and the session did not read it yet.
