@@ -15,46 +15,92 @@ import (
 var (
 	// The tag of an action can move to other code, and a commit ID cannot.
 	pinnedAction = regexp.MustCompile(`^[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
+	jobLine      = regexp.MustCompile(`^  [\w-]+:$`)
 	stepLine     = regexp.MustCompile(`^(\s*)(?:- )?(run|uses|persist-credentials):\s*(.*)$`)
 )
+
+// writeRight finds a right to write in each form of YAML: "contents: write", "write-all", and
+// "{contents: write}".
+var writeRight = regexp.MustCompile(`([\w-]+):\s*["']?(write|write-all)\b`)
+
+// workflowTexts gives each workflow by its name. GitHub reads both endings.
+func workflowTexts(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts := map[string]string{}
+	for _, entry := range entries {
+		if !slices.Contains([]string{".yml", ".yaml"}, filepath.Ext(entry.Name())) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(folder, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[entry.Name()] = string(raw)
+	}
+	return texts
+}
 
 // Each person can open a pull request from a fork, so these rules are the border between their
 // text and a token that can write.
 func TestWorkflowsHoldTheRulesOfSecurity(t *testing.T) {
-	files, err := filepath.Glob("../.github/workflows/*.yml")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("got the workflows %q, %v, want at least one", files, err)
+	texts := workflowTexts(t, "../.github/workflows")
+	if len(texts) == 0 {
+		t.Fatal("got no workflow, want at least one")
 	}
-	for _, path := range files {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, fault := range workflowFaults(string(raw)) {
-			t.Errorf("%s: %s", filepath.Base(path), fault)
+	for name, text := range texts {
+		for _, fault := range workflowFaults(text) {
+			t.Errorf("%s: %s", name, fault)
 		}
 	}
 }
 
 func TestOnlyThreeJobsOfTheReleaseCanWrite(t *testing.T) {
-	raw, err := os.ReadFile("../.github/workflows/release.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	job := ""
 	var writers []string
-	for line := range strings.Lines(string(raw)) {
-		line = strings.TrimRight(line, "\r\n")
-		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") && strings.HasSuffix(line, ":") {
-			job = strings.Trim(line, " :")
-		}
-		if strings.HasSuffix(line, ": write") {
-			writers = append(writers, job+strings.TrimSpace(strings.TrimSuffix(line, "write")))
-		}
+	for name, text := range workflowTexts(t, "../.github/workflows") {
+		writers = append(writers, writersOf(name, text)...)
 	}
-	if want := []string{"bumpcontents:", "publishcontents:", "synccontents:"}; !slices.Equal(writers, want) {
+	slices.Sort(writers)
+	if want := []string{"release.yml bump contents", "release.yml publish contents", "release.yml sync contents"}; !slices.Equal(writers, want) {
 		t.Errorf("got the rights to write %q, want %q", writers, want)
 	}
+}
+
+func TestEachRightToWriteIsFound(t *testing.T) {
+	folder := t.TempDir()
+	writeSource(t, folder, "a.yaml", "permissions: write-all\n# contents: write\njobs:\n  one:\n    permissions: {contents: read, actions: write}\n")
+	writeSource(t, folder, "b.yml", "permissions:\n  contents: 'write' # why\njobs:\n  two:\n    permissions:\n      id-token: write\n")
+	writeSource(t, folder, "c.txt", "contents: write\n")
+	var writers []string
+	for name, text := range workflowTexts(t, folder) {
+		writers = append(writers, writersOf(name, text)...)
+	}
+	slices.Sort(writers)
+	want := []string{"a.yaml all jobs permissions", "a.yaml one actions", "b.yml all jobs contents", "b.yml two id-token"}
+	if !slices.Equal(writers, want) {
+		t.Errorf("got the rights to write %q, want %q", writers, want)
+	}
+}
+
+// writersOf gives "<file> <job> <right>" for each right to write.
+func writersOf(name, text string) []string {
+	job, inJobs := "all jobs", false
+	var writers []string
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(strings.TrimRight(line, "\r\n"), "#")
+		line = strings.TrimRight(line, " ")
+		inJobs = inJobs || line == "jobs:"
+		if inJobs && jobLine.MatchString(line) {
+			job = strings.Trim(line, " :")
+		}
+		for _, right := range writeRight.FindAllStringSubmatch(line, -1) {
+			writers = append(writers, name+" "+job+" "+right[1])
+		}
+	}
+	return writers
 }
 
 func TestWorkflowFaultsAreFound(t *testing.T) {
@@ -73,7 +119,7 @@ jobs:
         env:
           X: ${{ inputs.x }}
 `
-	want := []string{"line 2: pull_request_target", "line 6: actions/checkout@v7", "line 8: echo ${{ github.head_ref }}", "line 12: echo ${{ inputs.x }}", "1 checkouts, 0 without a stored token"}
+	want := []string{"line 2: pull_request_target", "line 6: actions/checkout@v7", "line 8: echo ${{ github.head_ref }}", "line 12: echo ${{ inputs.x }}", "1 checkouts, 0 without a stored token", "no permissions for all jobs"}
 	got := workflowFaults(text)
 	if len(got) != len(want) {
 		t.Fatalf("got the faults %q, want %q", got, want)
@@ -101,6 +147,9 @@ func workflowFaults(text string) []string {
 	}
 	if reader.checkouts != reader.withoutToken {
 		faults = append(faults, fmt.Sprintf("%d checkouts, %d without a stored token, expected the same number", reader.checkouts, reader.withoutToken))
+	}
+	if !strings.Contains(text, "\npermissions:") {
+		faults = append(faults, "no permissions for all jobs, expected the key permissions: the default of the repository can change")
 	}
 	return faults
 }
