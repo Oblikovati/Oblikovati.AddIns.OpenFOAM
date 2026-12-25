@@ -5,6 +5,7 @@ package domain
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 
 	"oblikovati.org/flow/flow/study"
@@ -20,10 +21,13 @@ type Candidate struct {
 	Opening   study.Opening
 	Lid       Face // empty with a Fault about the rim
 	DiameterM float64
-	Fault     error // why it cannot be an opening, or nil
+	// FrontRoomM is the free space in the part in front of the lid, see RoomsInFront, or 0.
+	FrontRoomM float64
+	Fault      error // why it cannot be an opening, or nil
 }
 
-// OpeningsAt gives the openings that a click on a face can mean, the largest first. For the
+// OpeningsAt gives the openings that a click on a face can mean, the largest first. Openings of
+// an equal size have the order of their places along x, y, and z. For the
 // fluid inside a part, these are the openings whose rim the face touches: a click on the end
 // ring or on a part of it gives the bore, and a click on the wall of the bore gives both ends.
 // For a body that is the fluid, it is the face itself.
@@ -46,9 +50,33 @@ func OpeningsAt(snap Snapshot, faceKey string, kind study.DomainKind) ([]Candida
 	for i, p := range places {
 		found[i] = candidate(snap, faces[p.faceKey], p.loop, kind)
 	}
-	slices.SortStableFunc(found, func(a, b Candidate) int { return cmp.Compare(b.DiameterM, a.DiameterM) })
+	slices.SortFunc(found, compareCandidates)
 	return found, err
 }
+
+// compareCandidates is a total order. Two candidates of one size have the order of their places,
+// so equal parts always give an equal list.
+func compareCandidates(a, b Candidate) int {
+	placeA, placeB := a.roundedPlace(), b.roundedPlace()
+	return cmp.Or(
+		cmp.Compare(nanometres(b.DiameterM), nanometres(a.DiameterM)),
+		slices.Compare(placeA[:], placeB[:]),
+		cmp.Compare(a.Opening.FaceKey, b.Opening.FaceKey),
+		cmp.Compare(a.Opening.Loop, b.Opening.Loop),
+	)
+}
+
+// roundedPlace is the center of the lid in nanometres, or 0 without a lid.
+func (c Candidate) roundedPlace() Point {
+	if len(c.Lid.Triangles) == 0 {
+		return Point{}
+	}
+	center, _ := LidAxis(c.Lid)
+	return Point{nanometres(center[0]), nanometres(center[1]), nanometres(center[2])}
+}
+
+// nanometres removes the rounding errors of equal lengths, which are far smaller.
+func nanometres(metres float64) float64 { return math.Round(metres * 1e9) }
 
 func candidate(snap Snapshot, f Face, loop int, kind study.DomainKind) Candidate {
 	c := Candidate{Opening: study.Opening{FaceKey: f.Key, Loop: loop}}
@@ -63,6 +91,9 @@ func candidate(snap Snapshot, f Face, loop int, kind study.DomainKind) Candidate
 	c.Opening.Witness, c.DiameterM = &witness, HydraulicDiameter(c.Lid)
 	if areaVector(c.Lid).length() < directedPart*Area(c.Lid) {
 		c.Fault = fmt.Errorf("face %q looks to all sides, expected a face at an end of the fluid", f.Key)
+	}
+	if kind == study.DomainInternal {
+		c.FrontRoomM = roomInFront(snap, c.Lid)
 	}
 	return c
 }

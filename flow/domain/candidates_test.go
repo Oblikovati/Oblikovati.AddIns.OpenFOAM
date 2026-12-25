@@ -53,9 +53,6 @@ func TestEndFaceOfAPipeHasItsBore(t *testing.T) {
 func TestWallOfABoreHasItsTwoEnds(t *testing.T) {
 	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
 	found := mustCandidates(t, snap, "bore", study.DomainInternal)
-	if len(found) == 2 && found[0].Opening.FaceKey == "end-1" { // equal sizes have no order
-		found[0], found[1] = found[1], found[0]
-	}
 	expectPlaces(t, found, study.Opening{FaceKey: "end-0", Loop: 1}, study.Opening{FaceKey: "end-1", Loop: 1})
 	for i, want := range []float64{-1, 1} {
 		if _, outward := domain.LidAxis(found[i].Lid); math.Abs(outward[0]-want) > 1e-9 {
