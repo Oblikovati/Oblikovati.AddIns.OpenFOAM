@@ -82,7 +82,7 @@ go run ./tools/build package linux-amd64
 
 ## What Is Not Proved
 
-On this computer, these parts work: the rehearsal, the request to GitHub, the packages for `linux-amd64` and `js-wasm` with equal bytes from two folders, a package for Windows from a cross compiler, and the start of the library from a bundle in the desktop.
+On the computer of a developer, these parts work: the rehearsal, the request to GitHub, a bump from v0.171.0 to v0.172.0 with the real go tool, the packages for `linux-amd64` and `js-wasm` with equal bytes from two folders, a package for Windows from a cross compiler, and the start of the library from a bundle in the desktop.
 
 On GitHub, a pull request has started the workflow **CI**. No run has proved these parts:
 
