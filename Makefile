@@ -14,7 +14,7 @@ LIB_EXT := $(or $(patsubst windows,dll,$(filter windows,$(shell go env GOOS))),$
 LIB := build/oblikovati-flow.$(LIB_EXT)
 WASM := build/oblikovati-flow.wasm
 
-.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers test-live cover lint dup spdx docs-lint actionlint
+.PHONY: gate header build symbols build-wasm cross install test test-race test-wasm test-solvers test-live cover lint dup spdx docs-lint actionlint rehearse
 
 gate: spdx lint dup test cover symbols build-wasm cross test-wasm docs-lint actionlint ## Run every local check
 
@@ -96,3 +96,6 @@ docs-lint: ## Lint the Markdown files
 # person has installed them.
 actionlint: ## Check the workflows of GitHub Actions
 	go run $(ACTIONLINT) -shellcheck= -pyflakes=
+
+rehearse: ## Do all steps of a release on this computer and send nothing. It only reads from GitHub
+	$(BUILD_TOOL) release rehearse

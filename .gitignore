@@ -25,6 +25,7 @@ profile.cov
 # Local OpenFOAM source, build output, vendored headers, WebAssembly
 /reference/
 /build/
+/dist/
 /include/
 *.wasm
 

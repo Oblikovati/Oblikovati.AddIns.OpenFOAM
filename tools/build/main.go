@@ -50,7 +50,10 @@ func (b buildTool) execute(ctx context.Context, arguments []string) int {
 	if len(arguments) == 0 {
 		return b.refuse(fmt.Errorf("%w: got no task", errUsage))
 	}
-	name := arguments[0]
+	name, arguments := arguments[0], arguments[1:]
+	if name == "release" && len(arguments) > 0 {
+		name, arguments = name+" "+arguments[0], arguments[1:]
+	}
 	if name == "help" {
 		b.say(b.stdout, usage())
 		return codeDone
@@ -59,7 +62,7 @@ func (b buildTool) execute(ctx context.Context, arguments []string) int {
 	if !found {
 		return b.refuse(fmt.Errorf("%w: task %q", errUsage, name))
 	}
-	err := run.work(b, ctx, arguments[1:])
+	err := run.work(b, ctx, arguments)
 	if errors.Is(err, errUsage) {
 		return b.refuse(err)
 	}
