@@ -46,6 +46,21 @@ func TestAWallThatMovesOnItselfIsAccepted(t *testing.T) {
 	}
 }
 
+// The facets of a bore with 4 sides were so wide that each angle was "approximate".
+func TestAWallWithFewFacetsMovesOnlyAlongItsAxis(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 4)
+	s := flowtest.PipeStudy(snap)
+	s.Conditions = append(s.Conditions, study.Condition{ID: "belt", Kind: study.ConditionMovingWall, Patch: "F0001",
+		Value: study.Quantity{Value: 1, Unit: "mm/s"}, Direction: [3]float64{1, 1, 0}})
+	if _, err := casegen.NewInput(s, snap, 1); err == nil || !strings.Contains(err.Error(), "condition.notTangent (belt)") || !strings.Contains(err.Error(), "use finer facets") {
+		t.Errorf("got the error %v, want condition.notTangent with the remedy", err)
+	}
+	s.Conditions[2].Direction = [3]float64{1, 0, 0}
+	if _, err := casegen.NewInput(s, snap, 1); err != nil {
+		t.Errorf("got the error %v along the axis", err)
+	}
+}
+
 // With a speed of 0 it is a wall without slip, and nothing goes through it.
 func TestAMovingWallThatStandsCanHaveEachDirection(t *testing.T) {
 	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)

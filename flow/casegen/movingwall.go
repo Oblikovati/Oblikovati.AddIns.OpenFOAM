@@ -29,7 +29,7 @@ func checkWallMotion(s study.Study, snap domain.Snapshot) []study.Finding {
 		if tilt == 0 {
 			continue
 		}
-		message := fmt.Sprintf("condition %q moves %s (CAD face %q) in the direction %v, and a part of the face is %.1f degrees away from it: expected a direction along each part of the face, for example the axis of a cylinder",
+		message := fmt.Sprintf("condition %q moves %s (CAD face %q) in the direction %v, and a part of the face is %.1f degrees away from it: expected a direction along each part of the face, for example the axis of a cylinder. If it is the axis, the facets are too coarse or too irregular to show it: use finer facets",
 			c.ID, c.Patch, face.Key, c.Direction, tilt*180/math.Pi)
 		findings = append(findings, study.Finding{Code: codeNotTangent, Target: c.ID, Message: message})
 	}

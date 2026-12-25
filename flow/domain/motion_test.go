@@ -78,7 +78,6 @@ func TestACylinderCanMoveAlongItsAxis(t *testing.T) {
 		"64 facets":                    flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64).Faces[0],
 		"6 oblique facets":             staggered(6, 0.010),
 		"64 oblique facets":            staggered(64, 0.0005),
-		"short and wide facets":        staggered(16, 0.0002),
 		"fans between 7 and 40 points": band(evenAngles(7, 0.1), evenAngles(40, 0), 0.005, 0.004),
 		"fans that start at a point":   band(evenAngles(8, 0), evenAngles(48, 0), 0.005, 0.010),
 	} {
@@ -91,21 +90,46 @@ func TestACylinderCanMoveAlongItsAxis(t *testing.T) {
 	}
 }
 
-func TestACylinderWithIrregularFacetsCanMoveAlongItsAxis(t *testing.T) {
-	random := rand.New(rand.NewPCG(1, 2))
-	irregular := func(count int) []float64 {
-		angles := evenAngles(count, 0)
+// irregularBand has the radius 1, and its points around the axis are random.
+func irregularBand(random *rand.Rand, fewest, most int, lengthM float64) domain.Face {
+	irregular := func() []float64 {
+		angles := evenAngles(fewest+random.IntN(most-fewest+1), 0)
 		for i := range angles {
-			angles[i] += 0.8 * random.Float64() * 2 * math.Pi / float64(count)
+			angles[i] += 0.8 * random.Float64() * 2 * math.Pi / float64(len(angles))
 		}
 		return angles
 	}
-	for range 200 {
-		low, high := irregular(6+random.IntN(40)), irregular(6+random.IntN(40))
-		face := band(low, high, 0.005, 0.0005+0.05*random.Float64())
-		if got := domain.MotionTilt(face, alongX); got != 0 {
-			t.Fatalf("got %.3g degrees for the angles %.4g and %.4g, want 0", degrees(got), low, high)
+	return band(irregular(), irregular(), 1, lengthM)
+}
+
+// The limits are the measured worst case of the comment at MotionTilt, rounded up.
+func TestIrregularFacetsShowTheAxisApproximately(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	for _, c := range []struct {
+		fewest, most    int
+		shortest, limit float64 // the length, and the smallest wrong angle in degrees that never passes
+	}{{5, 8, 5, 10}, {9, 20, 1, 10}, {21, 45, 0.5, 2}} {
+		for range 200 {
+			face := irregularBand(random, c.fewest, c.most, c.shortest+20*random.Float64())
+			if got := domain.MotionTilt(face, alongX); got != 0 {
+				t.Errorf("%d to %d points: got %.3g degrees along the axis, want 0", c.fewest, c.most, degrees(got))
+			}
+			for _, angle := range wrongAngles {
+				for _, direction := range offAxis(angle) {
+					if angle >= c.limit && domain.MotionTilt(face, direction) == 0 {
+						t.Errorf("%d to %d points: %g degrees off the axis passes, want a refusal", c.fewest, c.most, angle)
+					}
+				}
+			}
 		}
+	}
+}
+
+// These facets are tilted by 26 degrees, although their pattern is regular.
+func TestFacetsThatDoNotShowTheAxisAreRefused(t *testing.T) {
+	face := band(evenAngles(16, 0), evenAngles(16, math.Pi/16), 1, 0.04)
+	if got := degrees(domain.MotionTilt(face, alongX)); math.Abs(got-25.6) > 0.1 {
+		t.Errorf("got %.4g degrees along the axis, want 25.6: the case cannot be decided", got)
 	}
 }
 

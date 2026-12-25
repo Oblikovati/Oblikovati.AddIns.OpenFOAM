@@ -11,9 +11,9 @@ import (
 // face, all facets are seen from their edge.
 type facetView struct {
 	along  float64 // part of the normal along the direction, the sine of the tilt
-	around Point   // direction of the rest of the normal
-	areaM2 float64 // seen along the direction
-	widthM float64 // the longest side, seen along the direction
+	around Point   // the rest of the normal, with the length of two times the area
+	sides  [3]Point
+	seen   [3]Point // the sides without their part along the direction
 }
 
 // MotionTilt is the largest angle in radians between a direction and the facets of a
@@ -22,41 +22,47 @@ type facetView struct {
 // also 0 for facets that are not valid, as Area is.
 //
 // The facets of a curved face are only approximate, and a facet can be tilted although
-// the face is not. The corners of the facets are on the face, so the size of this error
-// is known, and no larger tilt passes: see isApproximation.
+// the face is not. Such a tilt passes when the direction is almost the best one of the
+// face (see facetSpread.isBest) and the tilt can come from the facets (see
+// isApproximation). All other directions have their angle, also when the facets are too
+// coarse to show the axis.
+//
+// With regular facets, which have sides along the axis, only the axis passes. Irregular
+// facets show the axis less exactly, and a wrong direction can pass. The largest wrong
+// angle for 10,000 random cylinders of each size was 14 degrees with 3 or 4 points around
+// the bore, 17 degrees with 5 to 8 points, 7 degrees with 9 to 20 points, and 1 degree with
+// 21 to 30 points and a length of one half of the radius or more. A cone of 1 degree can
+// also pass when its irregular facets are tilted by more than that.
 //
 //	tilt := domain.MotionTilt(bore, domain.Point{1, 0, 0}) // 0 for a bore along x
 func MotionTilt(f Face, direction Point) float64 {
 	if f.check() != nil {
 		return 0
 	}
-	facets := f.seenAlong(direction.unit())
+	direction = direction.unit()
+	facets := f.seenAlong(direction)
 	if !slices.ContainsFunc(facets, facetView.isTilted) {
 		return 0
 	}
-	touching, worst := f.facetsAtCorners(), 0.0
+	touching, best, worst := f.facetsAtCorners(), f.spread().isBest(direction), 0.0
 	for i, facet := range facets {
-		tilt := math.Asin(min(1, math.Abs(facet.along)))
-		if facet.isTilted() && tilt > worst && !facet.isApproximation(facets, touching[i]) {
-			worst = tilt
+		if !facet.isTilted() || (best && facet.isApproximation(facets, touching[i])) {
+			continue
 		}
+		worst = max(worst, math.Asin(min(1, math.Abs(facet.along))))
 	}
 	return worst
 }
 
 func (f Face) seenAlong(direction Point) []facetView {
+	acrossOnly := func(p Point) Point { return p.minus(direction.times(p.dot(direction))) }
 	facets := make([]facetView, len(f.Triangles))
 	for i, t := range f.corners() {
 		normal := triangleNormal(t)
-		along := normal.unit().dot(direction)
-		facets[i] = facetView{
-			along:  along,
-			around: normal.unit().minus(direction.times(along)).unit(),
-			areaM2: math.Abs(normal.dot(direction)) / 2,
-		}
+		facets[i] = facetView{along: normal.unit().dot(direction), around: acrossOnly(normal)}
 		for corner := range t {
 			side := t[(corner+1)%3].minus(t[corner])
-			facets[i].widthM = max(facets[i].widthM, side.minus(direction.times(side.dot(direction))).length())
+			facets[i].sides[corner], facets[i].seen[corner] = side, acrossOnly(side)
 		}
 	}
 	return facets
@@ -88,20 +94,33 @@ func (v facetView) isTilted() bool { return !(math.Abs(v.along) <= flatnessLimit
 // and the corners of each facet are on this curve. Two facts follow:
 //
 //   - Beside a facet that is tilted to one side there is one that is tilted to the other
-//     side or not at all. A cone and a wrong direction have only one side.
-//   - The curve turns from the middle of a facet to the middle of its neighbour by the
-//     angle between their normals, and so by not more than two times this angle from one
-//     corner to another. A triangle with the longest side w between points of a curve that
-//     turns by 2a has at most the area w²/4 tan(a). A face that curves in the direction
-//     of the motion does not turn at all when it is seen like this.
+//     side or not at all. A regular cone and a wrong direction have only one side.
+//   - Each side of a facet is seen as a chord of the curve. It goes along the curve, and
+//     not across it, within the angle by which the curve turns at the facet. A side along
+//     a bend, a sphere, or a cone goes across.
 func (v facetView) isApproximation(facets []facetView, touching []int) bool {
-	turn, otherSide := 0.0, false
+	var normal Point
+	otherSide := false
 	for _, i := range touching {
-		neighbour := facets[i]
-		if angle := math.Atan2(v.around.cross(neighbour.around).length(), v.around.dot(neighbour.around)); angle < math.Pi/2 {
-			turn = max(turn, angle) // a larger angle is no part of the same curve
-		}
-		otherSide = otherSide || !neighbour.isTilted() || neighbour.along*v.along < 0
+		normal = normal.plus(facets[i].around)
+		otherSide = otherSide || !facets[i].isTilted() || facets[i].along*v.along < 0
 	}
-	return otherSide && v.areaM2 <= v.widthM*v.widthM/4*math.Tan(turn)
+	normal = normal.unit()
+	turn := 0.0
+	for _, i := range touching {
+		angle := math.Atan2(facets[i].around.cross(normal).length(), facets[i].around.dot(normal))
+		if angle < math.Pi/2 { // a larger angle is no part of the same curve
+			turn = max(turn, angle)
+		}
+	}
+	return otherSide && v.goesAlongTheCurve(normal, math.Sin(turn))
+}
+
+func (v facetView) goesAlongTheCurve(normal Point, sinTurn float64) bool {
+	for i, seen := range v.seen {
+		if math.Abs(seen.dot(normal)) > sinTurn*seen.length()+flatnessLimit*v.sides[i].length() {
+			return false
+		}
+	}
+	return true
 }

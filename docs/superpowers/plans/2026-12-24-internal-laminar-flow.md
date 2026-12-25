@@ -488,7 +488,7 @@ Boundary entries (all other patches are `noSlip` and `zeroGradient`):
 | `totalPressureInlet` | `pressureInletOutletVelocity` | `totalPressure`, `p0` kinematic |
 | `pressureOutlet` | `inletOutlet`, `inletValue (0 0 0)` | `fixedValue`, kinematic |
 | `slipWall` | `slip` | `slip` |
-| `movingWall` | `fixedValue`, speed × unit direction. The direction must be in each facet of the face, else `condition.notTangent` | `zeroGradient` |
+| `movingWall` | `fixedValue`, speed × unit direction. If the speed is not 0, the direction must be along each part of the face (F05.2), else `condition.notTangent` | `zeroGradient` |
 
 - [x] **Step 1: Write the failing tests**
 
