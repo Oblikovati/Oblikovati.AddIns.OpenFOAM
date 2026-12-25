@@ -77,9 +77,9 @@ The error of the pressure drop gets smaller with each step. Two facts are import
 
 ### Accuracy of the Default Mesh and Feature F06.1
 
-F06.1 says that an opening has at least 12 cells across it at the medium level. This is not exact. The mesher makes the cells **at the surface** 1/12 of the bore, and the core is one level coarser.
+An earlier text of F06.1 said that an opening has at least 12 cells across it at the medium level. This was not exact. The mesher makes the cells **at the surface** 1/12 of the bore, and the core is one level coarser.
 
-**Recommendation: correct the text of F06.1 and keep the default mesh.** The default is within 1.1 % for the pressure drop and 0.4 % for the center velocity. A fine core makes the center velocity better, but the pressure drop becomes worse (+1.45 %). In this pipe the difference is small, because the coarse core has only approximately 260 cells, or 4 in each section. In a part with much more space than wall, a fine core can need up to 8 times the cells there. A possible text is: "At the medium level, the cells at the surface are 1/12 of the hydraulic diameter of the smallest opening. The cells in the core can be one level coarser."
+**Decision: the default mesh stays, and the text of F06.1 is corrected.** The default is within 1.1 % for the pressure drop and 0.4 % for the center velocity. A fine core makes the center velocity better, but the pressure drop becomes worse (+1.45 %). In this pipe the difference is small, because the coarse core has only approximately 260 cells, or 4 in each section. In a part with much more space than wall, a fine core can need up to 8 times the cells there.
 
 ## Sections and Streamlines
 
