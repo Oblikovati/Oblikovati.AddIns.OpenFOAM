@@ -8,16 +8,18 @@ import (
 	"strings"
 
 	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/panels"
 )
 
 // hostEvent is each event that Flow reads. The host sends all events to all add-ins.
 type hostEvent interface {
 	wire.CommandStartedEvent | wire.EnvironmentChangedEvent | wire.BrowserNodeEvent | wire.DockableWindowChangedEvent |
-		documentEvent
+		wire.ModelChangedEvent | wire.PromptAnsweredEvent | documentEvent
 }
 
-// documentEvent is document.closed. The contract has no type for it. The document is only the
-// name for the user.
+// documentEvent is document.activated and document.closed. The contract has no type for them.
+// The document is only the name for the user.
 type documentEvent struct {
 	Document string `json:"document"`
 	ID       uint64 `json:"id"`
@@ -30,7 +32,10 @@ func (s *Session) eventReaders() map[string]eventReader {
 	return map[string]eventReader{
 		wire.EventCommandStarted:        reads(s.commandStarted),
 		wire.EventEnvironmentChanged:    reads(s.environmentChanged),
+		wire.EventDocumentActivated:     reads(s.documentActivated),
 		wire.EventDocumentClosed:        reads(s.documentClosed),
+		wire.EventModelChanged:          reads(s.modelChanged),
+		wire.EventPromptAnswered:        reads(s.promptAnswered),
 		wire.EventBrowserNode:           reads(s.rowChosen),
 		wire.EventDockableWindowChanged: reads(s.windowChanged),
 	}
@@ -62,50 +67,64 @@ func (s *Session) workFor(raw []byte) (func(), error) {
 
 // commandStarted also comes for a disabled command, so the work itself checks the state.
 func (s *Session) commandStarted(e wire.CommandStartedEvent) func() {
-	switch e.Command {
-	case commandOpen:
-		return s.command("the workbench cannot open", s.bench.open)
-	case commandFinish:
-		return s.command("the workbench cannot close", s.bench.finish)
+	if c := commandWith(e.Command); c.work != nil {
+		return s.studio.command(c.failure, c.work)
 	}
 	return nil
 }
 
 func (s *Session) environmentChanged(e wire.EnvironmentChangedEvent) func() {
-	return s.request("the workbench cannot follow the environment", func() error { return s.bench.follow(e.ID) })
+	return s.studio.request("the workbench cannot follow the environment", func() error { return s.studio.follow(e.ID) })
 }
 
-func (s *Session) documentClosed(documentEvent) func() {
-	return s.request("the workbench cannot close", s.bench.finishWithoutPart)
+func (s *Session) documentActivated(e documentEvent) func() {
+	return s.studio.request(failedShow, func() error { return s.studio.activated(e.ID) })
+}
+
+func (s *Session) documentClosed(e documentEvent) func() {
+	return s.studio.request(failedClose, func() error { return s.studio.closed(e.ID) })
+}
+
+func (s *Session) modelChanged(wire.ModelChangedEvent) func() {
+	return s.studio.request(failedShow, s.studio.modelChanged)
+}
+
+func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
+	return s.studio.request(failedDelete, func() error { return s.studio.answered(e.ID, e.Answer) })
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {
-	if e.ID != inspectorWindow {
+	if e.ID != panels.InspectorWindow {
 		return nil
 	}
-	return func() { s.bench.shut = !e.Visible }
+	return func() { s.studio.bench.shut = !e.Visible }
 }
 
-// rowChosen is for the tree of Flow.
+// rowChosen is for the tree of Flow. A menu row works on the row below the menu.
 func (s *Session) rowChosen(e wire.BrowserNodeEvent) func() {
-	switch {
-	case e.Pane != treePane:
+	if e.Pane != panels.TreePane {
 		return nil
-	case e.Gesture == "select":
-		return s.request("the inspector cannot open", s.bench.reopenInspector)
-	case e.MenuItem == menuFinish:
-		return s.command("the workbench cannot close", s.bench.finish)
 	}
-	return nil
+	if e.Gesture == "select" {
+		return s.studio.request(failedShow, func() error { return s.studio.selectRow(e.Node) })
+	}
+	c, known := menuCommands[e.MenuItem]
+	if !known {
+		return nil
+	}
+	return s.studio.command(c.failure, func(owner *studio) error {
+		owner.choose(e.Node)
+		return c.work(owner)
+	})
 }
 
 // command is a request of the user. When it succeeds without a message, the message of the
 // request before it goes away.
-func (s *Session) command(failure string, work func() error) func() {
+func (s *studio) command(failure string, work func(*studio) error) func() {
 	return s.request(failure, func() error {
 		before := s.bench.said
 		s.bench.said = ""
-		err := work()
+		err := work(s)
 		if err != nil || before == "" || s.bench.said != "" {
 			return err
 		}
@@ -115,7 +134,7 @@ func (s *Session) command(failure string, work func() error) func() {
 
 // request makes work whose failure the user sees in the status bar. The bar has one line, and
 // the first line of an error is its cause.
-func (s *Session) request(failure string, work func() error) func() {
+func (s *studio) request(failure string, work func() error) func() {
 	return func() {
 		err := work()
 		if err == nil || s.running.Err() != nil {

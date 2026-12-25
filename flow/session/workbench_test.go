@@ -16,14 +16,17 @@ import (
 	"oblikovati.org/flow/flow/hosttest"
 )
 
+// flowCommands is the number of the commands of Flow.
+const flowCommands = 5
+
 func TestStartRegistersOnlyTheMissingCommands(t *testing.T) {
 	desk := hosttest.NewDesk()
 	if _, err := client.New(desk).Commands().Create(wire.CreateCommandArgs{ID: "Flow.Open", DisplayName: "Open"}); err != nil {
 		t.Fatal(err)
 	}
 	b := startOn(t, desk)
-	if got := count(desk.Calls(), wire.MethodCommandsCreate); got != 2 {
-		t.Errorf("got %d commands.create, want 1 of the test and 1 of the start", got)
+	if got := count(desk.Calls(), wire.MethodCommandsCreate); got != 1+flowCommands-1 {
+		t.Errorf("got %d commands.create, want 1 of the test and %d of the start", got, flowCommands-1)
 	}
 	b.expectQuietLog()
 }
@@ -34,8 +37,8 @@ func TestSecondStartRegistersNothingTwice(t *testing.T) {
 	first.flow.Shutdown()
 	created := count(first.desk.Calls(), wire.MethodCommandsCreate)
 	second := startOn(t, first.desk)
-	if got := count(second.desk.Calls(), wire.MethodCommandsCreate); got != created || created != 2 {
-		t.Errorf("got %d and then %d commands.create, want 2 and no more", created, got)
+	if got := count(second.desk.Calls(), wire.MethodCommandsCreate); got != created || created != flowCommands {
+		t.Errorf("got %d and then %d commands.create, want %d and no more", created, got, flowCommands)
 	}
 	second.command("Flow.Open")
 	second.expectOpen(true)
@@ -58,8 +61,8 @@ func TestWorkbenchFollowsTheContract(t *testing.T) {
 		t.Errorf("the host refuses the layout of the workbench: %v", err)
 	}
 	listed, err := b.host.Commands().List()
-	if err != nil || len(listed.Commands) != 2 {
-		t.Fatalf("got the commands %+v and the error %v, want 2", listed, err)
+	if err != nil || len(listed.Commands) != flowCommands {
+		t.Fatalf("got the commands %+v and the error %v, want %d", listed, err, flowCommands)
 	}
 	for _, c := range listed.Commands {
 		if c.Tab != "Flow" || c.Category == "" || c.Tooltip == "" {
@@ -147,9 +150,8 @@ func TestOpenShowsTheWorkbench(t *testing.T) {
 			b.command(command(b))
 			b.expectOpen(true)
 			b.expectSurfaces(true)
-			pane, _ := b.desk.Pane("flow.tree")
-			if pane.Title != "Flow" || len(pane.Nodes) != 1 || len(pane.Nodes[0].Children) != 1 || pane.Nodes[0].Children[0].Label != "No study yet" {
-				t.Errorf("got the pane %+v, want the row No study yet", pane)
+			if row, shown := b.row("empty"); !shown || row.Label != "No study yet" {
+				t.Errorf("got the row %+v, want No study yet", row)
 			}
 			if window, _ := b.desk.Window("flow.inspector"); !window.Visible || !slices.Equal(window.HeaderCommandIDs, []string{"Flow.Finish"}) {
 				t.Errorf("got the inspector %+v, want a visible one with the button to finish", window)

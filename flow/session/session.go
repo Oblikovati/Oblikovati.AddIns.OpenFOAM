@@ -47,7 +47,7 @@ type Session struct {
 	stop     context.CancelFunc
 	patience context.Context // after its end, nobody waits for the host
 	giveUp   context.CancelFunc
-	bench    *workbench             // only the goroutine of the mailbox uses it
+	studio   *studio                // only the goroutine of the mailbox uses it
 	readers  map[string]eventReader // for each type of event
 }
 
@@ -59,7 +59,10 @@ func New(d Deps) *Session {
 	patience, giveUp := context.WithCancel(context.Background())
 	s := &Session{deps: d, mail: newMailbox(), running: running, stop: stop, patience: patience, giveUp: giveUp}
 	s.guard = guard.New(d.Log, s.Fail)
-	s.bench = &workbench{link: s.linkUntil(running, patience)}
+	s.studio = &studio{
+		deps: d, mail: s.mail, guard: s.guard, running: running, bench: &workbench{link: s.linkUntil(running, patience)},
+		books: map[uint64]*openBook{}, questions: map[string]deletion{},
+	}
 	s.readers = s.eventReaders()
 	return s
 }
@@ -79,7 +82,7 @@ func (s *Session) Start() {
 }
 
 func (s *Session) register() {
-	for _, step := range s.bench.registration() {
+	for _, step := range s.studio.bench.registration() {
 		if err := step(); err != nil && s.running.Err() == nil {
 			s.deps.Log.Error("a part of Flow is not in the desktop", "error", err)
 		}
@@ -141,8 +144,8 @@ func (s *Session) Shutdown() {
 	s.giveUp()
 	limited, cancel := context.WithTimeout(context.Background(), answerLimit)
 	defer cancel()
-	s.bench.link = s.linkUntil(limited, limited)
-	if err := s.bench.remove(); err != nil {
+	s.studio.bench.link = s.linkUntil(limited, limited)
+	if err := s.studio.bench.remove(); err != nil {
 		s.deps.Log.Warn("a surface of Flow can stay in the desktop", "error", err)
 	}
 }

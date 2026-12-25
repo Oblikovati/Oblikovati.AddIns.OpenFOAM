@@ -58,6 +58,24 @@ func (d *Desk) ReplaceGeometry(document uint64, snap domain.Snapshot) {
 	})
 }
 
+// AddSolid puts one more solid after the bodies of a part.
+//
+//	desk.AddSolid(id, flowtest.FluidCylinder(0.010, 0.100, 16))
+func (d *Desk) AddSolid(document uint64, snap domain.Snapshot) {
+	d.change(func() {
+		part := d.mustOpen(document)
+		part.bodies = append(part.bodies, newBody(solidBody, snap))
+		d.announceChange(part)
+	})
+}
+
+// Recolor is a change of a part that keeps its geometry and all records of the add-ins.
+//
+//	desk.Recolor(id)
+func (d *Desk) Recolor(document uint64) {
+	d.change(func() { d.announceChange(d.mustOpen(document)) })
+}
+
 // AddSurfaceBody puts a body without a volume before the other bodies of a part. The host
 // counts such a body in most methods, but not in body.faceGeometry.
 //

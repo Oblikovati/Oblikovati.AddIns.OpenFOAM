@@ -5,28 +5,20 @@ package session
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
-	"oblikovati.org/api/client"
 	"oblikovati.org/api/types"
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/hostlink"
+	"oblikovati.org/flow/flow/panels"
 )
 
-// The names of the parts of Flow in the desktop.
+// The names of the parts of Flow in the desktop that no panel names.
 const (
-	environmentID   = AddInID + ".workbench"
-	treePane        = "flow.tree"
-	inspectorWindow = "flow.inspector"
-	resultGraphics  = "flow.result"
-	resultLegend    = "flow.legend"
-
-	commandOpen   = "Flow.Open"
-	commandFinish = "Flow.Finish"
-
-	firstRow   = "flow"   // of the tree
-	menuFinish = "finish" // in the menu of the first row
+	resultGraphics = "flow.result"
+	resultLegend   = "flow.legend"
 
 	menuKind       = "document"
 	partType       = "part"
@@ -34,20 +26,6 @@ const (
 	finishLabel    = "Finish Flow"
 	inspectorWidth = 300 // pixels
 )
-
-// The live window does not draw a ribbon of an add-in, so the context menu of the part and the
-// header of the inspector start the same commands (ADR-0014).
-var flowCommands = []wire.CreateCommandArgs{
-	{
-		ID: commandOpen, DisplayName: openLabel, Tooltip: "Set up and run a flow study of this part",
-		Tab: "Flow", Category: "Study", Placement: types.PlacementRibbon, Ribbons: []types.RibbonKey{types.PartRibbon},
-	},
-	{
-		ID: commandFinish, DisplayName: finishLabel, Tooltip: "Leave the Flow workbench and hide its result",
-		Tab: "Flow", Category: "Exit", Placement: types.PlacementRibbon, Ribbons: []types.RibbonKey{types.PartRibbon},
-		EnvironmentID: environmentID,
-	},
-}
 
 // workbench is what the user sees of Flow. A surface counts as shown after each call that went
 // to the host, because a call that failed or got no answer can also have an effect.
@@ -57,6 +35,11 @@ type workbench struct {
 	inside               bool   // the environment of Flow is the active one
 	shut                 bool   // the user closed the inspector
 	said                 string // the last message of Flow in the status bar
+
+	tree          wire.BrowserPaneSpec // what the surfaces must show
+	inspector     wire.DockableWindowSpec
+	sentTree      wire.BrowserPaneSpec // what the host has, or empty when that is not known
+	sentInspector wire.DockableWindowSpec
 }
 
 func wasSent(err error) bool { return !errors.Is(err, errNotSent) }
@@ -68,15 +51,28 @@ func (w *workbench) registration() []func() error {
 	return []func() error{w.addMenu, w.addCommands, w.addEnvironment}
 }
 
+// fill sets the content of the surfaces. It sends nothing.
+func (w *workbench) fill(v panels.View) { w.tree, w.inspector = panels.Tree(v), panels.Inspector(v) }
+
+// show sends what is different from the content of the host.
+func (w *workbench) show(v panels.View) error {
+	w.fill(v)
+	if !w.inside {
+		return nil
+	}
+	return errors.Join(w.showPane(), w.showInspector())
+}
+
 func (w *workbench) showPane() error {
-	_, err := w.link.Client().Browser().SetPane(wire.BrowserPaneSpec{
-		ID: treePane, Title: "Flow",
-		Nodes: []wire.BrowserNodeSpec{{
-			ID: firstRow, Label: "Flow", Expanded: true, Menu: []wire.BrowserMenuItem{{ID: menuFinish, Label: finishLabel}},
-			Children: []wire.BrowserNodeSpec{{ID: "empty", Label: "No study yet"}},
-		}},
-	})
+	if w.pane && reflect.DeepEqual(w.tree, w.sentTree) {
+		return nil
+	}
+	_, err := w.link.Client().Browser().SetPane(w.tree)
 	w.pane = w.pane || wasSent(err)
+	w.sentTree = wire.BrowserPaneSpec{}
+	if err == nil {
+		w.sentTree = w.tree
+	}
 	return err
 }
 
@@ -89,10 +85,10 @@ func (w *workbench) addCommands() error {
 	}
 	var faults []error
 	for _, command := range flowCommands {
-		if slices.ContainsFunc(listed.Commands, func(c wire.CommandInfo) bool { return c.ID == command.ID }) {
+		if slices.ContainsFunc(listed.Commands, func(c wire.CommandInfo) bool { return c.ID == command.id }) {
 			continue
 		}
-		_, err := w.link.Client().Commands().Create(command)
+		_, err := w.link.Client().Commands().Create(command.spec())
 		faults = append(faults, err)
 	}
 	return errors.Join(faults...)
@@ -100,11 +96,11 @@ func (w *workbench) addCommands() error {
 
 func (w *workbench) addEnvironment() error {
 	_, err := w.link.Client().UI().RegisterParallelEnvironment(wire.EnvironmentSpec{
-		ID: environmentID, DisplayName: "Flow", Description: "Flow studies of a part", ExitLabel: finishLabel,
+		ID: panels.EnvironmentID, DisplayName: "Flow", Description: "Flow studies of a part", ExitLabel: finishLabel,
 		Ribbons: []types.RibbonKey{types.PartRibbon},
 		Layout: &wire.WorkspaceLayoutSpec{
-			EnvironmentID: environmentID, LeftBrowserPaneID: treePane,
-			RightWindowIDs: []string{inspectorWindow}, RightActiveID: inspectorWindow, RightWidthPx: inspectorWidth,
+			EnvironmentID: panels.EnvironmentID, LeftBrowserPaneID: panels.TreePane,
+			RightWindowIDs: []string{panels.InspectorWindow}, RightActiveID: panels.InspectorWindow, RightWidthPx: inspectorWidth,
 		},
 	})
 	return err
@@ -116,19 +112,12 @@ func (w *workbench) addMenu() error {
 	return err
 }
 
-// open enters the workbench. Only a part has a flow domain, so without one it shows nothing.
-// In an open workbench it shows each surface again, because the user can close the inspector,
-// and the button to finish is on it.
-func (w *workbench) open() error {
+// open enters the workbench with this content. In an open workbench it shows each surface
+// again, because the user can close the inspector, and the button to finish is on it.
+func (w *workbench) open(v panels.View) error {
+	w.fill(v)
 	if w.inside {
 		return w.showSurfaces()
-	}
-	front, found, err := w.link.ActiveDocument()
-	if err != nil {
-		return err
-	}
-	if !found || front.Type != partType {
-		return w.say("Open a part to use Flow.")
 	}
 	if err := w.enter(); err != nil {
 		return errors.Join(err, w.removeSurfaces())
@@ -141,39 +130,40 @@ func (w *workbench) enter() error {
 	if err := w.showSurfaces(); err != nil {
 		return err
 	}
-	_, err := w.link.Client().UI().ActivateParallelEnvironment(environmentID)
+	_, err := w.link.Client().UI().ActivateParallelEnvironment(panels.EnvironmentID)
 	w.inside = err == nil
 	return err
 }
 
+// showSurfaces sends all, also when Flow sent the same before: a different program can have
+// removed a surface.
 func (w *workbench) showSurfaces() error {
+	w.sentTree, w.sentInspector, w.shut = wire.BrowserPaneSpec{}, wire.DockableWindowSpec{}, false
 	if err := w.showPane(); err != nil {
 		return err
 	}
 	return w.showInspector()
 }
 
+// showInspector does nothing for a window that the user closed: a new content would open it.
 func (w *workbench) showInspector() error {
-	_, err := w.link.Client().DockableWindows().Set(wire.DockableWindowSpec{
-		ID: inspectorWindow, Title: "Flow", Visible: true, Dock: types.DockRight, HeaderCommandIDs: []string{commandFinish},
-		Placement: &wire.DockPlacementSpec{
-			Slot: types.DockRight, PreferredWidth: inspectorWidth, Startup: types.StartupWithEnvironment, EnvironmentID: environmentID,
-		},
-		Controls: []wire.PanelControlSpec{client.PanelLabel("empty", "No study is selected.")},
-	})
+	if w.shut || w.windowed && reflect.DeepEqual(w.inspector, w.sentInspector) {
+		return nil
+	}
+	_, err := w.link.Client().DockableWindows().Set(w.inspector)
 	w.windowed = w.windowed || wasSent(err)
-	w.shut = err != nil
+	w.sentInspector = wire.DockableWindowSpec{}
+	if err == nil {
+		w.sentInspector = w.inspector
+	}
 	return err
 }
 
 // reopenInspector is for a select in the tree: the user wants to see the selected thing.
-func (w *workbench) reopenInspector() error {
-	if !w.inside || !w.shut {
-		return nil
+func (w *workbench) reopenInspector() {
+	if w.shut {
+		w.shut, w.sentInspector = false, wire.DockableWindowSpec{}
 	}
-	_, err := w.link.Client().DockableWindows().SetVisible(inspectorWindow, true)
-	w.shut = err != nil
-	return err
 }
 
 // finish leaves the environment only when it is that of Flow, because the host has one call
@@ -189,40 +179,34 @@ func (w *workbench) finish() error {
 	return w.clear()
 }
 
-// finishWithoutPart ends the workbench after the last part closed. The host keeps the
-// environment then.
-func (w *workbench) finishWithoutPart() error {
-	if !w.inside {
-		return nil
-	}
-	listed, err := w.link.Client().Documents().List()
-	if err != nil || slices.ContainsFunc(listed.Documents, func(d wire.DocumentInfo) bool { return d.Type == partType }) {
-		return err
-	}
-	return w.finish()
-}
-
-// follow is for a different program, which can also enter or leave the environment of Flow.
-// The event can be older than the last command of Flow, so it is only a reason to ask the
-// host. The host tells each change, so an event that agrees needs no question.
-func (w *workbench) follow(told string) error {
-	if (told == environmentID) == w.inside {
-		return nil
+// follow is for a different program, which can also enter or leave the environment of Flow. It
+// tells if the environment was entered, and the caller then fills the surfaces. The event can
+// be older than the last command of Flow, so it is only a reason to ask the host. The host
+// tells each change, so an event that agrees needs no question.
+func (w *workbench) follow(told string) (entered bool, err error) {
+	if (told == panels.EnvironmentID) == w.inside {
+		return false, nil
 	}
 	active, err := w.isActive()
 	if err != nil || active == w.inside {
-		return err
+		return false, err
 	}
 	w.inside = active
 	if active {
-		return w.showSurfaces()
+		return true, nil
 	}
-	return w.clear()
+	return false, w.clear()
+}
+
+// hasPart tells if a part is open, also behind a different document.
+func (w *workbench) hasPart() (bool, error) {
+	listed, err := w.link.Client().Documents().List()
+	return slices.ContainsFunc(listed.Documents, func(d wire.DocumentInfo) bool { return d.Type == partType }), err
 }
 
 func (w *workbench) isActive() (bool, error) {
 	listed, err := w.link.Client().Ribbon().Environments()
-	return slices.ContainsFunc(listed.Environments, func(e wire.EnvironmentInfo) bool { return e.Active && e.ID == environmentID }), err
+	return slices.ContainsFunc(listed.Environments, func(e wire.EnvironmentInfo) bool { return e.Active && e.ID == panels.EnvironmentID }), err
 }
 
 // clear removes all that belongs to the open workbench.
@@ -236,11 +220,11 @@ func (w *workbench) clear() error {
 func (w *workbench) removeSurfaces() error {
 	var windowErr, paneErr error
 	if w.windowed {
-		_, windowErr = w.link.Client().DockableWindows().Delete(inspectorWindow)
+		_, windowErr = w.link.Client().DockableWindows().Delete(panels.InspectorWindow)
 		w.windowed = !wasSent(windowErr)
 	}
 	if w.pane {
-		_, paneErr = w.link.Client().Browser().DeletePane(treePane)
+		_, paneErr = w.link.Client().Browser().DeletePane(panels.TreePane)
 		w.pane = !wasSent(paneErr)
 	}
 	return errors.Join(windowErr, paneErr)

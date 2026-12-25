@@ -41,11 +41,15 @@ var methods = map[string]answer{
 	wire.MethodBrowserDeletePane:            does((*Desk).deletePane),
 	wire.MethodDockableWindowsSet:           does((*Desk).setWindow),
 	wire.MethodDockableWindowsSetVisible:    does((*Desk).setWindowVisible),
+	wire.MethodDockableWindowsSetValue:      does((*Desk).setWindowValue),
 	wire.MethodDockableWindowsPatchControls: does((*Desk).patchWindow),
 	wire.MethodDockableWindowsDelete:        does((*Desk).deleteWindow),
 	wire.MethodTaskPanelShow:                does((*Desk).showTaskPanel),
 	wire.MethodTaskPanelUpdate:              does((*Desk).updateTaskPanel),
 	wire.MethodTaskPanelClose:               does((*Desk).closeTaskPanel),
+
+	wire.MethodPromptsShow:    answers((*Desk).showPrompt),
+	wire.MethodModelSelection: answers((*Desk).selected),
 
 	wire.MethodClientGraphicsSet:          answers((*Desk).setGraphics),
 	wire.MethodClientGraphicsDelete:       does((*Desk).deleteGraphics),
@@ -68,10 +72,10 @@ type request interface {
 		wire.RegisterParallelEnvironmentArgs | wire.ActivateParallelEnvironmentArgs | wire.SetWorkspaceLayoutArgs |
 		wire.SetContextMenuArgs | wire.SetStatusTextArgs |
 		wire.SetBrowserPaneArgs | wire.DeleteBrowserPaneArgs |
-		wire.SetDockableWindowArgs | wire.SetDockableWindowVisibleArgs | wire.PatchDockableWindowControlsArgs | wire.DeleteDockableWindowArgs |
+		wire.SetDockableWindowArgs | wire.SetDockableWindowVisibleArgs | wire.SetDockableWindowValueArgs | wire.PatchDockableWindowControlsArgs | wire.DeleteDockableWindowArgs |
 		wire.ShowTaskPanelArgs | wire.UpdateTaskPanelArgs | wire.CloseTaskPanelArgs |
 		wire.SetClientGraphicsArgs | wire.DeleteClientGraphicsArgs | wire.SetViewportLegendArgs | wire.DeleteViewportLegendArgs |
-		wire.BeginPickArgs | wire.CancelPickArgs
+		wire.BeginPickArgs | wire.CancelPickArgs | wire.ShowPromptArgs
 }
 
 // reply is each result type that the desk writes.
@@ -79,7 +83,8 @@ type reply interface {
 	wire.OKResult |
 		wire.ListDocumentsResult | wire.ListDocumentInterestsResult |
 		wire.BodyListResult | wire.BodyRangeBoxResult | wire.FacetSetResult | wire.BodyFaceGeometryResult |
-		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.ListEnvironmentsResult | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult
+		wire.ListCommandsResult | wire.WorkspaceLayoutSpec | wire.ListEnvironmentsResult | wire.SetClientGraphicsResult | wire.ListViewportLegendsResult |
+		wire.ShowPromptResult | wire.SelectionResult
 }
 
 // answers makes an answer from a method of the desk that gives a result.

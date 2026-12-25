@@ -18,9 +18,11 @@ import (
 const (
 	ownFluid          = "Own values"
 	defaultCelsius    = 20
-	longestName       = 80
 	squareMMPerSquare = 1e6 // mm2 in one m2
 )
+
+// LongestName is the number of letters that the name of a study can have.
+const LongestName = 80
 
 // Edit is one change of a control. Text is what the user typed or selected.
 type Edit struct{ StudyID, Control, Text string }
@@ -77,8 +79,8 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 
 func editName(entry *studybook.Entry, text string) error {
 	name := strings.TrimSpace(text)
-	if name == "" || len([]rune(name)) > longestName {
-		return fmt.Errorf("%q: expected a name of 1 to %d letters, for example Pipe at 2 l/min", text, longestName)
+	if name == "" || len([]rune(name)) > LongestName {
+		return fmt.Errorf("%q: expected a name of 1 to %d letters, for example Pipe at 2 l/min", text, LongestName)
 	}
 	entry.Study.Name = name
 	return nil

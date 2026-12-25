@@ -23,37 +23,75 @@ import (
 	"oblikovati.org/flow/flow/session"
 )
 
-// quietComputer fails the test when the session looks at the computer.
-type quietComputer struct{ t *testing.T }
+// computer has only the files of the map, and starts no program. It keeps what the session
+// asked for, because Flow must not look at the computer before the workbench opens.
+type computer struct {
+	mu    sync.Mutex
+	files map[string]string
+	root  string // the case store
+	asked []string
+}
 
-func (c quietComputer) Env(name string) string {
-	c.t.Errorf("the session read the variable %s", name)
+func (c *computer) note(what string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asked = append(c.asked, what)
+}
+
+func (c *computer) questions() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.asked)
+}
+
+// install puts an OpenFOAM version into its package folder.
+func (c *computer) install(api string) {
+	folder := "/usr/lib/openfoam/openfoam" + api
+	c.files[folder+"/META-INFO/api-info"] = "api=" + api + "\npatch=0\n"
+	c.files[folder+"/etc/openfoam"] = "#!/bin/bash\n"
+}
+
+func (c *computer) Env(name string) string {
+	c.note("variable " + name)
 	return ""
 }
 
-func (c quietComputer) Glob(pattern string) []string {
-	c.t.Errorf("the session searched %s", pattern)
-	return nil
+func (c *computer) Glob(pattern string) []string {
+	c.note("search " + pattern)
+	var folders []string
+	for file := range c.files {
+		if folder, isLauncher := strings.CutSuffix(file, "/etc/openfoam"); isLauncher {
+			folders = append(folders, folder)
+		}
+	}
+	return folders
 }
 
-func (c quietComputer) ReadFile(path string) ([]byte, error) {
-	c.t.Errorf("the session read the file %s", path)
-	return nil, errors.New("no file")
+func (c *computer) ReadFile(path string) ([]byte, error) {
+	c.note("file " + path)
+	text, found := c.files[path]
+	if !found {
+		return nil, errors.New("no file")
+	}
+	return []byte(text), nil
 }
 
-func (c quietComputer) Output(_ context.Context, argv ...string) ([]byte, error) {
-	c.t.Errorf("the session started the command %q", argv)
+func (c *computer) Output(_ context.Context, argv ...string) ([]byte, error) {
+	c.note("command " + strings.Join(argv, " "))
 	return nil, errors.New("no command")
 }
 
-func (c quietComputer) Run(_ context.Context, spec foamrun.ProcessSpec, _ string, _ foamrun.StopLadder) (foamrun.Exit, error) {
-	c.t.Errorf("the session started the program %q", spec.Argv)
+func (c *computer) Run(_ context.Context, spec foamrun.ProcessSpec, _ string, _ foamrun.StopLadder) (foamrun.Exit, error) {
+	c.note("program " + strings.Join(spec.Argv, " "))
 	return foamrun.Exit{Code: -1}, errors.New("no program")
 }
 
-func (c quietComputer) storeRoot() (string, error) {
-	c.t.Error("the session asked for the case store")
-	return "", errors.New("no store")
+func (c *computer) storeRoot() (string, error) {
+	c.note("case store")
+	if c.root == "" {
+		return "", errors.New("no store")
+	}
+	return c.root, nil
 }
 
 // gatedHost keeps each call whose method begins with the prefix until the gate is open.
@@ -95,10 +133,10 @@ func (l *logText) String() string {
 	return l.text.String()
 }
 
-func newSession(t *testing.T, host client.Caller) (*session.Session, *logText) {
-	computer, log := quietComputer{t}, &logText{}
+func newSession(host client.Caller, c *computer) (*session.Session, *logText) {
+	log := &logText{}
 	return session.New(session.Deps{
-		Host: host, Probe: computer, Runner: computer, Window: foamrun.TestedWindow, StoreRoot: computer.storeRoot, Cores: func() int { return 4 },
+		Host: host, Probe: c, Runner: c, Window: foamrun.TestedWindow, StoreRoot: c.storeRoot, Cores: func() int { return 4 },
 		Log:   slog.New(slog.NewJSONHandler(log, nil)),
 		Every: func(time.Duration) (<-chan time.Time, func()) { return nil, func() {} },
 	}), log
@@ -107,10 +145,11 @@ func newSession(t *testing.T, host client.Caller) (*session.Session, *logText) {
 // bench is a session that has started on a desk with one part.
 type bench struct {
 	*testing.T
-	desk *hosttest.Desk
-	flow *session.Session
-	log  *logText
-	host *client.Client // a different user of the same host
+	desk     *hosttest.Desk
+	flow     *session.Session
+	log      *logText
+	host     *client.Client // a different user of the same host
+	computer *computer
 }
 
 func newBench(t *testing.T) bench {
@@ -126,12 +165,17 @@ func deskWithAPart() *hosttest.Desk {
 
 func startOn(t *testing.T, desk *hosttest.Desk) bench {
 	t.Helper()
-	flow, log := newSession(t, desk)
+	return startWith(t, desk, &computer{files: map[string]string{}, root: t.TempDir()})
+}
+
+func startWith(t *testing.T, desk *hosttest.Desk, c *computer) bench {
+	t.Helper()
+	flow, log := newSession(desk, c)
 	desk.OnEvent(flow.Notify)
 	flow.Start()
 	flow.Settle()
 	t.Cleanup(flow.Shutdown)
-	return bench{t, desk, flow, log, client.New(desk)}
+	return bench{t, desk, flow, log, client.New(desk), c}
 }
 
 // command starts a command as a button of the window does.

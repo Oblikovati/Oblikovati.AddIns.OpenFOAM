@@ -9,6 +9,7 @@ import (
 	"oblikovati.org/api/client"
 	"oblikovati.org/api/wire"
 
+	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/hosttest"
 )
 
@@ -43,6 +44,68 @@ func TestUserChoosesARowOfAPane(t *testing.T) {
 	}
 	expectPanic(t, "a row that is not there", func() { desk.SelectNode("flow.tree", "other") })
 	expectPanic(t, "a disabled item", func() { desk.ChooseNodeMenu("flow.tree", "study", "copy") })
+}
+
+func TestSetValueIsAnEditOfTheUser(t *testing.T) {
+	desk, c := workbenchDesk(t)
+	var heard []string
+	desk.OnEvent(func(raw []byte) { heard = append(heard, string(raw)) })
+	for _, value := range []string{"2,5", ""} {
+		if err := failure(c.DockableWindows().SetValue("flow.inspector", "speed", value)); err != nil {
+			t.Fatal(err)
+		}
+		if got := speedOf(t, desk).Value; got != value {
+			t.Errorf("got the value %q, want %q", got, value)
+		}
+	}
+	if want := `{"type":"panel.valueChanged","windowId":"flow.inspector","controlId":"speed","value":"2,5"}`; len(heard) != 2 || heard[0] != want {
+		t.Errorf("got the events %q, want %q first", heard, want)
+	}
+}
+
+func TestUserAnswersAQuestion(t *testing.T) {
+	desk, c := workbenchDesk(t)
+	question := wire.ShowPromptArgs{ID: "flow.delete", Message: "Delete the study?", Buttons: []string{"Delete", "Keep"}, Default: 1}
+	for range 2 { // one window answers both
+		if shown, err := c.Messages().ShowPrompt(question); err != nil || shown.Resolved {
+			t.Fatalf("got %+v and the error %v, want an open question", shown, err)
+		}
+	}
+	if got, open := desk.Prompt("flow.delete"); !open || got.Message != question.Message {
+		t.Errorf("got the question %+v (open: %v)", got, open)
+	}
+	expectPanic(t, "a button that is not there", func() { desk.AnswerPrompt("flow.delete", "Yes") })
+	var heard []string
+	desk.OnEvent(func(raw []byte) { heard = append(heard, string(raw)) })
+	desk.AnswerPrompt("flow.delete", "Keep")
+	if want := []string{`{"type":"prompt.answered","id":"flow.delete","answer":"Keep"}`}; !slices.Equal(heard, want) {
+		t.Errorf("got the events %q, want %q", heard, want)
+	}
+	if _, open := desk.Prompt("flow.delete"); open {
+		t.Error("the question is open after the answer")
+	}
+}
+
+func TestSelectionAndBodiesOfAPart(t *testing.T) {
+	desk, log := hosttest.NewDesk(), &eventLog{}
+	desk.AddEmptyPart("Empty")
+	if listed, err := client.New(desk).Body().List(); err != nil || len(listed.Bodies) != 0 {
+		t.Errorf("got the bodies %+v and the error %v of an empty part, want none", listed.Bodies, err)
+	}
+	part := desk.AddPart("Pipe", smallPipe())
+	desk.OnEvent(log.hear)
+	desk.AddSolid(part, flowtest.FluidCylinder(0.02, 0.05, 8))
+	desk.Recolor(part)
+	desk.Select("face:bore")
+	expectEvents(t, log, "model.changed Pipe", "model.changed Pipe")
+	c := client.New(desk)
+	listed, err := c.Body().List()
+	if err != nil || len(listed.Bodies) != 2 || !listed.Bodies[1].Solid {
+		t.Errorf("got the bodies %+v and the error %v, want 2 solids", listed.Bodies, err)
+	}
+	if selected, err := c.Model().Selection(); err != nil || !slices.Equal(selected.Refs, []string{"face:bore"}) {
+		t.Errorf("got the selection %+v and the error %v, want the bore", selected, err)
+	}
 }
 
 func TestClosedDocumentGivesItsPlaceToTheOneBefore(t *testing.T) {

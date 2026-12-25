@@ -22,8 +22,8 @@ func TestFirstRowOfTheTreeFinishes(t *testing.T) {
 	if len(pane.Nodes) != 1 || pane.Nodes[0].Label != "Flow" || !pane.Nodes[0].Expanded {
 		t.Fatalf("got the pane %+v, want one open row Flow", pane)
 	}
-	if want := []wire.BrowserMenuItem{{ID: "finish", Label: "Finish Flow"}}; !slices.Equal(pane.Nodes[0].Menu, want) {
-		t.Errorf("got the menu %+v, want %+v", pane.Nodes[0].Menu, want)
+	if want := (wire.BrowserMenuItem{ID: "finish", Label: "Finish Flow"}); !slices.Contains(pane.Nodes[0].Menu, want) {
+		t.Errorf("got the menu %+v, want %+v in it", pane.Nodes[0].Menu, want)
 	}
 	b.desk.ChooseNodeMenu("flow.tree", "flow", "finish")
 	b.flow.Settle()
@@ -104,11 +104,11 @@ func TestQuickCommandsDoNotFollowOldEvents(t *testing.T) {
 		{[]string{"Flow.Open", "Flow.Finish", "Flow.Open"}, true},
 	} {
 		gate, desk := make(chan struct{}), deskWithAPart()
-		flow, log := newSession(t, gatedHost{desk, wire.MethodDocumentsList, gate})
+		flow, log := newSession(gatedHost{desk, wire.MethodDocumentsList, gate}, &computer{})
 		desk.OnEvent(flow.Notify)
 		flow.Start()
 		flow.Settle()
-		b := bench{t, desk, flow, log, client.New(desk)}
+		b := bench{t, desk, flow, log, client.New(desk), nil}
 		for _, id := range c.commands { // each one waits for the first
 			if _, err := b.host.Commands().Execute(id); err != nil {
 				t.Fatal(err)

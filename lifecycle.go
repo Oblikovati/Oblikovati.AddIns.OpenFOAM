@@ -27,13 +27,14 @@ import (
 type addIn struct {
 	log     *slog.Logger
 	guard   *guard.Guard // each function that the host calls runs in it
+	probe   foamrun.SystemProbe
 	mu      sync.Mutex
 	current *session.Session // nil while the add-in is not active
 	line    *cutLine         // that of the current session
 }
 
 func newAddIn(log io.Writer) *addIn {
-	a := &addIn{log: newJournal(log)}
+	a := &addIn{log: newJournal(log), probe: foamrun.NewSystemProbe()}
 	a.guard = guard.New(a.log, a.fail)
 	return a
 }
@@ -67,7 +68,7 @@ func (a *addIn) activate(host client.Caller) {
 
 func (a *addIn) deps(host client.Caller) session.Deps {
 	return session.Deps{
-		Host: host, Probe: foamrun.NewSystemProbe(), Runner: foamrun.NewRunner(), Window: foamrun.TestedWindow,
+		Host: host, Probe: a.probe, Runner: foamrun.NewRunner(), Window: foamrun.TestedWindow,
 		StoreRoot: func() (string, error) { return pipeline.UserStoreRoot(runtime.GOOS, os.Getenv) },
 		Cores:     pipeline.PhysicalCores, Log: a.log, Every: every,
 	}

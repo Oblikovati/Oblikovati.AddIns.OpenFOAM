@@ -16,6 +16,7 @@ import (
 const (
 	textNoRuntime  = "No OpenFOAM is on this computer. Install it, then open Flow again. You can prepare a study without it."
 	textWalls      = "Each face without an inlet or an outlet is a wall."
+	textNoPart     = "Open a part to use Flow"
 	textNoOpenings = "The study has no openings yet. The fluid needs one inlet and one outlet."
 	textNoStudy    = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
 	textDraft      = "Correct the marked entry."

@@ -143,6 +143,23 @@ func (d *Desk) patchWindow(args wire.PatchDockableWindowControlsArgs) error {
 	return nil
 }
 
+// setWindowValue stores the value and tells it, as for each key of the user. The host does
+// not check the value.
+func (d *Desk) setWindowValue(args wire.SetDockableWindowValueArgs) error {
+	if err := checkShown(args.WindowId, d.windows); err != nil {
+		return err
+	}
+	window := d.windows[args.WindowId]
+	changed, found := withValue(window.Controls, args.ControlId, args.Value)
+	if !found {
+		return fmt.Errorf("window %q: control %q: expected a control of the window", args.WindowId, args.ControlId)
+	}
+	window.Controls = changed
+	d.windows[args.WindowId] = window
+	announce(d, wire.PanelValueChangedEvent{Type: wire.EventPanelValueChanged, WindowId: args.WindowId, ControlId: args.ControlId, Value: args.Value})
+	return nil
+}
+
 func (d *Desk) showTaskPanel(args wire.ShowTaskPanelArgs) error {
 	if err := checkNames(args.Panel.ID, args.Panel.Title); err != nil {
 		return err

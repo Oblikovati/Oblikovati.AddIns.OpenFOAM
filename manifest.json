@@ -9,11 +9,14 @@
   "uiTier": "workbench",
   "iconSvg": "icon.svg",
   "capabilities": [
+    "body",
     "browser",
     "clientGraphics",
     "commands",
     "dockableWindows",
     "documents",
+    "model",
+    "prompts",
     "status",
     "ui"
   ]

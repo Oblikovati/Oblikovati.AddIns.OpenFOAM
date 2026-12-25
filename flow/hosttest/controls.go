@@ -57,16 +57,26 @@ func checkSeries(s wire.PlotSeriesSpec) error {
 	return nil
 }
 
-// withPatch gives the controls with a patch in the first control that has its ID, at each
-// depth. It changes no list in place, because a test can hold the window from before.
+// withPatch gives the controls with a patch in the control that has its ID.
 func withPatch(controls []wire.PanelControlSpec, patch wire.PanelControlSpec) (patched []wire.PanelControlSpec, found bool) {
+	return withChange(controls, patch.ID, func(c *wire.PanelControlSpec) { patchControl(c, patch) })
+}
+
+// withValue also sets an empty text, which a patch cannot do.
+func withValue(controls []wire.PanelControlSpec, id, value string) (changed []wire.PanelControlSpec, found bool) {
+	return withChange(controls, id, func(c *wire.PanelControlSpec) { c.Value = value })
+}
+
+// withChange changes the first control that has the ID, at each depth. It changes no list in
+// place, because a test can hold the window from before.
+func withChange(controls []wire.PanelControlSpec, id string, change func(*wire.PanelControlSpec)) (patched []wire.PanelControlSpec, found bool) {
 	for i, c := range controls {
-		if c.ID == patch.ID {
+		if c.ID == id {
 			patched = slices.Clone(controls)
-			patchControl(&patched[i], patch)
+			change(&patched[i])
 			return patched, true
 		}
-		if children, found := withPatch(c.Children, patch); found {
+		if children, found := withChange(c.Children, id, change); found {
 			patched = slices.Clone(controls)
 			patched[i].Children = children
 			return patched, true

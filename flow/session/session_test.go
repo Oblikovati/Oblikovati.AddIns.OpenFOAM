@@ -22,7 +22,7 @@ func TestNotifyNeverCallsTheHostOnItsThread(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		desk := deskWithAPart()
 		host := gatedHost{Caller: desk, gate: make(chan struct{})}
-		flow, _ := newSession(t, host)
+		flow, _ := newSession(host, &computer{})
 		begin := time.Now()
 		flow.Start()
 		for range 1000 {
@@ -66,7 +66,7 @@ func TestShutdownWaitsForTheStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		desk := hosttest.NewDesk()
 		host := gatedHost{desk, wire.MethodUISetContextMenu, make(chan struct{})}
-		flow, _ := newSession(t, host)
+		flow, _ := newSession(host, &computer{})
 		flow.Start()
 		synctest.Wait()
 		ended := make(chan struct{})
@@ -88,7 +88,7 @@ func TestShutdownWaitsForTheStart(t *testing.T) {
 func TestShutdownEndsWithAHostThatDoesNotAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		host := gatedHost{hosttest.NewDesk(), "ui.", make(chan struct{})}
-		flow, log := newSession(t, host)
+		flow, log := newSession(host, &computer{})
 		flow.Start()
 		synctest.Wait()
 		begin := time.Now()
@@ -105,7 +105,7 @@ func TestShutdownEndsWithAHostThatDoesNotAnswer(t *testing.T) {
 
 func TestShutdownEndsWithAHostThatCancelsEachCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		flow, _ := newSession(t, cancellingHost{})
+		flow, _ := newSession(cancellingHost{}, &computer{})
 		flow.Start()
 		synctest.Wait()
 		begin := time.Now()
@@ -131,7 +131,7 @@ func TestStartRepeatsACancelledCall(t *testing.T) {
 
 func TestShutdownWithoutAStart(t *testing.T) {
 	desk := hosttest.NewDesk()
-	flow, _ := newSession(t, desk)
+	flow, _ := newSession(desk, &computer{})
 	flow.Shutdown()
 	if got := desk.Calls(); len(got) != 0 {
 		t.Errorf("got the calls %q, want none", got)
@@ -139,7 +139,7 @@ func TestShutdownWithoutAStart(t *testing.T) {
 }
 
 func TestDescribe(t *testing.T) {
-	flow, _ := newSession(t, hosttest.NewDesk())
+	flow, _ := newSession(hosttest.NewDesk(), &computer{})
 	raw, err := flow.Automation("flow.describe", nil)
 	if want := `{"id":"com.oblikovati.flow","methods":[{"name":"flow.describe","format":1}]}`; err != nil || string(raw) != want || !json.Valid(raw) {
 		t.Errorf("got %s and the error %v, want %s", raw, err, want)

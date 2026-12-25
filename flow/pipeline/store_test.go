@@ -101,3 +101,46 @@ func TestAGenerationThatFailsKeepsTheOldCase(t *testing.T) {
 		t.Fatalf("the store has %v, want only the old case", entries)
 	}
 }
+
+func TestCaseSize(t *testing.T) {
+	store := testStore(t)
+	if size, found, err := CaseSize(filepath.Join(store.root, "gone"), "S1"); err != nil || found || size != 0 {
+		t.Errorf("got %d bytes, found: %v, and the error %v without a store, want nothing", size, found, err)
+	}
+	smallCase(t, store, "S1")
+	if size, found, err := CaseSize(store.root, "S1"); err != nil || !found || size != 8 {
+		t.Errorf("got %d bytes, found: %v, and the error %v, want 8 bytes", size, found, err)
+	}
+	if _, _, err := CaseSize(store.root, "a/b"); err == nil {
+		t.Error("got no error for an ID that is no folder name")
+	}
+}
+
+// smallCase has two files with 8 bytes.
+func smallCase(t *testing.T, store Store, id string) {
+	t.Helper()
+	if _, err := store.replaceCase(id, []casegen.File{{Path: "system/controlDict", Content: []byte("12345")}, {Path: "log", Content: []byte("123")}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemoveCaseKeepsTheOtherStudies(t *testing.T) {
+	store := testStore(t)
+	smallCase(t, store, "S1")
+	smallCase(t, store, "S10")
+	if err := os.Mkdir(filepath.Join(store.root, "S1"+newCaseMark+"7"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second time there is nothing to remove
+		if err := store.RemoveCase("S1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := filepath.Glob(filepath.Join(store.root, "*"))
+	if err != nil || len(left) != 1 || filepath.Base(left[0]) != "S10" {
+		t.Errorf("got the files %q and the error %v, want only the case of the other study", left, err)
+	}
+	if store.RemoveCase("a/b") == nil {
+		t.Error("got no error for an ID that is no folder name")
+	}
+}

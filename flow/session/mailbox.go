@@ -14,6 +14,7 @@ type mailbox struct {
 	changed *sync.Cond
 	waiting []func()
 	working bool // a piece of work runs now
+	helpers int  // workers that will post a result
 	closed  bool
 }
 
@@ -78,11 +79,24 @@ func (m *mailbox) close() {
 	m.changed.Broadcast()
 }
 
-// settle waits until no work waits and none runs.
+// expect counts a worker that will post its result, until the call of ended.
+func (m *mailbox) expect() (ended func()) {
+	m.count(1)
+	return func() { m.count(-1) }
+}
+
+func (m *mailbox) count(change int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.helpers += change
+	m.changed.Broadcast()
+}
+
+// settle waits until no work waits and none runs, also in a helper.
 func (m *mailbox) settle() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for len(m.waiting) != 0 || m.working {
+	for len(m.waiting) != 0 || m.working || m.helpers != 0 {
 		m.changed.Wait()
 	}
 }

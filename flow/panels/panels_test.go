@@ -67,7 +67,7 @@ func views() map[string]panels.View {
 	readOnly := viewOf(withRun(pipeline.Complete, studybook.Fresh))
 	readOnly.ReadOnly = "A newer Flow wrote these studies."
 	return map[string]panels.View{
-		"empty": emptyView(), "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
+		"empty": emptyView(), "nopart": {Row: panels.RootRow}, "new": viewOf(newStudy()), "ready": viewOf(readyStudy()),
 		"stale": viewOf(withRun(pipeline.Complete, studybook.Stale)), "readonly": readOnly,
 	}
 }
@@ -330,6 +330,13 @@ func TestProgramThatIsNotThere(t *testing.T) {
 	}
 	if text := controlOf(t, panels.Inspector(v).Controls, "noRuntime").Text; !strings.Contains(text, "No OpenFOAM") {
 		t.Errorf("got the text %q", text)
+	}
+	v.Problem = "OpenFOAM version 2512 is not supported."
+	if row := rowOf(t, panels.Tree(v).Nodes, "runtime"); row.BadgeText != "Not supported" || row.Tooltip != v.Problem {
+		t.Errorf("got the row %+v, want the problem", row)
+	}
+	if text := controlOf(t, panels.Inspector(v).Controls, "noRuntime").Text; text != v.Problem {
+		t.Errorf("got the text %q, want the problem", text)
 	}
 	v.Searching = true
 	if text := controlOf(t, panels.Inspector(v).Controls, "noRuntime").Text; !strings.Contains(text, "looks for") {

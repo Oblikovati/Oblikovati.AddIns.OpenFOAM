@@ -5,6 +5,7 @@ package pipeline
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,56 @@ func (s Store) CaseFolder(studyID string) (string, error) {
 func refusedInID(r rune) bool {
 	letter := 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z'
 	return !letter && !strings.ContainsRune("0123456789-_", r)
+}
+
+// CaseSize is the number of bytes in the case folder of a study, and false when the study has
+// none. It makes no folder. The root is that of OpenStore.
+//
+//	bytes, found, err := pipeline.CaseSize(root, s.ID)
+func CaseSize(root, studyID string) (bytes int64, found bool, err error) {
+	folder, err := Store{root: root}.CaseFolder(studyID)
+	if err != nil {
+		return 0, false, err
+	}
+	bytes, err = sizeOf(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("size of the case of the study %s: %w", studyID, err)
+	}
+	return bytes, true, nil
+}
+
+func sizeOf(folder string) (bytes int64, err error) {
+	err = filepath.WalkDir(folder, func(_ string, entry fs.DirEntry, fault error) error {
+		if fault != nil || entry.IsDir() {
+			return fault
+		}
+		info, fault := entry.Info()
+		if fault == nil {
+			bytes += info.Size()
+		}
+		return fault
+	})
+	return bytes, err
+}
+
+// RemoveCase removes the case folder of a study with all results, and the rests of runs that
+// did not end. It waits for a run of this process, and a run of a different one is an error.
+//
+//	err := store.RemoveCase(s.ID)
+func (s Store) RemoveCase(studyID string) error {
+	release, err := s.Lock(studyID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	folder, err := s.CaseFolder(studyID)
+	if err != nil {
+		return err
+	}
+	return errors.Join(removeHalfCases(folder), os.RemoveAll(folder))
 }
 
 // newCaseMark is in the name of a folder whose case is not complete. A study ID

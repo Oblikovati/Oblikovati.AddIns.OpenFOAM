@@ -46,7 +46,7 @@ func Tree(v View) wire.BrowserPaneSpec {
 	root := wire.BrowserNodeSpec{
 		ID: RootRow, Label: "Flow", IconSVG: iconFlow, Tooltip: rootTooltip(v), Selected: v.Row == RootRow, Expanded: true,
 		Menu: []wire.BrowserMenuItem{
-			{ID: MenuNew, Label: "New study", Disabled: v.ReadOnly != ""},
+			{ID: MenuNew, Label: "New study", Disabled: v.ReadOnly != "" || v.Document == ""},
 			{ID: MenuFinish, Label: "Finish Flow"},
 		},
 		Children: []wire.BrowserNodeSpec{runtimeNode(v)},
@@ -58,13 +58,20 @@ func Tree(v View) wire.BrowserPaneSpec {
 		root.Children = append(root.Children, studyNode(v, s))
 	}
 	if len(v.Studies) == 0 {
-		root.Children = append(root.Children, wire.BrowserNodeSpec{ID: emptyRow, Label: "No study yet", Status: types.BrowserStatusSuppressed})
+		root.Children = append(root.Children, wire.BrowserNodeSpec{ID: emptyRow, Label: emptyLabel(v), Status: types.BrowserStatusSuppressed})
 	}
 	return wire.BrowserPaneSpec{ID: TreePane, Title: "Flow", Nodes: []wire.BrowserNodeSpec{root}}
 }
 
+func emptyLabel(v View) string {
+	if v.Document == "" {
+		return textNoPart
+	}
+	return "No study yet"
+}
+
 func rootTooltip(v View) string {
-	if v.ReadOnly != "" {
+	if v.ReadOnly != "" || v.Document == "" {
 		return v.ReadOnly
 	}
 	return "The flow studies of " + v.Document
@@ -73,14 +80,16 @@ func rootTooltip(v View) string {
 // runtimeNode tells which program solves. The text OpenFOAM is only here, because it is the
 // name of the installed program.
 func runtimeNode(v View) wire.BrowserNodeSpec {
-	node := wire.BrowserNodeSpec{ID: runtimeRow, IconSVG: iconProgram, Selected: v.Row == runtimeRow}
+	node := wire.BrowserNodeSpec{ID: runtimeRow, Label: "OpenFOAM", IconSVG: iconProgram, Selected: v.Row == runtimeRow}
 	switch {
 	case v.Runtime != "":
-		node.Label, node.Status, node.BadgeText, node.Tooltip = "OpenFOAM", ready.status, ready.badge, v.Runtime
+		node.Status, node.BadgeText, node.Tooltip = ready.status, ready.badge, v.Runtime
 	case v.Searching:
-		node.Label, node.Status, node.BadgeText = "OpenFOAM", types.BrowserStatusActive, "Searching"
+		node.Status, node.BadgeText = types.BrowserStatusActive, "Searching"
+	case v.Problem != "":
+		node.Status, node.BadgeText, node.Tooltip = types.BrowserStatusWarning, "Not supported", v.Problem
 	default:
-		node.Label, node.Status, node.BadgeText, node.Tooltip = "OpenFOAM", types.BrowserStatusWarning, "Not found", textNoRuntime
+		node.Status, node.BadgeText, node.Tooltip = types.BrowserStatusWarning, "Not found", textNoRuntime
 	}
 	return node
 }

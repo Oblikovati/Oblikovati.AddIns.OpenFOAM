@@ -56,7 +56,7 @@ const (
 
 // View is all that the surfaces show at one time.
 type View struct {
-	Document  string // its name
+	Document  string // its name, or "" when no part is in front
 	ReadOnly  string // the reason, or "" when the studies can change
 	Studies   []StudyView
 	Selected  string // study ID
@@ -65,6 +65,7 @@ type View struct {
 	Runtimes  []string
 	Searching bool // the search for the runtimes goes on
 	Runtime   string
+	Problem   string // why there is no runtime, or "" when none is installed
 	Run       RunView
 }
 

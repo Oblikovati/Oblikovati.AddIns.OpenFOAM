@@ -40,6 +40,8 @@ type Desk struct {
 	menus        map[menuPlace][]wire.ContextMenuItemSpec
 	statusText   string
 	pick         *wire.BeginPickArgs // nil when the user picks nothing
+	prompts      []wire.ShowPromptArgs
+	selection    []string
 }
 
 // openDocument is a document with all that belongs to it. Only a part has bodies.
@@ -129,6 +131,13 @@ func (d *Desk) change(edit func()) {
 //	id := desk.AddPart("Pipe", flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64))
 func (d *Desk) AddPart(name string, snap domain.Snapshot) uint64 {
 	return d.addDocument(&openDocument{name: name, kind: partKind, bodies: []deskBody{newBody(solidBody, snap)}})
+}
+
+// AddEmptyPart opens a new part without a body and makes it the active document.
+//
+//	id := desk.AddEmptyPart("Pipe")
+func (d *Desk) AddEmptyPart(name string) uint64 {
+	return d.addDocument(&openDocument{name: name, kind: partKind})
 }
 
 // AddAssembly opens a new assembly without parts and makes it the active document.

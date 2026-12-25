@@ -3,6 +3,7 @@
 package panels
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -46,6 +47,9 @@ func Inspector(v View) wire.DockableWindowSpec {
 }
 
 func noStudy(v View) []wire.PanelControlSpec {
+	if v.Document == "" {
+		return []wire.PanelControlSpec{client.PanelLabel("empty", textNoPart+".")}
+	}
 	button := client.PanelButton("newStudy", "New study", CommandNewStudy)
 	if v.ReadOnly != "" {
 		button.Enabled = new(false)
@@ -210,7 +214,7 @@ func (f form) solve() wire.PanelControlSpec {
 	case f.view.Searching:
 		below = append(below, client.PanelLabel("noRuntime", "Flow looks for OpenFOAM on this computer."))
 	default:
-		below = append(below, client.PanelLabel("noRuntime", textNoRuntime))
+		below = append(below, client.PanelLabel("noRuntime", cmp.Or(f.view.Problem, textNoRuntime)))
 	}
 	if run := f.study.Entry.Run; run != nil {
 		below = append(below, readout("lastRun", "Last run", lastRunText(*run, f.study.Freshness), ""))

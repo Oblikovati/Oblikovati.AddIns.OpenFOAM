@@ -4,10 +4,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -20,8 +25,12 @@ import (
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/hostlink"
 	"oblikovati.org/flow/flow/hosttest"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/session"
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
 )
 
 const openStarted = `{"type":"command.started","command":"Flow.Open"}`
@@ -32,10 +41,26 @@ func newDesk() *hosttest.Desk {
 	return desk
 }
 
+// emptyComputer has no OpenFOAM. A test must not look at the computer that it runs on.
+type emptyComputer struct{}
+
+func (emptyComputer) Env(string) string               { return "" }
+func (emptyComputer) Glob(string) []string            { return nil }
+func (emptyComputer) ReadFile(string) ([]byte, error) { return nil, os.ErrNotExist }
+func (emptyComputer) Output(context.Context, ...string) ([]byte, error) {
+	return nil, errors.New("no program")
+}
+
+func quietAddIn(log io.Writer) *addIn {
+	flow := newAddIn(log)
+	flow.probe = emptyComputer{}
+	return flow
+}
+
 func menuShown(desk *hosttest.Desk) bool { return desk.ContextMenu(session.AddInID, "document") != nil }
 
 func TestAutomationWithoutASession(t *testing.T) {
-	flow := newAddIn(io.Discard)
+	flow := quietAddIn(io.Discard)
 	flow.notify([]byte(openStarted))
 	flow.deactivate()
 	if _, err := flow.automation("flow.describe", nil); err == nil || !strings.Contains(err.Error(), "flow.describe") || !strings.Contains(err.Error(), "active") {
@@ -44,7 +69,7 @@ func TestAutomationWithoutASession(t *testing.T) {
 }
 
 func TestActivationHasOneSession(t *testing.T) {
-	flow, desk, log := newAddIn(io.Discard), newDesk(), &bytes.Buffer{}
+	flow, desk, log := quietAddIn(io.Discard), newDesk(), &bytes.Buffer{}
 	flow.log = slog.New(slog.NewJSONHandler(log, nil))
 	flow.activate(desk)
 	first := flow.current
@@ -71,7 +96,7 @@ func TestActivationHasOneSession(t *testing.T) {
 }
 
 func TestActivationAfterADeactivation(t *testing.T) {
-	flow, desk := newAddIn(io.Discard), newDesk()
+	flow, desk := quietAddIn(io.Discard), newDesk()
 	for range 2 {
 		flow.activate(desk)
 		flow.current.Settle()
@@ -84,7 +109,7 @@ func TestActivationAfterADeactivation(t *testing.T) {
 
 func TestLogIsOneJSONObjectForEachLine(t *testing.T) {
 	var log bytes.Buffer
-	flow := newAddIn(&log)
+	flow := quietAddIn(&log)
 	flow.activate(newDesk())
 	flow.notify([]byte("{"))
 	flow.deactivate()
@@ -135,14 +160,20 @@ func TestManifestNamesTheAddIn(t *testing.T) {
 // A capability is the first part of the name of a host method. The test does all that the
 // user can do, so a new kind of call needs a new capability, and an unused one is an error.
 func TestManifestHasOnlyTheUsedCapabilities(t *testing.T) {
-	flow, desk := newAddIn(io.Discard), newDesk()
+	for _, name := range []string{"HOME", "XDG_DATA_HOME", "LOCALAPPDATA"} {
+		t.Setenv(name, t.TempDir())
+	}
+	flow, desk := quietAddIn(io.Discard), newDesk()
+	desk.AddSolid(1, flowtest.FluidCylinder(0.010, 0.050, 16)) // for the choice of a body
 	flow.activate(desk)
 	flow.current.Settle()
 	desk.FailNext(wire.MethodUIActivateParallelEnvironment, "no answer") // for the message in the status bar
-	for _, command := range []string{"Flow.Open", "Flow.Open", "Flow.Finish"} {
-		flow.notify([]byte(`{"type":"command.started","command":"` + command + `"}`))
+	for _, command := range []string{"Flow.Open", "Flow.Open", "Flow.NewStudy"} {
+		flow.run(command)
 	}
-	flow.current.Settle()
+	makeResults(t, storedStudy(t, desk).ID)
+	flow.run("Flow.DeleteStudy")
+	flow.run("Flow.Finish")
 	flow.deactivate()
 	var used []string
 	for _, method := range desk.Calls() {
@@ -152,6 +183,56 @@ func TestManifestHasOnlyTheUsedCapabilities(t *testing.T) {
 	slices.Sort(used)
 	if used = slices.Compact(used); !slices.Equal(readManifest(t).Capabilities, used) {
 		t.Errorf("the manifest has the capabilities %q, want %q", readManifest(t).Capabilities, used)
+	}
+}
+
+func (a *addIn) run(command string) {
+	a.notify([]byte(`{"type":"command.started","command":"` + command + `"}`))
+	a.current.Settle()
+}
+
+// storedStudy gives the last study in the document in front.
+func storedStudy(t *testing.T, desk *hosttest.Desk) study.Study {
+	t.Helper()
+	link := hostlink.New(desk)
+	document, _, err := link.ActiveDocument()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := link.LoadBook(document.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := studybook.Decode(raw)
+	if err != nil || len(book.Entries) == 0 {
+		t.Fatalf("got the studies %q and the error %v, want one or more", raw, err)
+	}
+	return book.Entries[len(book.Entries)-1].Study
+}
+
+func makeResults(t *testing.T, studyID string) {
+	t.Helper()
+	root, err := pipeline.UserStoreRoot(runtime.GOOS, os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, studyID), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The host can repeat the request in an error, and the request has the studies of the user.
+func TestFailedSaveKeepsTheStudyOutOfTheLog(t *testing.T) {
+	var log bytes.Buffer
+	flow, desk := quietAddIn(&log), newDesk()
+	flow.activate(desk)
+	flow.run("Flow.NewStudy")
+	secret := storedStudy(t, desk)
+	desk.FailNext(wire.MethodDocumentsAddInterest, fmt.Sprintf("invalid record: string %q, expected an object, got {name: %s}", `{"name":"`+secret.Name+`"}`, secret.Name))
+	flow.run("Flow.NewStudy")
+	flow.deactivate()
+	if text := log.String(); !strings.Contains(text, "invalid record") || strings.Contains(text, secret.Name) || strings.Contains(text, secret.ID) {
+		t.Errorf("got the log %s, want the reason without the study", text)
 	}
 }
 
@@ -184,7 +265,7 @@ func (l *failingLog) Write(p []byte) (int, error) {
 func TestPanicInNotifyStopsOnlyFlow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log, desk := &failingLog{}, newDesk()
-		flow := newAddIn(log)
+		flow := quietAddIn(log)
 		shell := browserAddIn{flow}
 		if err := shell.Activate(desk); err != nil {
 			t.Fatal(err)
@@ -213,7 +294,7 @@ func TestPanicInNotifyStopsOnlyFlow(t *testing.T) {
 }
 
 func TestHostileEventsDoNotStopFlow(t *testing.T) {
-	flow, desk := newAddIn(io.Discard), newDesk()
+	flow, desk := quietAddIn(io.Discard), newDesk()
 	flow.activate(desk)
 	flow.current.Settle()
 	shell := browserAddIn{flow}
@@ -234,7 +315,7 @@ func TestHostileEventsDoNotStopFlow(t *testing.T) {
 
 // The host gives an automation error to a different add-in, so it is an error and no crash.
 func TestReplyAfterAPanic(t *testing.T) {
-	flow := newAddIn(io.Discard)
+	flow := quietAddIn(io.Discard)
 	raw, err := flow.reply("automation", func() ([]byte, error) { panic("study Secret Pump") })
 	if raw != nil || err == nil || strings.Contains(err.Error(), "Secret") {
 		t.Errorf("got %s and the error %v, want only an error without the text of the panic", raw, err)
@@ -259,7 +340,7 @@ func (b browserDesk) Call(method string, req []byte) ([]byte, bool) {
 
 func newBrowser(t *testing.T, bridge browserDesk) *wasmaddin.Dispatcher {
 	t.Helper()
-	browser, err := wasmaddin.NewDispatcher(browserAddIn{newAddIn(io.Discard)}, bridge)
+	browser, err := wasmaddin.NewDispatcher(browserAddIn{quietAddIn(io.Discard)}, bridge)
 	if err != nil {
 		t.Fatal(err)
 	}

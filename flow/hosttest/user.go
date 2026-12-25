@@ -34,6 +34,62 @@ func (d *Desk) ChooseNodeMenu(pane, node, item string) {
 	})
 }
 
+// Prompt gives an open question of an add-in, and false when no such question is open.
+//
+//	question, open := desk.Prompt("flow.delete")
+func (d *Desk) Prompt(id string) (wire.ShowPromptArgs, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := promptIndex(d.prompts, id)
+	if i < 0 {
+		return wire.ShowPromptArgs{}, false
+	}
+	return d.prompts[i], true
+}
+
+// AnswerPrompt presses a button of an open question. It panics for a button that is not there.
+//
+//	desk.AnswerPrompt("flow.delete", "Keep")
+func (d *Desk) AnswerPrompt(id, answer string) {
+	d.change(func() {
+		i := promptIndex(d.prompts, id)
+		if i < 0 || !slices.Contains(d.prompts[i].Buttons, answer) {
+			panic(fmt.Sprintf("the question %q with the button %q is not open, expected one of %+v", id, answer, d.prompts))
+		}
+		d.prompts = slices.Delete(d.prompts, i, i+1)
+		announce(d, wire.PromptAnsweredEvent{Type: wire.EventPromptAnswered, ID: id, Answer: answer})
+	})
+}
+
+func promptIndex(prompts []wire.ShowPromptArgs, id string) int {
+	return slices.IndexFunc(prompts, func(p wire.ShowPromptArgs) bool { return p.ID == id })
+}
+
+// showPrompt has one window for each ID, also when an add-in asks again. Remembered answers
+// are not in this fake.
+func (d *Desk) showPrompt(args wire.ShowPromptArgs) (wire.ShowPromptResult, error) {
+	if isBlank(args.ID) || isBlank(args.Message) || len(args.Buttons) == 0 {
+		return wire.ShowPromptResult{}, fmt.Errorf("id %q, message %q, %d buttons: expected an id, a message and one or more buttons", args.ID, args.Message, len(args.Buttons))
+	}
+	if promptIndex(d.prompts, args.ID) < 0 {
+		d.prompts = append(d.prompts, args)
+	}
+	return wire.ShowPromptResult{}, nil
+}
+
+// Select replaces the selection of the window. A face is "face:<key>".
+//
+//	desk.Select("face:end-0")
+func (d *Desk) Select(references ...string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.selection = references
+}
+
+func (d *Desk) selected(noArguments) (wire.SelectionResult, error) {
+	return wire.SelectionResult{Count: len(d.selection), Refs: d.selection}, nil
+}
+
 func (d *Desk) mustHaveNode(pane, id string) wire.BrowserNodeSpec {
 	node, found := findNode(d.panes[pane].Nodes, id)
 	if !found {

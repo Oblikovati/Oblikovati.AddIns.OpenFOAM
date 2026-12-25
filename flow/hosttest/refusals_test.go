@@ -39,7 +39,7 @@ func workbenchDesk(t *testing.T) (*hosttest.Desk, *client.Client) {
 // reply is each result type of the client calls in these tests.
 type reply interface {
 	wire.OKResult | wire.SetClientGraphicsResult | wire.FacetSetResult | wire.BodyFaceGeometryResult | wire.BodyRangeBoxResult |
-		wire.ListDocumentInterestsResult
+		wire.ListDocumentInterestsResult | wire.ShowPromptResult
 }
 
 // failure drops the result of a client call.
@@ -110,6 +110,13 @@ func panelRefusals() []refusal {
 			return failure(c.Browser().SetPane(wire.BrowserPaneSpec{ID: "p"}))
 		}},
 		{"unknown pane", "expected one of", func(c *client.Client) error { return failure(c.Browser().DeletePane("p")) }},
+		{"value in an unknown window", "expected one of", func(c *client.Client) error { return failure(c.DockableWindows().SetValue("w", "speed", "1")) }},
+		{"value of an unknown control", "expected a control of the window", func(c *client.Client) error {
+			return failure(c.DockableWindows().SetValue("flow.inspector", "density", "1"))
+		}},
+		{"question without a button", "one or more buttons", func(c *client.Client) error {
+			return failure(c.Messages().ShowPrompt(wire.ShowPromptArgs{ID: "q", Message: "Delete?"}))
+		}},
 		{"unknown window", "expected one of", func(c *client.Client) error { return failure(c.DockableWindows().Delete("w")) }},
 		{"visibility of an unknown window", "expected one of", func(c *client.Client) error { return failure(c.DockableWindows().SetVisible("w", true)) }},
 		{"task panel without a title", "expected both with text", func(c *client.Client) error { return failure(c.TaskPanels().Show(wire.TaskPanelSpec{ID: "t"})) }},
