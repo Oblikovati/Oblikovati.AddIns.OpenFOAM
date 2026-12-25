@@ -28,7 +28,8 @@ type published struct {
 //     Jacobsen 2004): 18.5 and 23.1 uPa s at 300 and 400 K. This is the
 //     second source: the library has the Sutherland formula. The densities are the
 //     ideal gas law with R = 287.05 J/(kg K).
-//   - Oil: Shell Tellus S2 M 46 technical data sheet, version 3.5 (20.12.2016).
+//   - Oil: Shell Tellus S2 M 46 technical data sheet, version 3.5 (20.12.2016). The
+//     densities away from 15 C are the volume correction of TestOilDensityFollowsTable54D.
 var publishedValues = []published{
 	{"Water", 2, 999.9430, 1.6736e-6, 1e-4, 1e-2},
 	{"Water", 20, 998.2072, 1.0034e-6, 1e-4, 5e-3},
@@ -37,9 +38,9 @@ var publishedValues = []published{
 	{"Air", 20, 1.204, 1.516e-5, 5e-3, 1e-2},
 	{"Air", 26.85, 1.1768, 18.5e-6 / 1.1768, 1e-3, 5e-3},
 	{"Air", 126.85, 0.88257, 23.1e-6 / 0.88257, 1e-3, 1.5e-2},
-	{"Oil ISO VG 46", 0, 879, 580e-6, 1e-9, 1e-9},
-	{"Oil ISO VG 46", 40, 879, 46e-6, 1e-9, 1e-9},
-	{"Oil ISO VG 46", 100, 879, 6.7e-6, 1e-9, 1e-9},
+	{"Oil ISO VG 46", 0, 888.386, 580e-6, 1e-6, 1e-9},
+	{"Oil ISO VG 46", 40, 863.224, 46e-6, 1e-6, 1e-9},
+	{"Oil ISO VG 46", 100, 824.789, 6.7e-6, 1e-6, 1e-9},
 }
 
 func near(got, want, relative float64) bool { return math.Abs(got-want) <= relative*want }
@@ -53,6 +54,24 @@ func TestAtGivesThePublishedValues(t *testing.T) {
 		if !near(f.DensityKgM3, p.density, p.densityTol) || !near(f.KinematicViscosityM2S, p.viscosity, p.viscoTol) {
 			t.Errorf("%s at %v: got %v kg/m3 and %v m2/s, want %v and %v",
 				p.fluid, p.celsius, f.DensityKgM3, f.KinematicViscosityM2S, p.density, p.viscosity)
+		}
+	}
+}
+
+// Volume correction of API MPMS 11.1 (ASTM D1250), table 54D, lubricating oils: K0 = 0
+// and K1 = 0.6278 in metric units (ABB/SpiritIT Flow-X Function Reference). By hand:
+//
+//	alpha15 = K0/879^2 + K1/879 = 0.6278/879            = 7.142207e-4 1/K
+//	dt      = 100 - 15                                  = 85 K
+//	alpha15*dt                                          = 0.06070876
+//	alpha15*dt*(1 + 0.8*alpha15*dt) = 0.06070876*1.04856701 = 0.06365720
+//	VCF     = exp(-0.06365720)                          = 0.9383266
+//	density = 879*0.9383266                             = 824.789 kg/m3
+func TestOilDensityFollowsTable54D(t *testing.T) {
+	for celsius, want := range map[float64]float64{15: 879, 100: 824.789} {
+		f, err := fluids.At("Oil ISO VG 46", celsius)
+		if err != nil || math.Abs(f.DensityKgM3-want) > 1e-3 {
+			t.Errorf("density at %v: got %v (%v), want %v", celsius, f.DensityKgM3, err, want)
 		}
 	}
 }
