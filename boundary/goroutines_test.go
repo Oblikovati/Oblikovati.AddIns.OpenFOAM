@@ -18,16 +18,13 @@ import (
 // a guard ends the desktop, and the user loses the work that is not saved.
 var guardedFolders = []string{".", "flow/session", "flow/pipeline", "flow/foamrun", "flow/hostlink", "flow/panels", "flow/picture"}
 
-// plainGoroutines only wait for the system and call one function of the standard library.
-var plainGoroutines = []string{"flow/pipeline/fields.go: context.AfterFunc", "flow/foamrun/program.go: go"}
-
 func TestGoroutinesStartThroughTheGuard(t *testing.T) {
 	var starts []string
 	for _, folder := range guardedFolders {
 		starts = append(starts, goroutineStarts(t, "..", folder)...)
 	}
-	if !slices.Equal(starts, plainGoroutines) {
-		t.Errorf("got the starts %q, want only %q: use the package flow/guard", starts, plainGoroutines)
+	if len(starts) != 0 {
+		t.Errorf("got the starts %q, want none: use the package flow/guard", starts)
 	}
 }
 

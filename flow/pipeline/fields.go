@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"oblikovati.org/flow/flow/casegen"
+	"oblikovati.org/flow/flow/guard"
 )
 
 // reconstructGrace is the time that a reconstruction still has after a cancel. The
@@ -52,14 +53,22 @@ func (r *caseRun) reconstruct(ctx context.Context) StageReport {
 // extend gives a context that ends some time after its parent.
 func extend(ctx context.Context, grace time.Duration) (context.Context, context.CancelFunc) {
 	longer, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	detach := context.AfterFunc(ctx, func() {
-		select {
-		case <-longer.Done():
-		case <-time.After(grace):
-			cancel()
-		}
-	})
-	return longer, func() { detach(); cancel() }
+	wait := guard.Relay(cancel, func() { cancelAfter(ctx, grace, longer, cancel) })
+	return longer, func() { cancel(); wait() }
+}
+
+// cancelAfter returns when somebody else cancelled the longer context.
+func cancelAfter(ctx context.Context, grace time.Duration, longer context.Context, cancel context.CancelFunc) {
+	select {
+	case <-longer.Done():
+		return
+	case <-ctx.Done():
+	}
+	select {
+	case <-longer.Done():
+	case <-time.After(grace):
+		cancel()
+	}
 }
 
 // checkFields finds the velocity and the pressure of the last iteration.

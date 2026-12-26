@@ -73,6 +73,21 @@ func (g *Guard) After(pause time.Duration, task string, work func()) *time.Timer
 	return time.AfterFunc(pause, func() { _ = g.Do(task, work) })
 }
 
+// Report starts a goroutine for code that has no guard of its own and whose caller can stop its
+// wait. The function ended gets the error of the work, and a panic is also an error. It always
+// comes, so nobody waits without an end.
+//
+//	guard.Report(cmd.Wait, func(err error) { waitErr = err; close(exited) })
+func Report(work func() error, ended func(error)) {
+	go func() {
+		var err error
+		defer func() { _ = panicOf(func() { ended(err) }) }()
+		if found := panicOf(func() { err = work() }); found != nil {
+			err = fmt.Errorf("%w, expected no panic", *found)
+		}
+	}()
+}
+
 // Relay starts a goroutine for code that has no guard of its own. After a panic it calls
 // stop, and the function wait gives the panic to the goroutine that waits. A caller must thus
 // always wait.

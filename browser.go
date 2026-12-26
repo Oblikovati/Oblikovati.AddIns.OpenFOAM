@@ -13,10 +13,16 @@ import (
 type browserAddIn struct{ flow *addIn }
 
 // ID implements wasmaddin.Handler.
-func (b browserAddIn) ID() string { return session.AddInID }
+func (b browserAddIn) ID() (id string) {
+	_ = b.flow.guard.Do("id", func() { id = session.AddInID }) // the guard logs the error
+	return id
+}
 
 // Manifest implements wasmaddin.Handler.
-func (b browserAddIn) Manifest() string { return manifestText }
+func (b browserAddIn) Manifest() (manifest string) {
+	_ = b.flow.guard.Do("manifest", func() { manifest = manifestText }) // the guard logs the error
+	return manifest
+}
 
 // Activate implements wasmaddin.Handler.
 func (b browserAddIn) Activate(host client.Caller) error {

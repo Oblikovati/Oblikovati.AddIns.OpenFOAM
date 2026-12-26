@@ -32,7 +32,8 @@ var (
 )
 
 // guarded runs the work of a function of the ABI. A panic must not reach the host, because it
-// would end the desktop. The functions without a guard only give a constant or free memory.
+// would end the desktop. Each function for the host works only in it, and a test of the package
+// boundary finds one that does not.
 func guarded(task string, work func()) C.int {
 	if library.guard.Do(task, work) != nil {
 		return C.OBK_ERR
@@ -43,22 +44,34 @@ func guarded(task string, work func()) C.int {
 // ObkAddInId names the add-in.
 //
 //export ObkAddInId
-func ObkAddInId() *C.char { return idText }
+func ObkAddInId() (id *C.char) {
+	guarded("id", func() { id = idText })
+	return id
+}
 
 // ObkAddInManifest gives the text of manifest.json.
 //
 //export ObkAddInManifest
-func ObkAddInManifest() *C.char { return infoText }
+func ObkAddInManifest() (manifest *C.char) {
+	guarded("manifest", func() { manifest = infoText })
+	return manifest
+}
 
 // ObkAddInApiMajor is the first number of the API version of this build.
 //
 //export ObkAddInApiMajor
-func ObkAddInApiMajor() C.int { return C.int(api.Major()) }
+func ObkAddInApiMajor() (major C.int) {
+	guarded("API major version", func() { major = C.int(api.Major()) })
+	return major
+}
 
 // ObkAddInApiMinor is the second number of the API version of this build.
 //
 //export ObkAddInApiMinor
-func ObkAddInApiMinor() C.int { return C.int(api.Minor()) }
+func ObkAddInApiMinor() (minor C.int) {
+	guarded("API minor version", func() { minor = C.int(api.Minor()) })
+	return minor
+}
 
 // ObkAddInActivate starts the session and returns at once.
 //
@@ -81,30 +94,56 @@ func ObkAddInDeactivate() C.int {
 //
 //export ObkAddInNotify
 func ObkAddInNotify(event *C.uint8_t, length C.int) C.int {
-	return guarded("notify", func() { library.notify(C.GoBytes(unsafe.Pointer(event), length)) })
+	return guarded("notify", func() { library.notify(bytesOf(event, length)) })
 }
 
-// ObkAddInAutomation answers a different add-in. The text of an error is also a reply.
+// ObkAddInAutomation answers a different add-in. The text of an error is also a reply. Without a
+// place for the reply, the method does not run.
 //
 //export ObkAddInAutomation
-func ObkAddInAutomation(method *C.char, req *C.uint8_t, reqLen C.int, resp **C.uint8_t, respLen *C.int) C.int {
-	reply, err := library.reply("automation", func() ([]byte, error) {
-		return library.automation(C.GoString(method), C.GoBytes(unsafe.Pointer(req), reqLen))
+func ObkAddInAutomation(method *C.char, req *C.uint8_t, reqLen C.int, resp **C.uint8_t, respLen *C.int) (status C.int) {
+	if resp == nil || respLen == nil {
+		return C.OBK_ERR
+	}
+	status = C.OBK_ERR
+	guarded("the reply of the automation", func() {
+		*resp, *respLen = nil, 0
+		reply, err := library.reply("automation", func() ([]byte, error) {
+			return library.automation(C.GoString(method), bytesOf(req, reqLen))
+		})
+		if err != nil {
+			reply = []byte(err.Error())
+		}
+		*resp, *respLen = ownedByHost(reply), C.int(len(reply))
+		if err == nil {
+			status = C.OBK_OK
+		}
 	})
-	status := C.int(C.OBK_OK)
-	if err != nil {
-		reply, status = []byte(err.Error()), C.OBK_ERR
-	}
-	*resp, *respLen = nil, C.int(len(reply))
-	if len(reply) > 0 {
-		*resp = (*C.uint8_t)(C.CBytes(reply))
-	}
 	return status
+}
+
+// bytesOf copies memory of the host. A length without memory has no bytes: a read at the address
+// nil would be a fault.
+func bytesOf(memory *C.uint8_t, length C.int) []byte {
+	if memory == nil || length <= 0 {
+		return nil
+	}
+	return C.GoBytes(unsafe.Pointer(memory), length)
+}
+
+// ownedByHost copies a reply to memory that the host gives back to ObkFree.
+func ownedByHost(reply []byte) *C.uint8_t {
+	if len(reply) == 0 {
+		return nil
+	}
+	return (*C.uint8_t)(C.CBytes(reply))
 }
 
 // ObkFree frees a reply of ObkAddInAutomation.
 //
 //export ObkFree
-func ObkFree(reply *C.uint8_t) { C.free(unsafe.Pointer(reply)) }
+func ObkFree(reply *C.uint8_t) {
+	guarded("free", func() { C.free(unsafe.Pointer(reply)) })
+}
 
 func main() {} // only the C functions are used

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os/exec"
 	"time"
+
+	"oblikovati.org/flow/flow/guard"
 )
 
 const (
@@ -40,11 +42,17 @@ func startProgram(cmd *exec.Cmd) (*program, error) {
 		return nil, errors.Join(err, cmd.Process.Kill(), exitFault(cmd.Wait()))
 	}
 	p := &program{cmd: cmd, group: group, exited: make(chan struct{}), killLimit: leftoverLimit}
-	go func() {
-		p.waitErr = exitFault(cmd.Wait())
-		close(p.exited)
-	}()
+	p.watch(cmd.Wait)
 	return p, nil
+}
+
+// watch closes exited after the wait, also after a panic of it: a run waits for exited, and the
+// error of the panic then ends this run.
+func (p *program) watch(wait func() error) {
+	guard.Report(wait, func(err error) {
+		p.waitErr = exitFault(err)
+		close(p.exited)
+	})
 }
 
 // exitFault removes the error for an exit code, which is a result and no fault.

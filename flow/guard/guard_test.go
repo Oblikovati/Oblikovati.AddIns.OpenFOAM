@@ -5,6 +5,8 @@ package guard_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -99,6 +101,26 @@ func TestBrokenLogDoesNotEndTheProcess(t *testing.T) {
 	if keeper.Do("the run", failWithAName) == nil || stops.Load() != 1 {
 		t.Errorf("got %d stops, want an error and 1 stop", stops.Load())
 	}
+}
+
+// A caller waits for the end of the work, so the end must come also after a panic.
+func TestReportGivesEachEnd(t *testing.T) {
+	broken := errors.New("broken pipe")
+	for name, c := range map[string]struct {
+		work func() error
+		want string
+	}{
+		"success": {func() error { return nil }, "<nil>"},
+		"error":   {func() error { return broken }, "broken pipe"},
+		"panic":   {func() error { failWithAName(); return nil }, "panic: a value of the type string, expected no panic"},
+	} {
+		ended := make(chan error, 1)
+		guard.Report(c.work, func(err error) { ended <- err })
+		if got := fmt.Sprint(<-ended); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+	guard.Report(func() error { return nil }, func(error) { panic("late") })
 }
 
 // The engine has no log. Its goroutines give a panic to the goroutine that waits for them.
