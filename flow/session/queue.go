@@ -21,11 +21,13 @@ import (
 const (
 	failedSolve = "the run cannot start"
 	failedStop  = "the run cannot stop"
+	failedQueue = "the run queue cannot change"
 
 	sayRunsNow        = "This study runs now. You can stop it."
 	sayWaitsNow       = "The run of this study waits for its start."
 	sayStopsNow       = "The run of this study stops now. Wait for its end."
 	sayNoRun          = "No run of this study goes on."
+	sayNotWaiting     = "This study does not wait in the run queue."
 	sayNoOther        = "No run of a closed document goes on."
 	sayPartBehind     = "The part was not in front any more, so the run did not start. Go to the part and solve again."
 	saySearching      = "Flow looks for OpenFOAM on this computer. Try again in a moment."
@@ -104,17 +106,47 @@ func (q *runQueue) drop(r *flowRun) bool {
 	return true
 }
 
+// waitingRun returns the waiting run for key, or nil when key is not in the waiting queue.
+func (q *runQueue) waitingRun(key runKey) *flowRun {
+	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
+	if i < 0 {
+		return nil
+	}
+	return q.waiting[i]
+}
+
+func (q *runQueue) moveUp(key runKey) bool   { return q.move(key, -1) }
+func (q *runQueue) moveDown(key runKey) bool { return q.move(key, 1) }
+
+func (q *runQueue) move(key runKey, step int) bool {
+	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
+	if i < 0 {
+		return false
+	}
+	j := q.neighbor(i, key.document, step)
+	if j < 0 {
+		return false
+	}
+	q.waiting[i], q.waiting[j] = q.waiting[j], q.waiting[i]
+	return true
+}
+
+func (q *runQueue) neighbor(from int, document uint64, step int) int {
+	for j := from + step; j >= 0 && j < len(q.waiting); j += step {
+		if q.waiting[j].key.document == document {
+			return j
+		}
+	}
+	return -1
+}
+
 // busy gives the run of a study that waits or goes on, or nil. It also knows a run whose
 // document was closed.
 func (q *runQueue) busy(key runKey) *flowRun {
 	if q.current != nil && q.current.key == key {
 		return q.current
 	}
-	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
-	if i < 0 {
-		return nil
-	}
-	return q.waiting[i]
+	return q.waitingRun(key)
 }
 
 // forget is for a closed document. Its runs go on to their end.
@@ -378,16 +410,76 @@ func (s *studio) shownRun() *flowRun {
 	return nil
 }
 
+func (s *studio) queueUp() error   { return s.moveQueued((*runQueue).moveUp) }
+func (s *studio) queueDown() error { return s.moveQueued((*runQueue).moveDown) }
+
+func (s *studio) moveQueued(move func(*runQueue, runKey) bool) error {
+	r, err := s.selectedWaiting()
+	if r == nil || err != nil {
+		return err
+	}
+	if !move(&s.runs, r.key) {
+		return nil
+	}
+	s.startNext()
+	return s.show()
+}
+
+func (s *studio) cancelQueued() error {
+	r, err := s.selectedWaiting()
+	if r == nil || err != nil {
+		return err
+	}
+	s.runs.drop(r)
+	s.startNext()
+	return s.show()
+}
+
+func (s *studio) selectedWaiting() (*flowRun, error) {
+	if s.front == nil {
+		return nil, s.bench.say(sayNoPart)
+	}
+	if _, found := s.front.book.Find(s.front.selected); !found {
+		return nil, s.bench.say(sayNoStudy)
+	}
+	key := s.front.keyOf(s.front.selected)
+	if s.runs.current != nil && s.runs.current.key == key {
+		return nil, s.bench.say(s.runs.current.stateText())
+	}
+	r := s.runs.waitingRun(key)
+	if r == nil {
+		return nil, s.bench.say(sayNotWaiting)
+	}
+	return r, nil
+}
+
+func (s *studio) waitingItems() []panels.QueueItem {
+	b := s.front
+	if b == nil {
+		return nil
+	}
+	var items []panels.QueueItem
+	for _, r := range s.runs.waiting {
+		if r.key.document != b.document.ID {
+			continue
+		}
+		name := r.entry.Study.Name
+		if entry, found := b.book.Find(r.key.study); found {
+			name = entry.Study.Name
+		}
+		items = append(items, panels.QueueItem{StudyID: r.key.study, Name: name})
+	}
+	return items
+}
+
 func (s *studio) runView() panels.RunView {
-	v := panels.RunView{ClosedRun: s.closedRun() != nil}
+	v := panels.RunView{ClosedRun: s.closedRun() != nil, WaitingItems: s.waitingItems()}
 	document := s.front.document.ID
 	if r := s.runs.current; r != nil && r.key.document == document {
 		v.StudyID, v.Stage = r.key.study, r.stageText()
 	}
-	for _, r := range s.runs.waiting {
-		if r.key.document == document {
-			v.Waiting = append(v.Waiting, r.key.study)
-		}
+	for _, item := range v.WaitingItems {
+		v.Waiting = append(v.Waiting, item.StudyID)
 	}
 	return v
 }

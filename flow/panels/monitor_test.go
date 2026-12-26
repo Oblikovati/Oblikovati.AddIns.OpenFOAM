@@ -175,3 +175,34 @@ func TestMonitorShowsReportedValueCurves(t *testing.T) {
 		t.Errorf("got patch %+v (%v), want only reportedValues", patch, possible)
 	}
 }
+
+func TestMonitorShowsWaitingQueueOrder(t *testing.T) {
+	emptyWin := panels.Monitor(solvingRun())
+	assertWaitingQueueLabel(t, emptyWin, false, "")
+
+	first := solvingRun()
+	first.WaitingItems = []panels.QueueItem{{StudyID: "S2", Name: "Study B"}, {StudyID: "S3", Name: "Study C"}}
+	firstWin := panels.Monitor(first)
+	assertWaitingQueueLabel(t, firstWin, true, "Waiting: 1. Study B, 2. Study C")
+	assertWaitingQueuePatch(t, emptyWin, firstWin, "Waiting: 1. Study B, 2. Study C")
+
+	reordered := solvingRun()
+	reordered.WaitingItems = []panels.QueueItem{{StudyID: "S3", Name: "Study C"}, {StudyID: "S2", Name: "Study B"}}
+	assertWaitingQueuePatch(t, firstWin, panels.Monitor(reordered), "Waiting: 1. Study C, 2. Study B")
+}
+
+func assertWaitingQueueLabel(t *testing.T, win wire.DockableWindowSpec, wantVisible bool, wantText string) {
+	t.Helper()
+	got := controlOf(t, win.Controls, "waitingQueue")
+	if got.Visible == nil || *got.Visible != wantVisible || got.Text != wantText {
+		t.Fatalf("got waitingQueue %+v, want visible=%v text=%q", got, wantVisible, wantText)
+	}
+}
+
+func assertWaitingQueuePatch(t *testing.T, before, after wire.DockableWindowSpec, wantText string) {
+	t.Helper()
+	patch, ok := panels.PatchOf(before, after)
+	if !ok || len(patch) != 1 || patch[0].ID != "waitingQueue" || patch[0].Text != wantText {
+		t.Errorf("got patch %+v (%v), want waitingQueue=%q", patch, ok, wantText)
+	}
+}

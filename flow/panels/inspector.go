@@ -167,16 +167,10 @@ func (f form) state() []wire.PanelControlSpec {
 	return []wire.PanelControlSpec{callout("state", missing(len(texts)).badge, strings.Join(texts, "\n"), types.CalloutWarning)}
 }
 
-// waitingState has a button for the run of a closed document, because no other surface shows
-// that run. The text names nothing of the other study.
+// waitingState shows the queue position and order controls, plus a button for the run of a
+// closed document because no other surface shows that run.
 func (f form) waitingState() []wire.PanelControlSpec {
-	if !f.view.Run.ClosedRun {
-		return []wire.PanelControlSpec{callout("state", waiting.badge, textWaiting, types.CalloutInfo)}
-	}
-	return []wire.PanelControlSpec{
-		callout("state", waiting.badge, textClosedRun, types.CalloutInfo),
-		client.PanelButton("stopOther", "Stop the other run", CommandStopOther),
-	}
+	return waitingControls(f.view.Run, f.view.Selected)
 }
 
 // field is one row of a section: the label and its control.

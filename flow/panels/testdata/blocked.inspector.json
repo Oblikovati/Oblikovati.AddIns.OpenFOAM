@@ -18,8 +18,46 @@
   {
    "kind": 17,
    "id": "state",
-   "text": "The run of a closed document goes on. This study starts after its end. You can also stop that run.",
+   "text": "Position 1 of 1 in the run queue. The run of a closed document goes on. This study starts after its end. You can also stop that run.",
    "title": "Waiting"
+  },
+  {
+   "kind": 9,
+   "id": "grid.queue",
+   "children": [
+    {
+     "kind": 1,
+     "id": "queueUp",
+     "text": "Move up",
+     "commandId": "Flow.QueueUp",
+     "enabled": false
+    },
+    {
+     "kind": 1,
+     "id": "queueDown",
+     "text": "Move down",
+     "commandId": "Flow.QueueDown",
+     "enabled": false
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 1
+    },
+    {
+     "kind": 2,
+     "value": 1
+    }
+   ],
+   "columnGap": 8,
+   "rowGap": 4
+  },
+  {
+   "kind": 1,
+   "id": "cancelQueued",
+   "text": "Remove from queue",
+   "commandId": "Flow.CancelQueued"
   },
   {
    "kind": 1,

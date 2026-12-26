@@ -27,9 +27,10 @@ const (
 type MonitorView struct {
 	Study, Stage       string
 	Iteration, Maximum int
-	Residuals          []Series // one for each residual of the solver
-	Values             []Series // live reported values (pressure drop, flow error, or opening pressures)
-	Log                []string // the newest MonitorLines lines
+	Residuals          []Series    // one for each residual of the solver
+	Values             []Series    // live reported values (pressure drop, flow error, or opening pressures)
+	Log                []string    // the newest MonitorLines lines
+	WaitingItems       []QueueItem // waiting studies of this document in queue order
 	Running, Waiting   bool
 }
 
@@ -53,6 +54,7 @@ func Monitor(v MonitorView) wire.DockableWindowSpec {
 		},
 		Controls: []wire.PanelControlSpec{
 			columns("grid.stage", []float64{4, 5, 1}, client.PanelLabel("stage", monitorText(v)), bar, stop),
+			waitingQueueControl(v.WaitingItems),
 			columns("grid.run", []float64{1, 1, 1}, residualPlot(v.Residuals), valuePlot(v.Values), logView(v.Log)),
 		},
 	}

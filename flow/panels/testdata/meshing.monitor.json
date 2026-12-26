@@ -51,6 +51,10 @@
    "rowGap": 4
   },
   {
+   "id": "waitingQueue",
+   "visible": false
+  },
+  {
    "kind": 9,
    "id": "grid.run",
    "children": [

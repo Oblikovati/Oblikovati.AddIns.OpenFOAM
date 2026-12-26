@@ -36,6 +36,9 @@ const (
 	CommandContinue         = "Flow.Continue"
 	CommandStop             = "Flow.Stop"
 	CommandStopOther        = "Flow.StopOther"      // ends the run of RunView.ClosedRun
+	CommandQueueUp          = "Flow.QueueUp"        // moves the selected waiting study earlier in the queue
+	CommandQueueDown        = "Flow.QueueDown"      // moves the selected waiting study later in the queue
+	CommandCancelQueued     = "Flow.CancelQueued"   // removes the selected waiting study from the queue
 	CommandShowCause        = "Flow.ShowCause"      // selects what the user must repair after a run
 	CommandUseFound         = "Flow.UseFoundResult" // takes the result of StudyView.Found
 	CommandShow             = "Flow.ShowPressure"
@@ -173,16 +176,37 @@ type BodyChoice struct{ Key, Name string }
 // StageStopping is the stage of a run between the stop of the user and its end.
 const StageStopping = "Stopping"
 
+// QueueItem is one waiting study in the run queue, in the order in which it will start.
+type QueueItem struct {
+	StudyID string
+	Name    string
+}
+
 // RunView is the runs of the document. StudyID is "" while none of its studies runs. Waiting has
-// the IDs of the studies whose run waits. ClosedRun tells that they wait for the run of a
-// document that is closed.
+// the IDs of the studies whose run waits, and WaitingItems has their IDs and names in queue order.
+// ClosedRun tells that they wait for the run of a document that is closed.
 type RunView struct {
 	StudyID, Stage string
 	Waiting        []string
+	WaitingItems   []QueueItem
 	ClosedRun      bool
 }
 
-func (r RunView) isWaiting(studyID string) bool { return slices.Contains(r.Waiting, studyID) }
+func (r RunView) isWaiting(studyID string) bool {
+	return slices.Contains(r.Waiting, studyID) || slices.ContainsFunc(r.WaitingItems, func(item QueueItem) bool { return item.StudyID == studyID })
+}
+
+func (r RunView) waitingPosition(studyID string) (pos, total int) {
+	if len(r.WaitingItems) != 0 {
+		if i := slices.IndexFunc(r.WaitingItems, func(item QueueItem) bool { return item.StudyID == studyID }); i >= 0 {
+			return i + 1, len(r.WaitingItems)
+		}
+	}
+	if i := slices.Index(r.Waiting, studyID); i >= 0 {
+		return i + 1, len(r.Waiting)
+	}
+	return 0, 0
+}
 
 func (v View) selected() (StudyView, bool) {
 	for _, s := range v.Studies {

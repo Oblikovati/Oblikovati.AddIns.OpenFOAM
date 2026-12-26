@@ -323,7 +323,7 @@ func (s *studio) showMonitor() error {
 	}
 	v := panels.MonitorView{
 		Study: r.entry.Study.Name, Stage: r.stageText(), Iteration: r.iteration, Maximum: r.maximum,
-		Residuals: r.residuals, Values: r.values.series, Log: r.log,
+		Residuals: r.residuals, Values: r.values.series, Log: r.log, WaitingItems: s.waitingItems(),
 		Running: r.phase == runGoes || r.phase == runStops, Waiting: r.phase == runWaits,
 	}
 	if entry, found := s.front.book.Find(r.key.study); found {

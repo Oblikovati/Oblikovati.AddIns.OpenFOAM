@@ -18,8 +18,46 @@
   {
    "kind": 17,
    "id": "state",
-   "text": "Flow reads the part, or waits for the end of a different run.",
+   "text": "Position 1 of 1 in the run queue. Flow reads the part, or waits for the end of a different run.",
    "title": "Waiting"
+  },
+  {
+   "kind": 9,
+   "id": "grid.queue",
+   "children": [
+    {
+     "kind": 1,
+     "id": "queueUp",
+     "text": "Move up",
+     "commandId": "Flow.QueueUp",
+     "enabled": false
+    },
+    {
+     "kind": 1,
+     "id": "queueDown",
+     "text": "Move down",
+     "commandId": "Flow.QueueDown",
+     "enabled": false
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 1
+    },
+    {
+     "kind": 2,
+     "value": 1
+    }
+   ],
+   "columnGap": 8,
+   "rowGap": 4
+  },
+  {
+   "kind": 1,
+   "id": "cancelQueued",
+   "text": "Remove from queue",
+   "commandId": "Flow.CancelQueued"
   },
   {
    "kind": 15,
