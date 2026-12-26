@@ -202,7 +202,7 @@ func (s *sampling) readSurfaces(samples Samples) error {
 		samples.Shapes[p.Name], faults = shape, append(faults, err)
 	}
 	for _, p := range s.request.Patches {
-		samples.Files[p.Name] = casegen.PatchFile(s.file, s.time, p.Name)
+		samples.Files[p.Name] = casegen.SampledPatchPath(s.file, s.time, p.Name)
 		shape, err := s.patches(p, samples.Files[p.Name])
 		samples.Shapes[p.Name], faults = shape, append(faults, err)
 	}

@@ -21,11 +21,11 @@ type PatchSample struct {
 	Patches []study.PatchID
 }
 
-// PatchFile is the result file of a PatchSample in the folder of a time, relative to the
+// SampledPatchPath is the result file of a PatchSample in the folder of a time, relative to the
 // case folder.
 //
-//	name := casegen.PatchFile(request, "110", "walls")
-func PatchFile(request File, time, name string) string {
+//	name := casegen.SampledPatchPath(request, "110", "walls")
+func SampledPatchPath(request File, time, name string) string {
 	return path.Join("postProcessing", path.Base(request.Path), time, patchPrefix+name+".vtp")
 }
 

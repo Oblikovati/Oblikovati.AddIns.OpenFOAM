@@ -27,7 +27,7 @@ func TestPatchSampleInTheDictionary(t *testing.T) {
 	file, text := samplingText(t, wallRequest("F0001"), twoWalls())
 	wantText(t, text, "type surfaces;", "libs (sampling);", "surfaceFormat vtp;", "fields (p);")
 	wantText(t, block(t, text, "patch_walls"), "type patch;", "patches (F0001);", "interpolate true;")
-	if got, want := casegen.PatchFile(file, "87", "walls"), strings.Replace(file.Path, "system", "postProcessing", 1)+"/87/patch_walls.vtp"; got != want {
+	if got, want := casegen.SampledPatchPath(file, "87", "walls"), strings.Replace(file.Path, "system", "postProcessing", 1)+"/87/patch_walls.vtp"; got != want {
 		t.Errorf("got the file %s, want %s", got, want)
 	}
 }

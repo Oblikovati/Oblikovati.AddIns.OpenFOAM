@@ -358,5 +358,5 @@ func TestPressureThatIsNoNumberIsTold(t *testing.T) {
 // writeWalls writes the result of each request with a text before its first pressure.
 func (b solverBench) writeWalls(folder, first string) {
 	flowtest.SampleScript(nil, nil, []string{"walls"}).BeforeEnd(folder)
-	b.replaceIn(folder, casegen.PatchFile(casegen.File{Path: "system/flowSample_*"}, "87", "walls"), "'ascii'>6.9", "'ascii'>"+first+" ")
+	b.replaceIn(folder, casegen.SampledPatchPath(casegen.File{Path: "system/flowSample_*"}, "87", "walls"), "'ascii'>6.9", "'ascii'>"+first+" ")
 }

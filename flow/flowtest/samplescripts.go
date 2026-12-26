@@ -47,7 +47,7 @@ func writeSamples(caseFolder string, request casegen.File, planes, streamlines, 
 		files[casegen.StreamlineFile(request, time, name)] = TracksFile(PipeLineLength)
 	}
 	for _, name := range patches {
-		files[casegen.PatchFile(request, time, name)] = WallFile()
+		files[casegen.SampledPatchPath(request, time, name)] = WallFile()
 	}
 	if err := writeFiles(caseFolder, files); err != nil {
 		panic(fmt.Sprintf("the samples cannot be written: %v, expected a case folder", err))
