@@ -138,4 +138,4 @@ These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0. They are important for F1
 - A release that failed does not start again without an end, and the error tells what to do.
 - A developer can do all steps on their computer without a change on GitHub (`make rehearse`).
 
-**State on 2026-12-25:** the workflow for pull requests runs on GitHub: `make gate`, the race detector, and the checks on macOS and Windows passed there for commit 7a1a582d, which has the tasks of a release. The workflows for the solver tests and for a release did not run on GitHub yet, and the release is switched off. [RELEASING.md](../../RELEASING.md#what-is-not-proved) has the list of the parts that are not proved.
+**State on 2026-12-26:** the workflow for pull requests runs on GitHub (`make gate`, the race detector, and the checks on macOS and Windows passed for commit `7a1a582d`), and the workflow **Solvers** passed on GitHub for commit `0239fc2` (run `51947478728`, OpenFOAM v2606). The workflow for a release did not run on GitHub yet, and the release is switched off. [RELEASING.md](../../RELEASING.md#what-is-not-proved) has the list of the parts that are not proved.

@@ -78,7 +78,7 @@ The error is at the top of the page of the run, and each error names the wrong v
 
 **A late repeat of the job Catalogue cannot replace a newer bundle.** The catalogue changes only the entry with the version of the bundle, and each release has its own version. But the catalogue takes the name, the description, the license, and the icon of the add-in from the last upload. After a repeat for an old release, these can be the old ones until the next upload.
 
-**A protection of `main` has an effect on Sync.** When `main` needs a pull request or the result of a check, GitHub refuses the step of the workflow, because the checks of a release belong to the commit on which the run started. Use the pull request of the table. This occurs only when a bump was necessary.
+**A protection of `main` has an effect on Sync.** Since 2026-12-26, `main` needs a pull request and the checks `make gate`, `make test-race`, and `native (windows-2025)`. GitHub thus refuses the step of the workflow, because the checks of a release belong to the commit on which the run started. Use the pull request of the table. This occurs only when a bump was necessary.
 
 ## Check a Release
 
@@ -104,9 +104,8 @@ go run ./tools/build package linux-amd64
 
 On the computer of a developer, these parts work: the rehearsal, the request to GitHub, the comparison of the workflow files with `main`, a bump from v0.171.0 to v0.172.0 with the real go tool and a new version of Flow, the packages for `linux-amd64` and `js-wasm` with equal bytes from two folders, a package for Windows from a cross compiler, and the start of the library from a bundle in the desktop.
 
-On GitHub, a pull request has started the workflow **CI**. No run has proved these parts:
+On GitHub, a pull request has started the workflow **CI**, and run `51947478728` on commit `0239fc2` passed the workflow **Solvers** (OpenFOAM v2606). No run has proved these parts:
 
-- the workflow **Solvers** and its time on a runner of GitHub
 - each job of **Release**, the calls of the two other workflows, and the rights of each job
 - the packages of `linux-arm64`, `darwin-arm64`, and `darwin-amd64`, and equal bytes on macOS and Windows
 - the search for a draft with the token of a job, and the comparison with the versions of releases that exist: this repository has none yet
