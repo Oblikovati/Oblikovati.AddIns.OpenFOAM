@@ -44,6 +44,17 @@ func TestSampleFilesHaveTheirConstants(t *testing.T) {
 	}
 }
 
+func TestWallFileHasVelocityAndShear(t *testing.T) {
+	walls := readSample(t, flowtest.WallFile())
+	shear, err := walls.Magnitude("wallShearStress")
+	if err != nil || len(shear.Values) == 0 || shear.Values[0] != flowtest.PipeWallShear {
+		t.Errorf("got wall shear %v and the error %v, want %g", shear.Values, err, flowtest.PipeWallShear)
+	}
+	if _, err := walls.Field("U"); err != nil {
+		t.Errorf("got no U on walls: %v", err)
+	}
+}
+
 func TestSampleScriptWritesEachRequest(t *testing.T) {
 	folder := t.TempDir()
 	if err := os.Mkdir(filepath.Join(folder, "system"), 0o700); err != nil {
@@ -54,8 +65,14 @@ func TestSampleScriptWritesEachRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(folder, "system", "flowForce_1"), []byte("functions\n{\n    flowForce_1_bore\n    {\n    }\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	flowtest.SampleScript([]string{"a"}, []string{"b"}, []string{"c"}).BeforeEnd(folder)
-	for _, name := range []string{"flowSample_1/87/plane_a.vtp", "flowSample_2/87/plane_a.vtp", "flowSample_1/87/patch_c.vtp", "sets/flowSample_1_b/87/track0.vtp"} {
+	for _, name := range []string{
+		"flowSample_1/87/plane_a.vtp", "flowSample_2/87/plane_a.vtp", "flowSample_1/87/patch_c.vtp",
+		"sets/flowSample_1_b/87/track0.vtp", "flowForce_1_bore/87/force.dat", "flowForce_1_bore/87/moment.dat",
+	} {
 		if _, err := os.Stat(filepath.Join(folder, "postProcessing", filepath.FromSlash(name))); err != nil {
 			t.Error(err)
 		}

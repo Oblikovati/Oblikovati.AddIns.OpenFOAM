@@ -55,6 +55,7 @@ type openDocument struct {
 	undo      [][]types.DocumentInterestRecord // the interests before each edit
 	graphics  map[string]wire.SetClientGraphicsArgs
 	legends   []wire.ViewportLegendSpec
+	handles   map[string][]wire.ManipulatorHandleSpec
 }
 
 // NewDesk makes a host without a document.
@@ -151,7 +152,9 @@ func (d *Desk) AddAssembly(name string) uint64 {
 
 func (d *Desk) addDocument(added *openDocument) uint64 {
 	d.change(func() {
-		added.id, added.graphics = uint64(len(d.documents)+1), map[string]wire.SetClientGraphicsArgs{}
+		added.id = uint64(len(d.documents) + 1)
+		added.graphics = map[string]wire.SetClientGraphicsArgs{}
+		added.handles = map[string][]wire.ManipulatorHandleSpec{}
 		d.documents = append(d.documents, added)
 		announce(d, documentEvent{Type: wire.EventDocumentCreated, Document: added.name, ID: added.id})
 		d.bringToFront(added)

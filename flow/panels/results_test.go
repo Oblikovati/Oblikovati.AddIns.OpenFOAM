@@ -143,12 +143,12 @@ func TestEachDoubtfulNumberSaysSo(t *testing.T) {
 		freshness studybook.Freshness
 	}{
 		"Stale":                {pipeline.Complete, studybook.Stale},
-		"Stale, Stopped":       {pipeline.Stopped, studybook.Stale},
-		"Stale, Not converged": {pipeline.NotConverged, studybook.Stale},
+		"Stopped, Stale":       {pipeline.Stopped, studybook.Stale},
+		"Not converged, Stale": {pipeline.NotConverged, studybook.Stale},
 		"Checking":             {pipeline.Complete, studybook.Checking},
-		"Checking, Stopped":    {pipeline.Stopped, studybook.Checking},
+		"Stopped, Checking":    {pipeline.Stopped, studybook.Checking},
 		"Not checked":          {pipeline.Complete, studybook.Unknown},
-		"Not checked, Stopped": {pipeline.Stopped, studybook.Unknown},
+		"Stopped, Not checked": {pipeline.Stopped, studybook.Unknown},
 	} {
 		s := solvedPipe(c.outcome)
 		s.Freshness = c.freshness
@@ -357,5 +357,40 @@ func TestPressureHasOneButton(t *testing.T) {
 	diverged := panels.Inspector(viewOf(solvedPipe(pipeline.Diverged))).Controls
 	if findControl(diverged, "showPressure") != nil || findControl(diverged, "hidePressure") != nil {
 		t.Error("got a button for the pressure of a run that has none")
+	}
+}
+
+func TestLeakResultHasAddOpeningButtons(t *testing.T) {
+	s := withRun(pipeline.Failed, studybook.Fresh)
+	s.Entry.Run.Reason = "leak: postProcessing/constant/leakPath.vtp"
+	controls := results(t, s)
+	if controls[0].ID != "outcome" || controls[1].ID != "grid.leakAdd" {
+		t.Fatalf("got controls %+v, want outcome followed by leak add buttons", controls)
+	}
+	inlet := controlOf(t, controls, "leak.addInlet")
+	outlet := controlOf(t, controls, "leak.addOutlet")
+	if inlet.Text != "Add inlet" || inlet.CommandID != panels.CommandAddInlet ||
+		outlet.Text != "Add outlet" || outlet.CommandID != panels.CommandAddOutlet {
+		t.Errorf("got buttons %+v and %+v, want Add inlet and Add outlet", inlet, outlet)
+	}
+
+	// Non-leak failed runs and complete runs do not show leak add buttons.
+	nonLeak := failedPipe()
+	if findControl(results(t, nonLeak), "grid.leakAdd") != nil {
+		t.Error("got leak add buttons for a non-leak failure")
+	}
+	complete := solvedPipe(pipeline.Complete)
+	if findControl(results(t, complete), "grid.leakAdd") != nil {
+		t.Error("got leak add buttons for a complete run")
+	}
+
+	// A stale leak run keeps the buttons and shows Stale in the outcome callout.
+	s.Freshness = studybook.Stale
+	staleControls := results(t, s)
+	if !strings.Contains(controlOf(t, staleControls, "outcome").Title, "Stale") {
+		t.Errorf("got title %q, want Stale", controlOf(t, staleControls, "outcome").Title)
+	}
+	if findControl(staleControls, "leak.addOutlet") == nil {
+		t.Error("stale leak run lost the Add outlet button")
 	}
 }

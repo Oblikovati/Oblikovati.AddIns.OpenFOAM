@@ -60,3 +60,26 @@ func TestWallsWithAValueThatIsNoNumberAreAnError(t *testing.T) {
 		t.Errorf("got the error %v, want one with NaN", err)
 	}
 }
+
+func TestShearSampleChangesNoTimeFolder(t *testing.T) {
+	pipe := solvedPipe(t, 4)
+	before, beforeCmds := pipe.caseTree(t), len(pipe.runner.Commands())
+	req := casegen.SampleRequest{
+		Patches: []casegen.PatchSample{{Name: flowtest.PipeWalls}},
+		Fields:  []string{casegen.FieldShear},
+	}
+	samples, err := pipe.engine.TakeSamples(context.Background(), pipe.study, req)
+	if err != nil || samples.Outcome != pipeline.Complete {
+		t.Fatalf("got %+v and the error %v, want Complete", samples, err)
+	}
+	started := pipe.runner.Commands()[beforeCmds:]
+	if len(started) != 1 || !strings.HasPrefix(started[0], "simpleFoam -postProcess -dict system/flowSample_") ||
+		!strings.Contains(started[0], " -fields (p U phi) -latestTime") {
+		t.Fatalf("got the commands %q, want simpleFoam -postProcess on one rank", started)
+	}
+	mag, err := samples.Shapes[flowtest.PipeWalls].Magnitude(casegen.FieldShear)
+	if err != nil || len(mag.Values) == 0 || mag.Values[0] != flowtest.PipeWallShear {
+		t.Errorf("got shear %v and error %v, want %g", mag.Values, err, flowtest.PipeWallShear)
+	}
+	checkOnlySampleFilesAdded(t, before, pipe.caseTree(t))
+}

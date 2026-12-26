@@ -63,13 +63,17 @@ func (e Engine) Sample(ctx context.Context, studyID string, req casegen.SampleRe
 //	samples, err := engine.TakeSamples(ctx, s, req)
 //	final := samples.Outcome == pipeline.Complete
 func (e Engine) TakeSamples(ctx context.Context, s study.Study, req casegen.SampleRequest) (Samples, error) {
+	return e.sample(ctx, s.ID, req, sameStudyDigest(s))
+}
+
+func sameStudyDigest(s study.Study) func(Report) error {
 	digest := s.Digest() // "" for a study that cannot be encoded
-	return e.sample(ctx, s.ID, req, func(solved Report) error {
+	return func(solved Report) error {
 		if digest == "" || digest != solved.StudyDigest {
 			return errors.New("it has changed after its last run, expected the study of that run: run it again")
 		}
 		return nil
-	})
+	}
 }
 
 // sample asks accept about the last run before it makes something.
@@ -111,24 +115,29 @@ type sampling struct {
 
 // openSampling makes no file and no folder.
 func (e Engine) openSampling(lock *caseLock, studyID string, req casegen.SampleRequest, accept func(Report) error) (*sampling, error) {
-	folder, err := e.Store.CaseFolder(studyID)
+	run, solved, time, mesh, err := e.openSolvedMesh(lock, studyID, accept)
 	if err != nil {
 		return nil, err
+	}
+	file, err := casegen.SamplingFile(req, mesh)
+	return &sampling{run: run, request: req, mesh: mesh, file: file, time: time, solved: solved}, err
+}
+
+func (e Engine) openSolvedMesh(lock *caseLock, studyID string, accept func(Report) error) (*caseRun, Report, string, casegen.SampledMesh, error) {
+	folder, err := e.Store.CaseFolder(studyID)
+	if err != nil {
+		return nil, Report{}, "", casegen.SampledMesh{}, err
 	}
 	solved, time, err := solvedResult(folder)
 	if err == nil {
 		err = accept(solved)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("study %s: %w", studyID, err)
+		return nil, Report{}, "", casegen.SampledMesh{}, fmt.Errorf("study %s: %w", studyID, err)
 	}
 	run := &caseRun{engine: e, lock: lock, folder: folder, study: study.Study{ID: studyID}}
 	mesh, err := run.sampledMesh(solved)
-	if err != nil {
-		return nil, err
-	}
-	file, err := casegen.SamplingFile(req, mesh)
-	return &sampling{run: run, request: req, mesh: mesh, file: file, time: time, solved: solved}, err
+	return run, solved, time, mesh, err
 }
 
 // solvedResult finds the last run of a study and the folder with its last fields. The
@@ -153,7 +162,8 @@ func (s *sampling) take(ctx context.Context) (Samples, error) {
 		return Samples{}, err
 	}
 	s.run.progress(StageSample, 0, 0)
-	end := s.run.programWithLog(ctx, casegen.PostProcess(s.file), s.logPath())
+	step := casegen.SampleStep(s.file, s.request.Fields)
+	end := s.run.programWithLog(ctx, step, s.logPath(step))
 	if verdict := judgeProgram(end, s.run.folder, casegen.Case{Files: []casegen.File{s.file}}); verdict.Outcome != Complete {
 		return Samples{}, sampleFault(verdict)
 	}
@@ -161,8 +171,8 @@ func (s *sampling) take(ctx context.Context) (Samples, error) {
 }
 
 // logPath is beside the results, because a sample changes no file of the run.
-func (s *sampling) logPath() string {
-	return s.path(casegen.SampleFolders(s.file, s.request)[0] + "/log.postProcess")
+func (s *sampling) logPath(step casegen.Step) string {
+	return s.path(casegen.SampleFolders(s.file, s.request)[0] + "/" + LogFile(step))
 }
 
 func (s *sampling) path(name string) string {
@@ -172,17 +182,20 @@ func (s *sampling) path(name string) string {
 // prepare removes the results of an equal request, so that a program that writes
 // nothing cannot look like a success.
 func (s *sampling) prepare() error {
-	folders := casegen.SampleFolders(s.file, s.request)
+	return preparePostProcess(s.run.folder, casegen.SampleFolders(s.file, s.request), s.file)
+}
+
+func preparePostProcess(caseFolder string, folders []string, file casegen.File) error {
 	for _, folder := range folders {
-		if err := os.RemoveAll(s.path(folder)); err != nil {
+		if err := os.RemoveAll(filepath.Join(caseFolder, filepath.FromSlash(folder))); err != nil {
 			return fmt.Errorf("remove the old samples: %w", err)
 		}
 	}
-	if err := os.MkdirAll(s.path(folders[0]), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(caseFolder, filepath.FromSlash(folders[0])), 0o700); err != nil {
 		return fmt.Errorf("folder for the samples: %w", err)
 	}
-	if err := os.WriteFile(s.path(s.file.Path), s.file.Content, 0o600); err != nil {
-		return fmt.Errorf("sample request %q: %w", s.file.Path, err)
+	if err := os.WriteFile(filepath.Join(caseFolder, filepath.FromSlash(file.Path)), file.Content, 0o600); err != nil {
+		return fmt.Errorf("sample request %q: %w", file.Path, err)
 	}
 	return nil
 }
@@ -218,7 +231,10 @@ func (s *sampling) readStreamlines(samples *Samples) error {
 		samples.Files[l.Name] = casegen.StreamlineFile(s.file, s.time, l.Name)
 		shape, err := s.streamlines(l, samples.Files[l.Name])
 		samples.Shapes[l.Name], faults = shape, append(faults, err)
-		samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
+		if err == nil {
+			samples.Warnings = append(samples.Warnings, s.outsideFluid(l, shape)...)
+			samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
+		}
 	}
 	return errors.Join(faults...)
 }
@@ -251,13 +267,37 @@ func (s *sampling) patches(p casegen.PatchSample, name string) (vtp.PolyData, er
 
 func (s *sampling) streamlines(l casegen.StreamlineSample, name string) (vtp.PolyData, error) {
 	shape, err := s.shape(name)
+	if errors.Is(err, os.ErrNotExist) && l.FromPatch == "" {
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have no tracks in the fluid, expected one or more start points in the fluid", l.Name, streamlineStart(l))
+	}
 	if err != nil {
-		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s: %w", l.Name, l.FromPatch, err)
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s: %w", l.Name, streamlineStart(l), err)
 	}
 	if !(shape.LineLength() > 0) {
-		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have %d lines without a length, expected one or more with a length", l.Name, l.FromPatch, len(shape.Lines))
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have %d lines without a length, expected one or more with a length", l.Name, streamlineStart(l), len(shape.Lines))
 	}
 	return shape, nil
+}
+
+func streamlineStart(l casegen.StreamlineSample) string {
+	switch {
+	case l.Line != nil:
+		return "a line"
+	case l.At != nil:
+		return "a point"
+	default:
+		return string(l.FromPatch)
+	}
+}
+
+// outsideFluid warns when fewer point or line seeds than requested produced tracks.
+// Bidirectional streamlines emit two tracks for every start point inside the fluid.
+func (s *sampling) outsideFluid(l casegen.StreamlineSample, shape vtp.PolyData) []string {
+	if l.FromPatch != "" || len(shape.Lines) >= 2*l.Count {
+		return nil
+	}
+	missing := l.Count - len(shape.Lines)/2
+	return []string{fmt.Sprintf("streamlines %q: %d of %d start points are not in the fluid", l.Name, missing, l.Count)}
 }
 
 // cutLines gives a warning when a line has as many points as the steps that it can

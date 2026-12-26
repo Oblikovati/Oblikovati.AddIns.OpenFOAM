@@ -20,10 +20,14 @@ type LayerRow struct {
 
 // MeshReport is what the logs tell about a mesh.
 type MeshReport struct {
-	OK           bool       `json:"ok"`
-	Cells        int        `json:"cells"`
-	FailedChecks []string   `json:"failedChecks"`
-	Layers       []LayerRow `json:"layers"` // from ReadLayers; ReadCheckMesh leaves it empty
+	OK                      bool       `json:"ok"`
+	Cells                   int        `json:"cells"`
+	MaxNonOrthogonalityDeg  float64    `json:"maxNonOrthogonalityDeg,omitempty"`
+	MeanNonOrthogonalityDeg float64    `json:"meanNonOrthogonalityDeg,omitempty"`
+	MaxSkewness             float64    `json:"maxSkewness,omitempty"`
+	SevereFaces             int        `json:"severeFaces,omitempty"` // above 70 degrees
+	FailedChecks            []string   `json:"failedChecks"`
+	Layers                  []LayerRow `json:"layers"` // from ReadLayers; ReadCheckMesh leaves it empty
 }
 
 // ReadCheckMesh reads a checkMesh log. A log without a verdict is an error. One
@@ -55,6 +59,9 @@ func (c *meshCheck) visit(line string) bool {
 		c.report.FailedChecks = append(c.report.FailedChecks, text)
 	case strings.HasPrefix(text, "cells:"):
 		c.readCells(text)
+	}
+	if c.err == nil {
+		c.readMeshNumber(text)
 	}
 	return c.err == nil
 }

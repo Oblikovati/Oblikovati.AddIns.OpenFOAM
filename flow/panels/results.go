@@ -37,15 +37,33 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	}
 	names := userNames{e.Study, openingNames(openingsOf(e.Study))}
 	controls := []wire.PanelControlSpec{outcomeCallout(*e.Run, f, names)}
+	if isLeakRun(*e.Run) {
+		controls = append(controls, leakButtons())
+	}
 	if row, found := CauseRow(e); found {
 		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names.openings), CommandShowCause))
 	}
 	if rows := valueRows(e, f, names.openings); len(rows) != 0 {
 		controls = append(controls, wire.PanelControlSpec{
-			Kind: types.PanelTable, ID: "values", TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
+			Kind: types.PanelTable, ID: ControlValues, TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
 		})
 	}
 	return append(controls, warningList(e.Run.Warnings, names)...)
+}
+
+func isLeakRun(run studybook.RunSummary) bool {
+	return run.Outcome == pipeline.Failed && strings.HasPrefix(run.Reason, "leak")
+}
+
+func leakButtons() wire.PanelControlSpec {
+	return wire.PanelControlSpec{
+		Kind: types.PanelGrid, ID: "grid.leakAdd", ColumnGap: 6,
+		Columns: []types.GridTrack{{Kind: types.GridTrackFraction, Value: 1}, {Kind: types.GridTrackFraction, Value: 1}},
+		Children: []wire.PanelControlSpec{
+			client.PanelButton("leak.addInlet", "Add inlet", CommandAddInlet),
+			client.PanelButton("leak.addOutlet", "Add outlet", CommandAddOutlet),
+		},
+	}
 }
 
 // openingsOf is for a study without its measured sizes.
@@ -118,16 +136,17 @@ func warningCount(count int) string {
 // valueRows has the pressure drop first, because the user asks for it first. The reference
 // pressure is only for a person who reads the files of the case.
 func valueRows(e studybook.Entry, f studybook.Freshness, names map[study.PatchID]string) []wire.TableRow {
-	shown := slices.DeleteFunc(slices.Clone(e.Run.Values), func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
+	combined := slices.Concat(e.Run.Values, e.Run.ViewValues)
+	shown := slices.DeleteFunc(combined, func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
 	slices.SortStableFunc(shown, func(a, b pipeline.ReportedValue) int { return cmp.Compare(rankOf(a), rankOf(b)) })
 	rows, unit := make([]wire.TableRow, len(shown)), pressureUnit(e)
 	for i, v := range shown {
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), shownValue(v, unit), stateOf(v.Outcome, f)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names, e.Views), shownValue(v, unit), stateOf(v.Outcome, f)}}
 	}
 	return rows
 }
 
-// stateOf has the word about the part first, because the host cuts a long text.
+// stateOf matches outcomeCallout: outcome first, then freshness when doubtful.
 func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
 	doubt := FreshnessText(f)
 	if doubt == "" {
@@ -136,7 +155,7 @@ func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
 	if o == pipeline.Complete {
 		return doubt
 	}
-	return doubt + ", " + OutcomeText(o)
+	return OutcomeText(o) + ", " + doubt
 }
 
 func rankOf(v pipeline.ReportedValue) int {
@@ -149,9 +168,9 @@ func rankOf(v pipeline.ReportedValue) int {
 // valueName keeps the name of a value that this Flow does not know. The three columns have the
 // same width, approximately 14 letters, and the host cuts a longer text. The unit in the next
 // column thus tells the pressure from the flow.
-func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string {
-	sort, patch, _ := strings.Cut(v.Name, ".")
-	opening := cmp.Or(names[study.PatchID(patch)], "earlier opening")
+func valueName(v pipeline.ReportedValue, names map[study.PatchID]string, views studybook.Views) string {
+	sort, rest, _ := strings.Cut(v.Name, ".")
+	opening := cmp.Or(names[study.PatchID(rest)], "earlier opening")
 	switch sort {
 	case "pressureDrop":
 		return "Pressure drop"
@@ -164,8 +183,25 @@ func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string 
 			return "In, " + opening
 		}
 		return "Out, " + opening
+	case "probe":
+		return probeTableName(rest, views.Probes)
+	case "force":
+		return forceTableName(rest, views.Forces)
 	}
 	return v.Name
+}
+
+func valueDefinitionControl(e studybook.Entry, selectedKey string) (wire.PanelControlSpec, bool) {
+	if e.Run == nil || selectedKey == "" {
+		return wire.PanelControlSpec{}, false
+	}
+	combined := slices.Concat(e.Run.Values, e.Run.ViewValues)
+	i := slices.IndexFunc(combined, func(v pipeline.ReportedValue) bool { return v.Name == selectedKey })
+	if i < 0 || combined[i].Definition == "" {
+		return wire.PanelControlSpec{}, false
+	}
+	names := userNames{e.Study, openingNames(openingsOf(e.Study))}
+	return client.PanelLabel("valueDefinition", engineSentence(combined[i].Definition, names)), true
 }
 
 // CauseRow gives the row of the tree where the user can repair the fault of the last run. It is

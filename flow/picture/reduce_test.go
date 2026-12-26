@@ -46,7 +46,7 @@ func TestReduceKeepsTheBudgetAndTheRange(t *testing.T) {
 // The window stops for each triangle that it reads (ADR-0016).
 func TestSurfaceOf60000TrianglesIsReduced(t *testing.T) {
 	tube := largeTube(300, 100)
-	graphics, legend := shown(t, tube, pressures(falling(tube, 5, 1)))
+	graphics, legend := shown(t, tube, falling(tube, 5, 1), pressures())
 	if got := len(graphics.Nodes[0].Primitives[0].Indices) / 3; got > 50_000 {
 		t.Errorf("got %d triangles for the window, want at most 50000", got)
 	}

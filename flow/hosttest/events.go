@@ -33,7 +33,7 @@ type commandEndedEvent struct {
 
 type event interface {
 	documentEvent | commandEndedEvent | wire.CommandStartedEvent | wire.ModelChangedEvent | wire.EnvironmentChangedEvent | wire.DockableWindowChangedEvent | wire.ViewportPickedEvent |
-		wire.BrowserNodeEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent | wire.TaskPanelClosedEvent
+		wire.BrowserNodeEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent | wire.TaskPanelClosedEvent | wire.ManipulatorDragEvent
 }
 
 // OnEvent sets the function that gets each event from now on, as the Notify of an add-in.

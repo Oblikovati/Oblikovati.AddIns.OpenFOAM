@@ -20,6 +20,7 @@ type arguments struct {
 	runtime, store string // empty without the flag
 	planes         []casegen.PlaneSample
 	streamlines    []casegen.StreamlineSample
+	forces         []casegen.ForceSample
 }
 
 // onceFlag refuses a second value and an empty one, which would have no effect.
@@ -63,7 +64,11 @@ func parseArguments(chosen command, line []string) (arguments, error) {
 	var ranksFlag, runtime, store onceFlag
 	var planes planeFlag
 	var streamlines streamlineFlag
-	values := map[string]flag.Value{"ranks": &ranksFlag, "runtime": &runtime, "store": &store, "plane": &planes, "streamlines": &streamlines}
+	var forces forceFlag
+	values := map[string]flag.Value{
+		"ranks": &ranksFlag, "runtime": &runtime, "store": &store,
+		"plane": &planes, "streamlines": &streamlines, "force": &forces,
+	}
 	set := flag.NewFlagSet("flowcase", flag.ContinueOnError)
 	set.SetOutput(io.Discard)
 	for _, name := range chosen.flags {
@@ -74,7 +79,7 @@ func parseArguments(chosen command, line []string) (arguments, error) {
 		return arguments{}, err
 	}
 	ranks, err := parseRanks(ranksFlag.value)
-	return arguments{files: files, ranks: ranks, runtime: runtime.value, store: store.value, planes: planes.planes, streamlines: streamlines.sets}, err
+	return arguments{files, ranks, runtime.value, store.value, planes.planes, streamlines.sets, forces.groups}, err
 }
 
 // parseMixed goes on after each file, because package flag stops there. After

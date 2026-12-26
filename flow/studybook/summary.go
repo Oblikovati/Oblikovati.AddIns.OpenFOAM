@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"oblikovati.org/flow/flow/foamlog"
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
@@ -25,7 +26,10 @@ type RunSummary struct {
 	Reason       string                   `json:"reason"`
 	Source       *study.Source            `json:"source,omitempty"`
 	Values       []pipeline.ReportedValue `json:"values,omitempty"`
+	ViewValues   []pipeline.ReportedValue `json:"viewValues,omitempty"`
 	Warnings     []string                 `json:"warnings,omitempty"`
+	Mesh         foamlog.MeshReport       `json:"mesh,omitempty"`
+	MeshKey      string                   `json:"meshKey,omitempty"`
 }
 
 // Summarize takes from a report what can go into a document: no detail of a stage,
@@ -40,6 +44,8 @@ func Summarize(r pipeline.Report, of study.Study) RunSummary {
 		RuntimeLabel: shareableLabel(r.RuntimeLabel, r.Version),
 		Values:       append([]pipeline.ReportedValue(nil), r.Values...),
 		Warnings:     append([]string(nil), r.Warnings...),
+		Mesh:         cloneMeshReport(r.Mesh),
+		MeshKey:      r.MeshKey,
 	}
 	i := slices.IndexFunc(r.Stages, func(s pipeline.StageReport) bool { return s.Outcome == r.Outcome })
 	if i < 0 {
@@ -50,6 +56,12 @@ func Summarize(r pipeline.Report, of study.Study) RunSummary {
 		summary.Source = new(*source)
 	}
 	return summary
+}
+
+func cloneMeshReport(m foamlog.MeshReport) foamlog.MeshReport {
+	m.FailedChecks = append([]string(nil), m.FailedChecks...)
+	m.Layers = append([]foamlog.LayerRow(nil), m.Layers...)
+	return m
 }
 
 // shareableLabel keeps the kind of a label such as "native 2612 /usr/lib/openfoam"

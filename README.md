@@ -2,7 +2,7 @@
 
 Flow studies on [Oblikovati](https://github.com/Oblikovati) CAD models. The add-in uses an unmodified OpenFOAM® installation from openfoam.com as its solver.
 
-You open a part, select where a fluid enters and leaves, and press **Solve**. Flow gives the pressure drop, says if you can trust it, and shows the pressure on the walls of the part.
+You open a part, select where a fluid enters and leaves, and press **Solve**. Flow gives the pressure drop, says if you can trust it, and shows pressure, velocity, and wall shear stress on walls, sections, and streamlines, together with probes, forces, mesh quality, and leak paths.
 
 **Status:** the add-in works in the desktop for laminar, steady flow through one part. Turbulent flow and heat transfer are planned. The desktop must have API 0.172 or later, and on 2026-12-26 no published desktop has it ([what you need](#what-you-need)). The repository also has `flowcase`, a command that solves a study without the desktop.
 
@@ -57,7 +57,7 @@ This study gives the pressure drop of water in a pipe.
 5. **Add the inlet.** Click **Add inlet**, and click the flat ring at one end of the pipe. Flow closes the opening in this face with a lid and shows an arrow. In the panel, select **Inlet, volume flow**, give the value 0.00942 with the unit l/min, and click **OK**. The decimal sign is a point.
 6. **Add the outlet.** Click **Add outlet**, click the ring at the other end, keep the pressure of 0 Pa, and click **OK**.
 7. **Solve.** Click **Solve** at the top of the inspector. The panel **Flow run** at the bottom shows the residuals and the log. You can continue to model. When an entry is missing, **Solve** starts nothing and goes to this entry.
-8. **Read the result.** The inspector shows **Complete** and a pressure drop of approximately 0.069 Pa. The view shows the pressure on the wall of the bore, with a legend. **Hide pressure** removes the colors.
+8. **Read the result.** The inspector shows **Complete** and a pressure drop of approximately 0.069 Pa. Click any row of the table to read its definition. The view shows the pressure on the wall of the bore, with a legend. You can switch the quantity to **Velocity** or **Wall shear stress**, add sections, streamlines, probes, and force groups, or inspect the mesh. **Hide results** removes the colors.
 9. **Save the part.** The study and its reported values are in the document. Click **Finish Flow** to leave the workbench.
 
 ### What the Words Mean
@@ -88,7 +88,7 @@ This study gives the pressure drop of water in a pipe.
 ### Workbench
 
 - **One part.** Flow does not work on an assembly.
-- **The view shows only the pressure on the walls.** Velocity, sections, streamlines, and forces are not in the workbench. `flowcase sample` makes sections and streamlines.
+- **No ParaView launch or case export in the workbench yet.** Use `flowcase export` to export a case, or open the case folder in the [case store](#the-case-store).
 - A slip wall and a moving wall are only in the study file of `flowcase`. The workbench has no control for them.
 - **An opening can be inside the part.** Where a narrow channel goes into a wider chamber, Flow also offers the rim between them as an opening. When you select it, the run has the flow up to this rim only, and it can still be Complete. Flow gives a warning in the panel of the new opening, in the tree, in the inspector, and at the result: "The space in front of this opening is within the outer limits of the part". This means that there is free space in front of the lid, and that the part goes farther in this direction. The position of the part in space has no effect. The warning does not stop a run, and it has two limits:
   - Flow looks at four points in front of the center of the lid, at most one diameter away. A step that is less deep than approximately 1/8 of the diameter gives no warning.
@@ -106,7 +106,7 @@ This study gives the pressure drop of water in a pipe.
 
 ## Versions
 
-The version window is **v2606 and v2612** from openfoam.com. On 2026-12-26, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 37 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-26, all 33 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 44 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
 
 The workbench, `flowcase run`, and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
 
@@ -129,8 +129,8 @@ flowcase runtimes
 flowcase check <study.json>
 flowcase export <study.json> <snapshot.json> <folder> [-ranks N]
 flowcase run <study.json> <snapshot.json> [-ranks N] [-runtime LABEL] [-store FOLDER]
-flowcase sample <study.json> [-plane NAME:X,Y,Z:NX,NY,NZ]... [-streamlines NAME:PATCH:COUNT]...
-                [-runtime LABEL] [-store FOLDER]
+flowcase sample <study.json> [-plane NAME:X,Y,Z:NX,NY,NZ[:SIZE]]... [-streamlines NAME:PATCH:COUNT]...
+                [-force NAME[:PATCH,PATCH,...]]... [-runtime LABEL] [-store FOLDER]
 ```
 
 Standard output has the result as JSON. Standard error has progress and messages. `flowcase help` gives the usage text. Without `-ranks`, the run uses 1 rank. Without `-runtime`, the engine takes the first installation in the version window.

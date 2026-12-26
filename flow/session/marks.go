@@ -28,6 +28,9 @@ const (
 type drawings struct {
 	marks    layer
 	result   layer
+	mesh     layer
+	leak     layer
+	gizmo    gizmo
 	outlined []string // the references of the faces
 	outline  bool     // the set can be in the window
 }
@@ -36,6 +39,9 @@ func newDrawings() drawings {
 	return drawings{
 		marks:  layer{group: picture.MarksClient},
 		result: layer{group: picture.ResultClient, legend: picture.ResultLegend},
+		mesh:   layer{group: picture.MeshClient},
+		leak:   layer{group: picture.LeakClient},
+		gizmo:  gizmo{group: sectionGizmo},
 	}
 }
 
@@ -48,7 +54,14 @@ func (s *studio) showDrawings() error {
 	if s.front == nil {
 		return outlineErr
 	}
-	return errors.Join(outlineErr, s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}), s.showPicture())
+	return errors.Join(
+		outlineErr,
+		s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}),
+		s.showPicture(),
+		s.showMeshPicture(),
+		s.showLeakPicture(),
+		s.showSectionHandle(),
+	)
 }
 
 func (s *studio) marks() wire.SetClientGraphicsArgs {
@@ -103,6 +116,9 @@ func (s *studio) selectedFaces() []string {
 	if s.front == nil {
 		return nil
 	}
+	if t := s.force; t != nil && t.book == s.front && t.study == s.front.selected && len(t.faces) > 0 {
+		return faceReferences(t.faces)
+	}
 	entry, found := s.front.book.Find(s.front.selected)
 	if !found {
 		return nil
@@ -111,16 +127,24 @@ func (s *studio) selectedFaces() []string {
 	if !known {
 		return nil
 	}
-	var references []string
-	for _, key := range r.facesOfRow(s.front.row, entry.Study) {
-		references = append(references, hostlink.FaceReference(key))
-	}
-	return references
+	return faceReferences(r.facesOfRow(s.front.row, *entry))
 }
 
-// facesOfRow gives the face of an opening, or all walls without a condition. The other rows
-// have no face.
-func (r reading) facesOfRow(row string, s study.Study) []string {
+func faceReferences(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	refs := make([]string, len(keys))
+	for i, key := range keys {
+		refs[i] = hostlink.FaceReference(key)
+	}
+	return refs
+}
+
+// facesOfRow gives the face of an opening, the faces of a force group, or all walls without a
+// condition. The other rows have no face.
+func (r reading) facesOfRow(row string, e studybook.Entry) []string {
+	s := e.Study
 	if row == panels.WallsRow(s.ID) {
 		return r.defaultWalls(s)
 	}
@@ -129,7 +153,22 @@ func (r reading) facesOfRow(row string, s study.Study) []string {
 			return []string{o.FaceKey}
 		}
 	}
+	if studyID, viewID, isView := panels.ParseViewRow(row); isView && studyID == s.ID {
+		if fg, ok := e.Views.FindForce(viewID); ok {
+			return r.forceFaces(s, fg.Walls)
+		}
+	}
 	return nil
+}
+
+func (r reading) forceFaces(s study.Study, walls []study.PatchID) []string {
+	var keys []string
+	for _, f := range s.Faces {
+		if slices.Contains(walls, f.Patch) && r.faces[f.FaceKey] {
+			keys = append(keys, f.FaceKey)
+		}
+	}
+	return keys
 }
 
 // defaultWalls are the faces without a condition that are not an opening as a whole.
@@ -186,13 +225,16 @@ func (w *workbench) dropOutline() error {
 
 // hideLayers is for a document that was behind a different one at the end of the workbench.
 func (w *workbench) hideLayers() error {
-	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link))
+	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.leak.hide(w.link), w.gizmo.hide(w.link))
 }
 
 // forgetLayers is for a closed document.
 func (w *workbench) forgetLayers(document uint64) {
 	delete(w.marks.drawn, document)
 	delete(w.result.drawn, document)
+	delete(w.mesh.drawn, document)
+	delete(w.leak.drawn, document)
+	w.gizmo.forget(document)
 }
 
 // clearDrawings is for the end of the workbench.
@@ -201,5 +243,5 @@ func (w *workbench) clearDrawings() error {
 	if w.outline {
 		outlineErr = w.dropOutline()
 	}
-	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link))
+	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.leak.wipe(w.link), w.gizmo.hide(w.link))
 }

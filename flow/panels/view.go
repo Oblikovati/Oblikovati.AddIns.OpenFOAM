@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
@@ -22,17 +23,26 @@ const (
 
 // The commands that a surface starts.
 const (
-	CommandFinish    = "Flow.Finish"
-	CommandNewStudy  = "Flow.NewStudy"
-	CommandAddInlet  = "Flow.AddInlet"
-	CommandAddOutlet = "Flow.AddOutlet"
-	CommandSolve     = "Flow.Solve"
-	CommandStop      = "Flow.Stop"
-	CommandStopOther = "Flow.StopOther"      // ends the run of RunView.ClosedRun
-	CommandShowCause = "Flow.ShowCause"      // selects what the user must repair after a run
-	CommandUseFound  = "Flow.UseFoundResult" // takes the result of StudyView.Found
-	CommandShow      = "Flow.ShowPressure"
-	CommandHide      = "Flow.HideResult"
+	CommandFinish         = "Flow.Finish"
+	CommandNewStudy       = "Flow.NewStudy"
+	CommandAddInlet       = "Flow.AddInlet"
+	CommandAddOutlet      = "Flow.AddOutlet"
+	CommandSolve          = "Flow.Solve"
+	CommandStop           = "Flow.Stop"
+	CommandStopOther      = "Flow.StopOther"      // ends the run of RunView.ClosedRun
+	CommandShowCause      = "Flow.ShowCause"      // selects what the user must repair after a run
+	CommandUseFound       = "Flow.UseFoundResult" // takes the result of StudyView.Found
+	CommandShow           = "Flow.ShowPressure"
+	CommandHide           = "Flow.HideResult"
+	CommandAddSection     = "Flow.AddSection"
+	CommandAddStreamlines = "Flow.AddStreamlines"
+	CommandAddStreamPoint = "Flow.AddStreamPoint"
+	CommandAddProbe       = "Flow.AddProbe"
+	CommandAddForce       = "Flow.AddForce"
+	CommandRemoveView     = "Flow.RemoveView"
+	CommandShowMesh       = "Flow.ShowMesh"
+	CommandHideMesh       = "Flow.HideMesh"
+	CommandRunRefusedMesh = "Flow.RunRefusedMesh"
 )
 
 // The items of the menus in the tree.
@@ -55,6 +65,10 @@ const (
 // not to a study, so Apply does not know it.
 const ControlRuntime = "runtime"
 
+// ControlValues is the table of reported values in Results. Selecting a row shows its
+// definition below the table and changes no study data.
+const ControlValues = "values"
+
 // The codes of the findings that need the geometry of the part. The session makes them.
 const (
 	CodeFaceLost     = "face.lost"     // the target is a patch or a condition
@@ -64,18 +78,21 @@ const (
 
 // View is all that the surfaces show at one time.
 type View struct {
-	Document  string // its name, or "" when no part is in front
-	ReadOnly  string // the reason, or "" when the studies can change
-	Studies   []StudyView
-	Selected  string // study ID
-	Row       string // the selected row of the tree
-	Bodies    []BodyChoice
-	Runtimes  []string
-	Searching bool // the search for the runtimes goes on
-	Runtime   string
-	Problem   string // why there is no runtime, or "" when none is installed
-	Run       RunView
-	Pressure  PressureState // of the selected study
+	Document      string // its name, or "" when no part is in front
+	ReadOnly      string // the reason, or "" when the studies can change
+	Studies       []StudyView
+	Selected      string // study ID
+	Row           string // the selected row of the tree
+	Bodies        []BodyChoice
+	Runtimes      []string
+	Searching     bool // the search for the runtimes goes on
+	Runtime       string
+	Problem       string // why there is no runtime, or "" when none is installed
+	Run           RunView
+	Pressure      PressureState // of the selected study
+	Mesh          MeshViewState // of the selected study
+	MeshPartial   bool          // true when the shown mesh was trimmed to the edge budget
+	SelectedValue string        // key of the selected row in ControlValues, or ""
 }
 
 // PressureState tells if the pressure on the walls is in the view of the desktop.
@@ -88,6 +105,16 @@ const (
 	PressureShown
 )
 
+// MeshViewState tells if the mesh edges are in the view of the desktop.
+type MeshViewState int
+
+// The states of the mesh view.
+const (
+	MeshHidden MeshViewState = iota
+	MeshComes                // a program samples the mesh
+	MeshShown
+)
+
 // StudyView is one study with all that the session knows about it.
 type StudyView struct {
 	Entry          studybook.Entry
@@ -96,9 +123,12 @@ type StudyView struct {
 	Freshness      studybook.Freshness
 	Found          *studybook.RunSummary // a result on this computer that the document does not have, or nil
 	Openings       []OpeningView
-	EstimatedCells int               // 0 when it is not known
-	Drafts         map[string]string // control ID to the text that is not valid
-	Typed          map[string]string // control ID to the valid text as the user wrote it, for example "2."
+	EstimatedCells int                           // 0 when it is not known
+	Drafts         map[string]string             // control ID to the text that is not valid
+	Typed          map[string]string             // control ID to the valid text as the user wrote it, for example "2."
+	MissingViews   map[string]string             // view ID to the reason why it cannot be sampled
+	ViewWarnings   map[string][]string           // view ID to warnings from the cached sample
+	FaceAxes       map[study.PatchID]domain.Axis // round-face axes from the CAD kernel, in metres
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and
@@ -109,6 +139,8 @@ type OpeningView struct {
 	DiameterM float64
 	SpeedMS   float64
 	Reynolds  float64
+	Origin    [3]float64 // area center of the lid in metres, or zero when not known
+	Normal    [3]float64 // outward unit normal of the lid, or zero when not known
 	Known     bool
 }
 

@@ -240,11 +240,8 @@ func (p *scriptedPipe) caseTree(t *testing.T) map[string]string {
 	return found
 }
 
-func TestSampleChangesNoFileOfTheCase(t *testing.T) {
-	pipe := solvedPipe(t, 1)
-	before := pipe.caseTree(t)
-	first := pipe.sample(t)
-	after := pipe.caseTree(t)
+func checkOnlySampleFilesAdded(t *testing.T, before, after map[string]string) {
+	t.Helper()
 	for name, content := range before {
 		if after[name] != content {
 			t.Errorf("%s has changed", name)
@@ -256,6 +253,14 @@ func TestSampleChangesNoFileOfTheCase(t *testing.T) {
 			t.Errorf("got the new file %s, want only the request and its results", name)
 		}
 	}
+}
+
+func TestSampleChangesNoFileOfTheCase(t *testing.T) {
+	pipe := solvedPipe(t, 1)
+	before := pipe.caseTree(t)
+	first := pipe.sample(t)
+	after := pipe.caseTree(t)
+	checkOnlySampleFilesAdded(t, before, after)
 	if second := pipe.sample(t); !maps.Equal(first.Files, second.Files) || !maps.Equal(pipe.caseTree(t), after) {
 		t.Errorf("got %v and %v for equal requests, want the same files", first.Files, second.Files)
 	}

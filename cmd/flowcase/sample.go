@@ -15,7 +15,7 @@ import (
 	"oblikovati.org/flow/flow/vtp"
 )
 
-// sample makes sections and streamlines from the last result of a study.
+// sample makes sections, streamlines, and wall forces from the last result of a study.
 func (t tool) sample(ctx context.Context, args arguments) verdict {
 	s, err := readStudy(args.files[0])
 	if err != nil {
@@ -25,29 +25,43 @@ func (t tool) sample(ctx context.Context, args arguments) verdict {
 	if refusal != nil {
 		return *refusal
 	}
+	return t.takeAllSamples(ctx, engine, s, args, folder)
+}
+
+func (t tool) takeAllSamples(ctx context.Context, engine pipeline.Engine, s study.Study, args arguments, folder string) verdict {
 	req := casegen.SampleRequest{Planes: args.planes, Streamlines: args.streamlines, Fields: []string{"p", "U"}}
-	samples, err := engine.TakeSamples(ctx, s, req)
-	if err != nil {
-		return sampleFaultVerdict(err)
+	var samples pipeline.Samples
+	if len(args.planes)+len(args.streamlines) > 0 || len(args.forces) == 0 {
+		var err error
+		if samples, err = engine.TakeSamples(ctx, s, req); err != nil {
+			return sampleFaultVerdict(err)
+		}
 	}
-	return t.sampleVerdict(s, req, samples, folder)
+	var forces []pipeline.Force
+	if len(args.forces) > 0 {
+		var err error
+		if forces, err = engine.Forces(ctx, s, args.forces); err != nil {
+			return sampleFaultVerdict(err)
+		}
+	}
+	return t.sampleVerdict(s, req, samples, forces, folder)
 }
 
 // sampleVerdict has the exit code of the last run, and it tells what makes the samples
 // less than a final result.
-func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pipeline.Samples, folder string) verdict {
-	body, err := sampleValues(s, req, samples)
+func (t tool) sampleVerdict(s study.Study, req casegen.SampleRequest, samples pipeline.Samples, forces []pipeline.Force, folder string) verdict {
+	body, err := sampleValues(s, req, samples, forces)
 	if err != nil {
 		return refused(exitFailed, err)
 	}
 	body.CaseFolder = folder
-	if samples.Outcome != pipeline.Complete {
-		fmt.Fprintf(t.stderr, "the last run is %s: the samples are not a final result\n", samples.Outcome)
+	if body.Outcome != pipeline.Complete {
+		fmt.Fprintf(t.stderr, "the last run is %s: the samples are not a final result\n", body.Outcome)
 	}
-	for _, warning := range samples.Warnings {
+	for _, warning := range body.Warnings {
 		fmt.Fprintf(t.stderr, "warning: %s\n", warning)
 	}
-	return verdict{code: outcomeCode(samples.Outcome), body: body}
+	return verdict{code: outcomeCode(body.Outcome), body: body}
 }
 
 func sampleFaultVerdict(err error) verdict {
@@ -62,8 +76,15 @@ func sampleFaultVerdict(err error) verdict {
 	return refused(exitFailed, err)
 }
 
-func sampleValues(s study.Study, req casegen.SampleRequest, samples pipeline.Samples) (sampleResult, error) {
-	body := sampleResult{Outcome: samples.Outcome, Planes: []planeResult{}, Streamlines: []streamlineResult{}, Warnings: append([]string{}, samples.Warnings...)}
+func sampleValues(s study.Study, req casegen.SampleRequest, samples pipeline.Samples, forces []pipeline.Force) (sampleResult, error) {
+	outcome := samples.Outcome
+	if outcome == "" && len(forces) > 0 {
+		outcome = forces[0].Outcome
+	}
+	body := sampleResult{
+		Outcome: outcome, Planes: []planeResult{}, Streamlines: []streamlineResult{},
+		Forces: forceResults(forces), Warnings: append([]string{}, samples.Warnings...),
+	}
 	for _, p := range req.Planes {
 		plane, err := planeValues(s, samples.Shapes[p.Name])
 		if err != nil {
@@ -76,6 +97,19 @@ func sampleValues(s study.Study, req casegen.SampleRequest, samples pipeline.Sam
 		body.Streamlines = append(body.Streamlines, streamlineValues(l.Name, samples.Files[l.Name], samples.Shapes[l.Name]))
 	}
 	return body, nil
+}
+
+func forceResults(forces []pipeline.Force) []forceResult {
+	out := make([]forceResult, len(forces))
+	for i, f := range forces {
+		out[i] = forceResult{
+			Name:     f.Name,
+			Total:    forcePartsResult{ForceN: f.Total.ForceN, MomentNM: f.Total.MomentNM},
+			Pressure: forcePartsResult{ForceN: f.Pressure.ForceN, MomentNM: f.Pressure.MomentNM},
+			Viscous:  forcePartsResult{ForceN: f.Viscous.ForceN, MomentNM: f.Viscous.MomentNM},
+		}
+	}
+	return out
 }
 
 func planeValues(s study.Study, shape vtp.PolyData) (planeResult, error) {

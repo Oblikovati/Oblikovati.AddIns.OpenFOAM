@@ -25,6 +25,7 @@ type storedEntry struct {
 	Study   json.RawMessage `json:"study"`
 	BodyKey string          `json:"bodyKey"`
 	Fluid   FluidChoice     `json:"fluid"`
+	Views   Views           `json:"views,omitzero"`
 	Run     *RunSummary     `json:"run,omitempty"`
 }
 
@@ -151,7 +152,7 @@ func toStored(b Book) (storedBook, error) {
 		if err != nil {
 			return storedBook{}, err
 		}
-		stored.Entries = append(stored.Entries, storedEntry{Study: raw, BodyKey: e.BodyKey, Fluid: e.Fluid, Run: e.Run})
+		stored.Entries = append(stored.Entries, storedEntry{Study: raw, BodyKey: e.BodyKey, Fluid: e.Fluid, Views: e.Views, Run: e.Run})
 	}
 	return stored, nil
 }
@@ -163,7 +164,7 @@ func fromStored(stored storedBook) (Book, error) {
 		if err != nil {
 			return Book{}, fmt.Errorf("decode study book: entry %d: %w", i, err)
 		}
-		b.Entries = append(b.Entries, Entry{Study: s, BodyKey: e.BodyKey, Fluid: e.Fluid, Run: e.Run})
+		b.Entries = append(b.Entries, Entry{Study: s, BodyKey: e.BodyKey, Fluid: e.Fluid, Views: e.Views, Run: e.Run})
 	}
 	return b, nil
 }

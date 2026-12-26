@@ -60,7 +60,7 @@ func monitors(s study.Study) foamdict.Dict {
 	functions := foamdict.Dict{}.With("residuals", residualMonitor())
 	for _, o := range s.Openings {
 		functions = functions.
-			With(pressureMonitor+string(o.Patch), openingMonitor(o.Patch, "areaAverage", pressureField)).
+			With(pressureMonitor+string(o.Patch), openingMonitor(o.Patch, "areaAverage", FieldPressure)).
 			With(flowMonitor+string(o.Patch), openingMonitor(o.Patch, "sum", "phi")). // above 0 for fluid that leaves
 			With(grossMonitor+string(o.Patch), openingMonitor(o.Patch, "sumMag", "phi"))
 	}
@@ -81,7 +81,7 @@ func eachIteration(monitor foamdict.Dict) foamdict.Dict {
 }
 
 func solvedFields() foamdict.List {
-	return foamdict.List{foamdict.Word(pressureField), foamdict.Word(velocityField)}
+	return foamdict.List{foamdict.Word(FieldPressure), foamdict.Word(FieldVelocity)}
 }
 
 func residualMonitor() foamdict.Dict {

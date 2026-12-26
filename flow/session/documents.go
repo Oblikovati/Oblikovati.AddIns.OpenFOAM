@@ -21,18 +21,20 @@ const (
 // openBook is the studies of one open document. The ID of the document finds it, because two
 // documents can have one name.
 type openBook struct {
-	document hostlink.Document
-	book     studybook.Book
-	raw      string                       // the text in the document, as Flow last read or wrote it
-	read     bool                         // raw is known
-	locked   string                       // why nothing can change, or ""
-	selected string                       // study ID
-	row      string                       // the selected row of the tree
-	bodies   []panels.BodyChoice          // nil while they are not known
-	change   int                          // the number of the last change of the part
-	readings map[string]reading           // for each study that was selected or has a run
-	texts    map[string]map[string]string // study ID and control to the text as the user typed it
-	results  map[string]runResult         // of runs that ended, until they are in the document
+	document      hostlink.Document
+	book          studybook.Book
+	raw           string                       // the text in the document, as Flow last read or wrote it
+	read          bool                         // raw is known
+	locked        string                       // why nothing can change, or ""
+	selected      string                       // study ID
+	row           string                       // the selected row of the tree
+	bodies        []panels.BodyChoice          // nil while they are not known
+	change        int                          // the number of the last change of the part
+	readings      map[string]reading           // for each study that was selected or has a run
+	texts         map[string]map[string]string // study ID and control to the text as the user typed it
+	results       map[string]runResult         // of runs that ended, until they are in the document
+	forceCache    map[string]runForceCache     // cached origin forces per study for the last run
+	selectedValue string                       // selected row key in Results table (view state only)
 }
 
 // look finds the document in front and reads its studies.
@@ -59,7 +61,10 @@ func (s *studio) look() error {
 func (s *studio) bookOf(document hostlink.Document) *openBook {
 	b, known := s.books[document.ID]
 	if !known {
-		b = &openBook{row: panels.RootRow, readings: map[string]reading{}, results: map[string]runResult{}}
+		b = &openBook{
+			row: panels.RootRow, readings: map[string]reading{},
+			results: map[string]runResult{}, forceCache: map[string]runForceCache{},
+		}
 		s.books[document.ID] = b
 	}
 	b.document = document
@@ -171,6 +176,7 @@ func (s *studio) forget(document uint64) error {
 	s.dropTyping(b) // the document does not take a value any more
 	delete(s.books, document)
 	s.bench.forgetLayers(document)
+	s.forgetLeakOf(document)
 	s.runs.forget(document)
 	if !known || len(b.results) == 0 {
 		return nil
@@ -213,7 +219,7 @@ func (s *studio) modelChanged() error {
 	return errors.Join(err, s.show())
 }
 
-// choose is false, and changes nothing, for a study or an opening that is not there any more.
+// choose is false, and changes nothing, for a study, opening, or view that is not there any more.
 func (b *openBook) choose(row string) bool {
 	id, patch := panels.ParseRow(row)
 	if id == "" {
@@ -224,6 +230,12 @@ func (b *openBook) choose(row string) bool {
 	if !found || patch != "" && !hasOpening(entry.Study, patch) {
 		return false
 	}
+	if _, viewID, isView := panels.ParseViewRow(row); isView && !entry.Views.HasID(viewID) {
+		return false
+	}
+	if b.selected != id {
+		b.selectedValue = ""
+	}
 	b.row, b.selected = row, id
 	return true
 }
@@ -232,7 +244,7 @@ func hasOpening(s study.Study, patch study.PatchID) bool {
 	return slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return o.Patch == patch })
 }
 
-// repairSelection is for studies and openings that are not there any more.
+// repairSelection is for studies, openings, and views that are not there any more.
 func (b *openBook) repairSelection() {
 	entry, found := b.book.Find(b.selected)
 	if !found {
@@ -240,14 +252,15 @@ func (b *openBook) repairSelection() {
 		return
 	}
 	id, patch := panels.ParseRow(b.row)
-	if id != "" && (id != b.selected || patch != "" && !hasOpening(entry.Study, patch)) {
+	_, viewID, isView := panels.ParseViewRow(b.row)
+	if id != "" && (id != b.selected || patch != "" && !hasOpening(entry.Study, patch) || isView && !entry.Views.HasID(viewID)) {
 		b.row = panels.StudyRow(b.selected)
 	}
 }
 
 // selectNear selects the study at a place of the book, or the last one before it.
 func (b *openBook) selectNear(place int) {
-	b.selected, b.row = "", panels.RootRow
+	b.selected, b.row, b.selectedValue = "", panels.RootRow, ""
 	if count := len(b.book.Entries); count != 0 {
 		b.selected = b.book.Entries[min(place, count-1)].Study.ID
 		b.row = panels.StudyRow(b.selected)

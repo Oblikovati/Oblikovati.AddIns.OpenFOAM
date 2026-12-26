@@ -33,7 +33,8 @@ const (
 	textClosedRun  = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
 	notKnown       = "not known"
 
-	textPressureComes = "Flow makes the picture of the pressure."
+	textPressureComes  = "Flow makes the picture of the results."
+	textShearOnlyWalls = "Wall shear stress is only on walls. Sections and streamlines are hidden."
 
 	otherFinding = "One entry of this study is not correct."
 )

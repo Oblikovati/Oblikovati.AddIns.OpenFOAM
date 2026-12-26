@@ -20,25 +20,30 @@ import (
 )
 
 // PlaneSample is a section through the fluid. Origin is a point of the plane in
-// metres. Only the direction of Normal counts, and not its length. A plane must cut
-// the fluid. One that lies in an opening, or less than one cell from it, is refused.
+// metres. Only the direction of Normal counts, and not its length. SizeM is the side
+// of a cube around Origin in metres that limits the section, or 0 for no limit. A
+// plane must cut the fluid. One that lies in an opening, or less than one cell from
+// it, is refused unless its limit cube stays more than one cell away from that opening.
 type PlaneSample struct {
 	Name           string
 	Origin, Normal domain.Point
+	SizeM          float64
 }
 
-// StreamlineSample is a set of streamlines from Count points on an opening. Each
-// point gives one line downstream and one line upstream. One of the two is very
-// short, because the opening is at the edge of the fluid.
+// StreamlineSample is a set of streamlines started from an opening, a line, or a single
+// point. Exactly one of FromPatch, Line, and At must be set. Each point in the fluid gives
+// one line downstream and one line upstream.
 type StreamlineSample struct {
 	Name      string
 	FromPatch study.PatchID
+	Line      *[2]domain.Point // Count points from the first to the second
+	At        *domain.Point    // Count is 1
 	Count     int
 }
 
 // SampleRequest asks for sections, streamlines, and the surfaces of patches of a solved
 // case. A name is the key of a result, so it is different for all of them. Fields
-// has "p", "U", or both.
+// has one or more of FieldPressure, FieldVelocity, and FieldShear.
 type SampleRequest struct {
 	Planes      []PlaneSample
 	Streamlines []StreamlineSample
@@ -135,7 +140,7 @@ func SampleFolders(request File, req SampleRequest) []string {
 //
 //	step := casegen.PostProcess(request)
 func PostProcess(request File) Step {
-	return Step{Program: "postProcess", Args: []string{"-dict", request.Path, "-fields", "(" + pressureField + " " + velocityField + ")", "-latestTime"}}
+	return Step{Program: "postProcess", Args: []string{"-dict", request.Path, "-fields", "(" + FieldPressure + " " + FieldVelocity + ")", "-latestTime"}}
 }
 
 // streamlineFunction is the name of a function object. OpenFOAM gives its name to
@@ -144,6 +149,9 @@ func streamlineFunction(name, set string) string { return name + "_" + set }
 
 func renderSampling(name string, req SampleRequest, mesh SampledMesh) (File, error) {
 	functions := foamdict.Dict{}
+	if needsShear(req.Fields) {
+		functions = functions.With(FieldShear, wallShearStressObject())
+	}
 	if len(req.Planes)+len(req.Patches) > 0 {
 		functions = functions.With(name, surfaces(req, mesh))
 	}
@@ -186,13 +194,22 @@ func surfaces(req SampleRequest, mesh SampledMesh) foamdict.Dict {
 }
 
 func section(p PlaneSample) foamdict.Dict {
-	return entryType("cuttingPlane").
+	return planeDict("cuttingPlane", p, true, "regularise", false)
+}
+
+func planeDict(kind foamdict.Word, p PlaneSample, interpolate bool, extraKey string, extraVal bool) foamdict.Dict {
+	d := entryType(kind).
 		With("planeType", foamdict.Word("pointAndNormal")).
 		With("pointAndNormalDict", foamdict.Dict{}.
 			With("point", foamdict.Vector(withoutNegativeZero(p.Origin))).
 			With("normal", foamdict.Vector(direction(p.Normal)))).
-		With("interpolate", foamdict.Switch(true)).
-		With("regularise", foamdict.Switch(false))
+		With("interpolate", foamdict.Switch(interpolate)).
+		With(extraKey, foamdict.Switch(extraVal))
+	if p.SizeM > 0 {
+		low, high := planeBox(p)
+		d = d.With("bounds", foamdict.Sequence{foamdict.Vector(low), foamdict.Vector(high)})
+	}
+	return d
 }
 
 // direction gives a normal whose largest component is 1. OpenFOAM refuses a very
@@ -223,14 +240,11 @@ func streamlines(s StreamlineSample, fields []string, mesh SampledMesh) foamdict
 		With("writeControl", foamdict.Word("writeTime")).
 		With("setFormat", foamdict.Word("vtk")).
 		With("direction", foamdict.Word("bidirectional")).
-		With("U", foamdict.Word(velocityField)).
+		With("U", foamdict.Word(FieldVelocity)).
 		With("fields", sampledFields(fields)).
 		With("lifeTime", foamdict.Integer(StreamlineSteps(mesh))).
 		With("nSubCycle", foamdict.Integer(stepsPerCell)).
-		With("seedSampleSet", entryType("patchSeed").
-			With("patches", foamdict.List{foamdict.Word(s.FromPatch)}).
-			With("axis", foamdict.Word("x")).
-			With("maxPoints", foamdict.Integer(s.Count)))
+		With("seedSampleSet", seedSampleSet(s))
 }
 
 // StreamlineSteps is the largest number of steps of one line. It ends a line that goes
@@ -258,7 +272,7 @@ func checkSampleRequest(req SampleRequest, mesh SampledMesh) error {
 		return errors.New("the request has 0 planes, 0 sets of streamlines, and 0 surfaces of patches, expected one or more")
 	}
 	return cmp.Or(
-		errors.Join(checkSampleNames(req), checkSampleFields(req.Fields)),
+		errors.Join(checkSampleNames(req), checkSampleFields(req.Fields), checkShearRequest(req)),
 		firstFault(req.Planes, mesh, checkPlane),
 		firstFault(req.Streamlines, mesh, checkStreamlines),
 		firstFault(req.Patches, mesh, checkPatchSample),
@@ -291,13 +305,17 @@ func (r SampleRequest) names() []string {
 // checkSampleNames compares without case, because a name is a file name and some
 // file systems have one file for "Mid" and "mid".
 func checkSampleNames(req SampleRequest) error {
+	return checkUniqueNames(req.names(), "plane, set of streamlines, and surface")
+}
+
+func checkUniqueNames(names []string, scope string) error {
 	used := map[string]bool{}
-	for _, name := range req.names() {
+	for _, name := range names {
 		if name == "" || len(name) > maxNameLength || strings.ContainsFunc(name, refusedInName) {
 			return fmt.Errorf("sample name %q: expected 1 to %d ASCII letters, digits, and the character _", name, maxNameLength)
 		}
 		if used[strings.ToLower(name)] {
-			return fmt.Errorf("sample name %q is used two times, expected a different name for each plane, set of streamlines, and surface", name)
+			return fmt.Errorf("sample name %q is used two times, expected a different name for each %s", name, scope)
 		}
 		used[strings.ToLower(name)] = true
 	}
@@ -311,11 +329,11 @@ func refusedInName(r rune) bool {
 
 func checkSampleFields(fields []string) error {
 	if len(fields) == 0 {
-		return fmt.Errorf("the request has 0 fields, expected %s, %s, or both", pressureField, velocityField)
+		return fmt.Errorf("the request has 0 fields, expected one or more of %s, %s, %s", FieldPressure, FieldVelocity, FieldShear)
 	}
 	for i, field := range fields {
-		if field != pressureField && field != velocityField {
-			return fmt.Errorf("field %q: expected %s or %s", field, pressureField, velocityField)
+		if field != FieldPressure && field != FieldVelocity && field != FieldShear {
+			return fmt.Errorf("field %q: expected %s, %s, or %s", field, FieldPressure, FieldVelocity, FieldShear)
 		}
 		if slices.Contains(fields[:i], field) {
 			return fmt.Errorf("field %q is in the request two times, expected one time", field)
@@ -334,17 +352,4 @@ func checkPlane(p PlaneSample, mesh SampledMesh) error {
 		return fmt.Errorf("plane %q has the normal %v, expected a direction with a length above 0", p.Name, p.Normal)
 	}
 	return checkPlaneNearOpenings(p, mesh)
-}
-
-func checkStreamlines(s StreamlineSample, mesh SampledMesh) error {
-	if s.Count < 1 || s.Count > maxSeeds {
-		return fmt.Errorf("streamlines %q: got %d points, expected 1 to %d", s.Name, s.Count, maxSeeds)
-	}
-	if mesh.Openings[s.FromPatch].Faces < 1 {
-		return fmt.Errorf("streamlines %q start on the patch %q, expected an opening of the case: %s", s.Name, s.FromPatch, patchNames(mesh.openingIDs()))
-	}
-	if mesh.Cells < 1 {
-		return fmt.Errorf("streamlines %q: the mesh has %d cells, expected 1 or more", s.Name, mesh.Cells)
-	}
-	return nil
 }

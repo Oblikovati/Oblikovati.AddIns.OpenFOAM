@@ -24,10 +24,11 @@ type Field struct {
 }
 
 // PolyData is the content of one file. Lengths have the unit of the file
-// (metres for OpenFOAM). Indices in Triangles and Lines refer to Points.
+// (metres for OpenFOAM). Indices in Triangles, Edges, and Lines refer to Points.
 type PolyData struct {
 	Points    [][3]float64
 	Triangles [][3]int
+	Edges     [][2]int
 	Lines     [][]int
 	Fields    []Field
 }
@@ -218,6 +219,11 @@ func (c codec) geometry(p vtkPiece, n pieceCounts) (part PolyData, owners []int,
 	if part.Points, err = c.points(p.Points, n.points); err != nil {
 		return part, nil, err
 	}
+	if n.verts > 0 && len(p.Verts.Arrays) > 0 {
+		if _, err = c.cells(p.Verts, n.verts, n.points, 1); err != nil {
+			return part, nil, fmt.Errorf("vertices: %w", err)
+		}
+	}
 	if part.Lines, err = c.cells(p.Lines, n.lines, n.points, 0); err != nil {
 		return part, nil, fmt.Errorf("lines: %w", err)
 	}
@@ -226,6 +232,7 @@ func (c codec) geometry(p vtkPiece, n pieceCounts) (part PolyData, owners []int,
 		return part, nil, fmt.Errorf("polygons: %w", err)
 	}
 	part.Triangles, owners = fan(polygons)
+	part.Edges = polygonEdges(polygons)
 	return part, owners, nil
 }
 
@@ -397,13 +404,8 @@ func (p *PolyData) join(part PolyData, first bool) error {
 	for _, t := range part.Triangles {
 		p.Triangles = append(p.Triangles, [3]int{t[0] + shift, t[1] + shift, t[2] + shift})
 	}
-	for _, line := range part.Lines {
-		moved := make([]int, len(line))
-		for i, index := range line {
-			moved[i] = index + shift
-		}
-		p.Lines = append(p.Lines, moved)
-	}
+	p.Edges = appendShiftedEdges(p.Edges, part.Edges, shift)
+	p.Lines = appendShiftedLines(p.Lines, part.Lines, shift)
 	return nil
 }
 

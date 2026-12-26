@@ -108,6 +108,7 @@ type MeshRequest struct {
 	Layers             int     `json:"layers"`
 	MaxCells           int     `json:"maxCells"`
 	LayerGrowth        float64 `json:"layerGrowth"`
+	RefusedMesh        string  `json:"refusedMesh,omitempty"` // the key of a mesh that the user permits
 }
 
 // StopRules tell when the solver stops.

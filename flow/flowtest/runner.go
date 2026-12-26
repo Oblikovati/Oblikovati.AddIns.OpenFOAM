@@ -99,7 +99,13 @@ func callHook(hook func(string), caseFolder string) {
 }
 
 func (r *ScriptedRunner) scriptFor(line string) (Script, error) {
-	for _, word := range strings.Fields(line) {
+	words := strings.Fields(line)
+	if slices.Contains(words, "-postProcess") {
+		if script, found := r.Scripts["postProcess"]; found {
+			return script, nil
+		}
+	}
+	for _, word := range words {
 		if script, found := r.Scripts[word]; found {
 			return script, nil
 		}

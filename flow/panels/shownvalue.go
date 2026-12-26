@@ -35,7 +35,14 @@ func shownValue(v pipeline.ReportedValue, unitOfPressure string) string {
 	case "m3/s":
 		return numberInRow(v.Name, math.Abs(v.Value)*litresPerMinute) + " l/min"
 	case "Pa":
+		if strings.HasSuffix(v.Name, ".shear") {
+			return pressureText(v.Value, "Pa")
+		}
 		return pressureText(v.Value, unitOfPressure)
+	case "N", "N*m":
+		if math.Abs(v.Value) > 0 && math.Abs(v.Value) < smallPressure {
+			return compact(v.Value, usualDigits) + " " + v.Unit
+		}
 	}
 	return numberInRow(v.Name, v.Value) + " " + v.Unit
 }

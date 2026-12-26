@@ -55,6 +55,33 @@ func (d *Desktop) widen(boreMM, depthMM float64) {
 	d.hideSketch(sketch)
 }
 
+// Tee makes a pipe along X with a perpendicular branch at its midpoint. All dimensions are in mm.
+//
+//	tee := d.Tee(10, 16, 100, 30)
+func (d *Desktop) Tee(boreMM, outerMM, lengthMM, branchMM float64) wire.BodyInfo {
+	d.t.Helper()
+	d.Pipe(boreMM, outerMM, lengthMM)
+	d.addLength("branch_length", branchMM)
+	d.addLength("branch_cut", branchMM+outerMM)
+	midCm := lengthMM / 20
+	boss := d.branchSketch(midCm, PipeOuter)
+	d.extrude(boss, 0, "branch_length", "join")
+	d.hideSketch(boss)
+	hole := d.branchSketch(midCm, PipeBore)
+	d.extrude(hole, 0, "branch_cut", "cut")
+	d.hideSketch(hole)
+	return d.onlyBody()
+}
+
+func (d *Desktop) branchSketch(xCm float64, diameter string) int {
+	d.t.Helper()
+	made, err := d.Client().Sketch().Create(wire.CreateSketchArgs{Plane: "XZ"})
+	d.check("create branch sketch", err)
+	_, err = d.Client().Sketch().AddCircleByCenterRadius(made.SketchIndex, []float64{xCm, 0}, diameter+" / 2", false)
+	d.check("draw branch circle "+diameter, err)
+	return made.SketchIndex
+}
+
 // hideSketch is for the pictures: the dimensions would cover the part.
 func (d *Desktop) hideSketch(sketch int) {
 	d.t.Helper()

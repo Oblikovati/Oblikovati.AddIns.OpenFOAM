@@ -13,6 +13,8 @@ Later on the same day, the suite had two more tests: [divided end faces](#divide
 
 On 2026-12-26, with the corrections of the review of pull request 1 (code of commit df268ae), 28 of 28 tests passed on v2606 (590 s). With the code of commit 90bc020, which has the same code of the product, 28 of 28 passed on v2612 (460 s).
 
+Later on 2026-12-26, after plan 2b added five more solver tests (wall shear stress, limited section, streamlines from a line and a point, force on the bore, and bad faces with the mesh view), 33 of 33 tests passed on v2606 (503 s) and on v2612 (458 s). The five sections below have the numbers of those runs.
+
 **Run the tests on v2612 again when an official package exists.** The result of our own build is no evidence for the build of a different person.
 
 To run the tests:
@@ -152,6 +154,53 @@ With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high (
 |---|---:|---:|---:|
 | Area of the wall | 0.00314159 m² | 0.00313304 m² | -0.27 % |
 | Pressure at x = 50 mm | 0.0319424 Pa | 0.0321132 Pa | +0.53 % |
+
+### Wall Shear Stress
+
+`TestWallShearStressOfThePipe` runs `simpleFoam -postProcess` with `wallShearStress` (`writeFields false`) before `surfaces` on the default mesh (23,124 cells). The expected value is `density × 6.4e-4 m/s² × D / 4 = 1.5971e-3 Pa`, with a limit of 5 %. The value is equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Mean wall shear stress between x = 45 mm and x = 55 mm | 1.5971e-3 Pa | 1.5933e-3 Pa | -0.24 % |
+
+### Limited Section Beside a Different Branch
+
+`TestSectionBesideAnOpeningOfADifferentBranch` solves a tee (10 mm bore, 37,164 cells) and places a section in the plane of the end of the branch. Without a limit, the plane touches the opening of the branch and is refused. With a cube limit around the main pipe, it cuts only the main pipe, with a limit of 2 %. The value is equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Area of the limited section in the main pipe | 7.854e-5 m² | 7.78031e-5 m² | -0.94 % |
+
+### Streamlines from a Line and a Point
+
+`TestStreamlinesFromALineAndAPoint` samples two sets on the default mesh (23,124 cells). The values are equal on v2606 and v2612.
+
+| Case | Expected | Limit | Obtained | Difference |
+|---|---:|---:|---:|---:|
+| Single point on the axis at x = 50 mm (2 tracks, upstream and downstream) | 50.0 mm each | 2 % | 50.000 mm each | +0.00 % |
+| Line of 5 points from y = -4 mm to y = 20 mm across the pipe | 4 tracks from the 2 points in the fluid, warning `3 of 5` | | 4 tracks (total length 200.1 mm), warning `3 of 5 start points are not in the fluid` | |
+
+### Force on the Bore
+
+`TestForceOnTheBore` calculates the force and moment on the bore of the default pipe (23,124 cells) with `simpleFoam -postProcess`. The expected axial force is the pressure drop times the area of the bore (`0.0690489 Pa × 7.854e-5 m² = 5.4231e-6 N`, limit 5 %). The moment about the Z axis through `(0, -10 mm, 0)` has a limit of 1 %. The values are equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Total axial force along X | 5.4231e-6 N | 5.29313e-6 N | -2.40 % |
+| Pressure part along X | | -2.9692e-9 N | |
+| Viscous part along X | > 99 % of total | 5.2961e-6 N (100.06 % of total) | |
+| Moment about Z through (0, -10 mm, 0) | -5.29313e-8 N·m | -5.29065e-8 N·m | -0.05 % |
+
+### Bad Faces and Mesh View
+
+`TestBadFacesAreAtTheirPlace` moves the mesh point nearest to `(50, 0, 0)` mm (point 12,087) by `(2, 1.2, 0)` mm and runs `checkMesh -writeSets vtp` and `MeshView` without a solution. The values are equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained |
+|---|---|---|
+| `checkMesh` verdict | Refused (`OK = false`) | Refused (`1` non-orthogonality error, `1` face pyramid error) |
+| Largest / mean non-orthogonality, largest skewness | | 100.824° / 7.088°, 2.546 |
+| Distance from moved point to nearest point of `nonOrthoFaces` | < 3 mm | 0.748 mm |
+| `MeshView` without a solution | Wall edges and section edges | 8,287 wall edges, 3,492 section edges |
 
 ### Local Reverse Flow
 

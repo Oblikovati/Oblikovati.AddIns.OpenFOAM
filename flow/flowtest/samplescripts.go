@@ -5,6 +5,7 @@ package flowtest
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -13,28 +14,109 @@ import (
 
 // The samples that the postProcess of PipeRunner writes, and their values.
 const (
-	PipePlane       = "mid"
-	PipeStreamlines = "jet"
-	PipeWalls       = "walls"
-	PipePlaneArea   = 5e-5  // m²
-	PipePlaneSpeed  = 0.002 // m/s
-	PipeLineLength  = 0.1   // m, the longest of the two lines
+	PipePlane          = "mid"
+	PipeStreamlines    = "jet"
+	PipeWalls          = "walls"
+	PipePlaneArea      = 5e-5         // m²
+	PipePlaneSpeed     = 0.002        // m/s
+	PipeLineLength     = 0.1          // m, the longest of the two lines
+	PipeWallShear      = 1.6e-6       // m²/s², kinematic wall shear stress of the pipe
+	PipeForceX         = 5.293129e-6  // N, total axial force on the pipe bore
+	PipeForcePressureX = -2.969198e-9 // N, pressure part of the axial force on the pipe bore
+	PipeForceViscousX  = 5.2960985e-6 // N, viscous part of the axial force on the pipe bore
 )
 
 // SampleScript is a postProcess that writes a result for each of the names, as
-// OpenFOAM does for a request file in system/. The time is that of PipeRunner.
+// OpenFOAM does for a request file in system/. It also writes force.dat and moment.dat
+// for any system/flowForce_* request and time 0 mesh VTP files for any system/flowMesh_* request.
+// The time is that of PipeRunner.
 //
 //	runner.Scripts["postProcess"] = flowtest.SampleScript([]string{"mid"}, nil, nil)
 func SampleScript(planes, streamlines, patches []string) Script {
 	return Script{Log: completeLog, BeforeEnd: func(caseFolder string) {
-		requests, err := filepath.Glob(filepath.Join(caseFolder, "system", "flowSample_*"))
-		if err != nil || len(requests) == 0 {
-			panic(fmt.Sprintf("got the request files %q and the error %v, expected one or more", requests, err))
+		samples, sampleErr := filepath.Glob(filepath.Join(caseFolder, "system", "flowSample_*"))
+		forces, forceErr := filepath.Glob(filepath.Join(caseFolder, "system", "flowForce_*"))
+		meshes, meshErr := filepath.Glob(filepath.Join(caseFolder, "system", "flowMesh_*"))
+		if sampleErr != nil || forceErr != nil || meshErr != nil || len(samples)+len(forces)+len(meshes) == 0 {
+			panic(fmt.Sprintf("got the request files %q/%q/%q and errors %v/%v/%v, expected one or more", samples, forces, meshes, sampleErr, forceErr, meshErr))
 		}
-		for _, path := range requests {
+		for _, path := range samples {
 			writeSamples(caseFolder, casegen.File{Path: "system/" + filepath.Base(path)}, planes, streamlines, patches)
 		}
+		for _, path := range forces {
+			writeForces(caseFolder, path)
+		}
+		for _, path := range meshes {
+			writeMeshSamples(caseFolder, path)
+		}
 	}}
+}
+
+func writeMeshSamples(caseFolder, dictPath string) {
+	raw, err := os.ReadFile(dictPath)
+	if err != nil {
+		panic(fmt.Sprintf("read mesh request %q: %v", dictPath, err))
+	}
+	req := casegen.File{Path: "system/" + filepath.Base(dictPath)}
+	files := map[string]string{}
+	text := string(raw)
+	if strings.Contains(text, "type patch;") {
+		files[casegen.MeshSurfaceFile(req, casegen.MeshWalls)] = WallFile()
+	} else {
+		name := meshPlaneSurfaceName(text)
+		files[casegen.MeshSurfaceFile(req, name)] = PlaneFile()
+	}
+	if err := writeFiles(caseFolder, files); err != nil {
+		panic(fmt.Sprintf("the mesh samples cannot be written: %v, expected a case folder", err))
+	}
+}
+
+func meshPlaneSurfaceName(text string) string {
+	_, after, ok := strings.Cut(text, "surfaces\n")
+	if !ok {
+		return "section"
+	}
+	for line := range strings.Lines(after) {
+		if trimmed := strings.TrimSpace(line); trimmed != "" && trimmed != "{" {
+			return trimmed
+		}
+	}
+	return "section"
+}
+
+func writeForces(caseFolder, dictPath string) {
+	const time = "87"
+	raw, err := os.ReadFile(dictPath)
+	if err != nil {
+		panic(fmt.Sprintf("read force request %q: %v", dictPath, err))
+	}
+	base := filepath.Base(dictPath)
+	files := map[string]string{}
+	force := ForceDatFile([3]float64{PipeForceX, 0, 0}, [3]float64{PipeForcePressureX, 0, 0}, [3]float64{PipeForceViscousX, 0, 0})
+	moment := ForceDatFile([3]float64{}, [3]float64{}, [3]float64{})
+	for line := range strings.Lines(string(raw)) {
+		if fn := strings.TrimSpace(line); strings.HasPrefix(fn, base+"_") {
+			files["postProcessing/"+fn+"/"+time+"/force.dat"] = force
+			files["postProcessing/"+fn+"/"+time+"/moment.dat"] = moment
+		}
+	}
+	if err := writeFiles(caseFolder, files); err != nil {
+		panic(fmt.Sprintf("the forces cannot be written: %v, expected a case folder", err))
+	}
+}
+
+// ForceDatFile formats a force.dat or moment.dat file in the format of OpenFOAM v2606/v2612
+// at time 87 with CofR (0 0 0).
+//
+//	text := flowtest.ForceDatFile([3]float64{2, 0, 0}, [3]float64{0, 0, 0}, [3]float64{2, 0, 0})
+func ForceDatFile(total, pressure, viscous [3]float64) string {
+	return fmt.Sprintf("# Force\n# CofR            : (0 0 0)\n#\n"+
+		"# Time            \ttotal_x total_y total_z\tpressure_x pressure_y pressure_z\tviscous_x viscous_y viscous_z\n"+
+		"87                %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e %.10e\n",
+		total[0], total[1], total[2],
+		pressure[0], pressure[1], pressure[2],
+		viscous[0], viscous[1], viscous[2],
+	)
 }
 
 func writeSamples(caseFolder string, request casegen.File, planes, streamlines, patches []string) {
@@ -90,10 +172,13 @@ func WallFile() string {
 		fmt.Fprintf(&corners, "%d %d %d %d ", i, next, next+wallSides, i+wallSides)
 		fmt.Fprintf(&ends, "%d ", 4*(i+1))
 	}
-	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfPolys='%d'", wallRings*wallSides, squares),
+	points := wallRings * wallSides
+	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfPolys='%d'", points, squares),
 		"<Points>"+dataArray("Points", 3, places.String())+"</Points>"+
 			"<Polys>"+dataArray("connectivity", 1, corners.String())+dataArray("offsets", 1, ends.String())+"</Polys>"+
-			"<PointData>"+dataArray("p", 1, pressures.String())+"</PointData>")
+			"<PointData>"+dataArray(casegen.FieldPressure, 1, pressures.String())+
+			dataArray(casegen.FieldVelocity, 3, strings.Repeat("0 0 0 ", points))+
+			dataArray(casegen.FieldShear, 3, strings.Repeat(fmt.Sprintf("%g 0 0 ", -PipeWallShear), points))+"</PointData>")
 }
 
 // TracksFile is a VTP file with a line along x of a length in metres, and a line

@@ -210,7 +210,11 @@ func (r *caseRun) warnOfLayers(wall string) {
 		wall, row.Obtained, requested, row.ThicknessPercent, 100*layerCoverage))
 }
 
-// examineMesh accepts only a mesh that checkMesh accepts (feature F06.4).
+// permittedBadMeshWarning records that the user explicitly accepted a checkMesh refusal.
+const permittedBadMeshWarning = "checkMesh does not accept the mesh, and the user permitted this run"
+
+// examineMesh accepts only a mesh that checkMesh accepts (feature F06.4), unless the user
+// explicitly permitted this exact mesh by its MeshKey (ADR-0019).
 func (r *caseRun) examineMesh(ctx context.Context) StageReport {
 	end := r.program(ctx, casegen.CheckMesh)
 	report := r.judge(end)
@@ -227,10 +231,18 @@ func (r *caseRun) examineMesh(ctx context.Context) StageReport {
 	}
 	mesh.Layers = r.report.Mesh.Layers
 	r.report.Mesh = mesh
-	if !mesh.OK {
-		return refusedMesh(mesh.FailedChecks)
+	return r.checkMeshVerdict(mesh, report)
+}
+
+func (r *caseRun) checkMeshVerdict(mesh foamlog.MeshReport, report StageReport) StageReport {
+	if mesh.OK {
+		return report
 	}
-	return report
+	if r.study.Mesh.RefusedMesh != "" && r.study.Mesh.RefusedMesh == r.report.MeshKey {
+		r.report.Warnings = append(r.report.Warnings, permittedBadMeshWarning)
+		return report
+	}
+	return refusedMesh(mesh.FailedChecks)
 }
 
 // refusedMesh has the lines of checkMesh as its detail.

@@ -24,17 +24,21 @@ const (
 	cutMark     = "..."
 )
 
-// Legend is the legend of ResultSurface. After a new name or a new state of the result it is
-// enough by itself, because the colors stay the same.
+// Legend is the legend of Result. After a new name or a new state of the result it is
+// enough by itself, because the colors stay the same. Values are the unreduced values across
+// all visible layers.
 //
 // The colors have two directions only when there are values on both sides of the reference. The
 // two directions then have the same length, so equal distances from the reference have colors of
 // the same strength. An end of these colors can be no value of the result, so the legend also has
 // the largest and the smallest value.
 //
-//	legend := picture.Legend(shown, len(walls.Triangles) > picture.Budget)
-func Legend(s Shown, reduced bool) wire.ViewportLegendSpec {
-	low, high := slices.Min(s.Values), slices.Max(s.Values)
+//	legend := picture.Legend(values, shown, total > picture.Budget)
+func Legend(values []float64, s Shown, reduced bool) wire.ViewportLegendSpec {
+	var low, high float64
+	if len(values) > 0 {
+		low, high = slices.Min(values), slices.Max(values)
+	}
 	legend := wire.ViewportLegendSpec{
 		ID: ResultLegend, ClientID: ResultClient, Title: legendTitle(s, reduced), Unit: s.Unit,
 		MapperName: types.ColormapViridis, Min: low, Max: high, Placement: types.LegendUpperLeft,
@@ -65,6 +69,9 @@ func states(s Shown, reduced bool) []string {
 	}
 	if doubt := panels.FreshnessText(s.Freshness); doubt != "" {
 		found = append(found, doubt)
+	}
+	if s.BadMesh {
+		found = append(found, "bad mesh")
 	}
 	if reduced {
 		found = append(found, "reduced")

@@ -20,9 +20,9 @@ const widestLine = 22
 // titleOf gives the words of the title in one line.
 func titleOf(t *testing.T, shape vtp.PolyData, change func(*picture.Shown), budget int) string {
 	t.Helper()
-	s := pressures(falling(shape, 5, 1))
+	s := pressures()
 	change(&s)
-	_, legend, err := picture.ResultSurface(shape, s, budget)
+	_, legend, err := picture.Result(wallLayer(shape, falling(shape, 5, 1)), s, budget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +62,12 @@ func TestLegendSaysReduced(t *testing.T) {
 	}
 }
 
+func TestLegendSaysBadMesh(t *testing.T) {
+	if got := titleOf(t, bore(t), func(s *picture.Shown) { s.BadMesh = true }, picture.Budget); got != "Pressure, Pipe, bad mesh" {
+		t.Errorf("got the title %q for a bad mesh", got)
+	}
+}
+
 // The state of the result must stay visible, so a long name is cut and not the words after it.
 func TestLongNameLeavesTheStateInTheLegend(t *testing.T) {
 	for _, name := range []string{strings.Repeat("manifold ", 9), strings.Repeat("m", 80)} {
@@ -74,10 +80,11 @@ func TestLongNameLeavesTheStateInTheLegend(t *testing.T) {
 
 func TestTitleWithNewStateKeepsTheOtherWords(t *testing.T) {
 	shape := bore(t)
-	s := pressures(falling(shape, 5, 1))
-	_, fresh := shown(t, shape, s)
+	vals := falling(shape, 5, 1)
+	s := pressures()
+	_, fresh := shown(t, shape, vals, s)
 	s.Freshness = studybook.Stale
-	_, stale := shown(t, shape, s)
+	_, stale := shown(t, shape, vals, s)
 	stale.Title = fresh.Title
 	if stale != fresh {
 		t.Errorf("got the legends %+v and %+v, want a difference only in the title", fresh, stale)
@@ -86,10 +93,11 @@ func TestTitleWithNewStateKeepsTheOtherWords(t *testing.T) {
 
 func TestLegendIsThatOfTheSurface(t *testing.T) {
 	shape := bore(t)
-	s := pressures(falling(shape, 5, 1))
+	vals := falling(shape, 5, 1)
+	s := pressures()
 	for budget, reduced := range map[int]bool{picture.Budget: false, 100: true} {
-		_, want, err := picture.ResultSurface(shape, s, budget)
-		if got := picture.Legend(s, reduced); err != nil || got != want {
+		_, want, err := picture.Result(wallLayer(shape, vals), s, budget)
+		if got := picture.Legend(vals, s, reduced); err != nil || got != want {
 			t.Errorf("budget %d: got the legend %+v, want %+v (error %v)", budget, got, want, err)
 		}
 	}
@@ -98,7 +106,7 @@ func TestLegendIsThatOfTheSurface(t *testing.T) {
 // In the other corner, the card would cover the navigation bar when the monitor makes the view low.
 func TestLegendIsInTheFreeCorner(t *testing.T) {
 	shape := bore(t)
-	if _, legend := shown(t, shape, pressures(falling(shape, 5, 1))); legend.Placement != types.LegendUpperLeft {
+	if _, legend := shown(t, shape, falling(shape, 5, 1), pressures()); legend.Placement != types.LegendUpperLeft {
 		t.Errorf("got the placement %q, want %q", legend.Placement, types.LegendUpperLeft)
 	}
 }

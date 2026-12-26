@@ -13,6 +13,7 @@ import (
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/fluids"
+	"oblikovati.org/flow/flow/studybook"
 )
 
 // InspectorWidth is the width of the inspector in pixels, from the design system.
@@ -88,31 +89,49 @@ func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
 	if len(controls) != 0 {
 		controls = slices.Insert(controls, 1, f.pressure()...) // below the outcome, where nobody must scroll
+		controls = insertValueDefinition(controls, f.study.Entry, f.view.SelectedValue)
 	}
 	if found := f.study.Found; found != nil {
 		controls = append(controls,
 			callout("found", "A result is on this computer", "Outcome: "+OutcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
 			client.PanelButton("useFound", "Use the result", CommandUseFound))
 	}
+	controls = append(controls, selectedViewControls(f)...)
 	if len(controls) == 0 {
 		return nil
 	}
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
 }
 
-// pressure has the button for the picture of the last run.
+func insertValueDefinition(controls []wire.PanelControlSpec, entry studybook.Entry, selectedKey string) []wire.PanelControlSpec {
+	def, ok := valueDefinitionControl(entry, selectedKey)
+	if !ok {
+		return controls
+	}
+	i := slices.IndexFunc(controls, func(c wire.PanelControlSpec) bool { return c.ID == ControlValues })
+	if i < 0 {
+		return controls
+	}
+	controls[i].Value = selectedKey
+	return slices.Insert(controls, i+1, def)
+}
+
+// pressure has the display button and view controls for the last run.
 func (f form) pressure() []wire.PanelControlSpec {
 	if !f.study.Entry.Run.Outcome.CanSample() {
 		return nil
 	}
-	hide := client.PanelButton("hidePressure", "Hide pressure", CommandHide)
+	hide := client.PanelButton("hidePressure", "Hide results", CommandHide)
+	var controls []wire.PanelControlSpec
 	switch f.view.Pressure {
 	case PressureShown:
-		return []wire.PanelControlSpec{hide}
+		controls = []wire.PanelControlSpec{hide}
 	case PressureComes:
-		return []wire.PanelControlSpec{client.PanelLabel("pressureComes", textPressureComes), hide}
+		controls = []wire.PanelControlSpec{client.PanelLabel("pressureComes", textPressureComes), hide}
+	default:
+		controls = []wire.PanelControlSpec{client.PanelButton("showPressure", "Show results", CommandShow)}
 	}
-	return []wire.PanelControlSpec{client.PanelButton("showPressure", "Show pressure", CommandShow)}
+	return append(controls, viewControls(f)...)
 }
 
 // state is the first thing of the window: the run that goes on, what is missing, or that the
@@ -185,7 +204,7 @@ func (f form) typed(control wire.PanelControlSpec) wire.PanelControlSpec {
 }
 
 func (f form) problem(control, text string) string {
-	if _, err := Apply(Edit{Control: control, Text: text}, f.study.Entry, f.view.Bodies); err != nil {
+	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes}, f.study.Entry, f.view.Bodies); err != nil {
 		return err.Error()
 	}
 	return textDraft
@@ -264,11 +283,13 @@ func (f form) mesh() wire.PanelControlSpec {
 	if f.study.EstimatedCells > 0 {
 		estimate = "at most " + countText(f.study.EstimatedCells)
 	}
-	return section("mesh", "Mesh", []field{
+	fields := []field{
 		{"Cells across the opening", f.number("cells", strconv.Itoa(mesh.CellsAcrossOpening))},
 		{"Layers at the walls", f.number("layers", strconv.Itoa(mesh.Layers))},
 		readout("estimate", "Cells", estimate),
-	})
+	}
+	extraFields, below := f.meshRunControls()
+	return section("mesh", "Mesh", append(fields, extraFields...), below...)
 }
 
 func (f form) solve() wire.PanelControlSpec {

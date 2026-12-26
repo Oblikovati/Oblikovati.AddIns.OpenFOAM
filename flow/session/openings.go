@@ -5,7 +5,6 @@ package session
 import (
 	"cmp"
 	"errors"
-	"reflect"
 	"slices"
 	"time"
 
@@ -52,13 +51,14 @@ func (s *studio) startOpening(inlet bool) error {
 	if entry == nil || err != nil {
 		return err
 	}
+	endErr := errors.Join(s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 	t := &openingTool{book: b, study: entry.Study.ID, draft: panels.NewOpeningDraft(inlet)}
 	if before := s.opening; before != nil {
 		before.stopPause()
 		t.shown, t.picking = before.shown, before.picking
 	}
 	s.opening = t
-	if err := errors.Join(s.show(), s.beginPick(t)); err != nil {
+	if err := errors.Join(endErr, s.show(), s.beginPick(t)); err != nil {
 		return errors.Join(err, s.endOpening())
 	}
 	return nil
@@ -90,24 +90,7 @@ func (s *studio) showOpening() error {
 	if t.pause != nil {
 		return nil
 	}
-	return s.sendOpening(t, panels.OpeningPanel(t.draft))
-}
-
-func (s *studio) sendOpening(t *openingTool, panel wire.TaskPanelSpec) error {
-	if t.shown && reflect.DeepEqual(panel, t.sent) {
-		return nil
-	}
-	taskPanels := s.bench.link.Client().TaskPanels()
-	send := taskPanels.Show
-	if t.shown {
-		send = taskPanels.Update
-	}
-	_, err := send(panel)
-	t.shown, t.sent = t.shown || wasSent(err), wire.TaskPanelSpec{}
-	if err == nil {
-		t.sent = panel
-	}
-	return err
+	return s.sendTaskPanel(&t.shown, &t.sent, panels.OpeningPanel(t.draft))
 }
 
 // setPlaces is the only function that changes the places of the face. The list in the draft and
@@ -220,6 +203,7 @@ func (s *studio) acceptOpening(t *openingTool) error {
 		r.lids[patch] = t.found[t.draft.Selected].Lid // until the next reading ends
 	}
 	t.book.row = panels.OpeningRow(t.study, patch)
+	s.clearLeakOf(t.book.keyOf(t.study), t.book.lastRun(*entry))
 	return errors.Join(s.endOpening(), s.saveAndShow(t.book))
 }
 

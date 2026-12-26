@@ -62,7 +62,7 @@ func New(d Deps) *Session {
 	s.guard = guard.New(d.Log, s.Fail)
 	s.studio = &studio{
 		deps: d, mail: s.mail, guard: s.guard, running: running, bench: newWorkbench(s.linkUntil(running, patience)),
-		books: map[uint64]*openBook{}, questions: map[string]deletion{},
+		books: map[uint64]*openBook{}, questions: map[string]promptAction{},
 	}
 	s.readers = s.eventReaders()
 	return s

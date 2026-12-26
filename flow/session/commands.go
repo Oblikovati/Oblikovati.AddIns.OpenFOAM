@@ -35,13 +35,22 @@ var flowCommands = []flowCommand{
 	{panels.CommandAddInlet, "Add inlet", "Click a face to let fluid into the domain", "Boundary Conditions", false, failedAdd, (*studio).addInlet},
 	{panels.CommandAddOutlet, "Add outlet", "Click a face to let fluid out of the domain", "Boundary Conditions", false, failedAdd, (*studio).addOutlet},
 	{commandRemoveCondition, "Remove opening", "Remove the selected inlet or outlet", "Boundary Conditions", false, failedRemove, (*studio).removeOpening},
+	{panels.CommandShowMesh, "Show mesh", "Show the mesh edges and any bad faces in the view", "Mesh", false, failedMeshView, (*studio).showMesh},
+	{panels.CommandHideMesh, "Hide mesh", "Remove the mesh from the view", "Mesh", false, failedMeshView, (*studio).hideMesh},
+	{panels.CommandRunRefusedMesh, "Run with this mesh", "Permit the refused mesh and run the study", "", false, failedSolve, (*studio).askRunRefusedMesh},
 	{panels.CommandSolve, "Solve", "Run the selected study", "Solve", false, failedSolve, (*studio).solve},
 	{panels.CommandStop, "Stop", "Stop the run and keep its results", "Solve", false, failedStop, (*studio).stop},
 	{panels.CommandStopOther, "Stop the other run", "Stop the run of a closed document and keep its results", "", false, failedStop, (*studio).stopOther},
 	{panels.CommandShowCause, "Show the cause", "Select what the last run names as its cause", "", false, failedShow, (*studio).showCause},
 	{panels.CommandUseFound, "Use the found result", "Put the result on this computer into the study", "", false, failedResult, (*studio).useFound},
-	{panels.CommandShow, "Show pressure", "Show the pressure on the walls of the fluid", "Results & Probes", false, failedPressure, (*studio).showPressure},
-	{panels.CommandHide, "Hide pressure", "Remove the pressure and its legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
+	{panels.CommandShow, "Show results", "Show the results of the last run", "Results & Probes", false, failedPressure, (*studio).showPressure},
+	{panels.CommandHide, "Hide results", "Remove the results and their legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
+	{panels.CommandAddSection, "Add section", "Add a section plane through the fluid", "Results & Probes", false, failedSection, (*studio).addSection},
+	{panels.CommandAddStreamlines, "Add streamlines", "Add streamlines from the selected opening", "Results & Probes", false, failedStream, (*studio).addStreamlines},
+	{panels.CommandAddStreamPoint, "Streamlines from point", "Click a section to start streamlines from a point or a line", "Results & Probes", false, failedStream, (*studio).addStreamPoint},
+	{panels.CommandAddProbe, "Read a value", "Click a wall, section, or streamline to read its value", "Results & Probes", false, failedProbe, (*studio).addProbe},
+	{panels.CommandAddForce, "Add force", "Click faces to calculate fluid forces and moments", "Results & Probes", false, failedForce, (*studio).addForce},
+	{panels.CommandRemoveView, "Remove view", "Remove the selected result view", "Results & Probes", false, failedRemoveView, (*studio).removeView},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
 }
 
@@ -76,7 +85,7 @@ var menuCommands = map[string]flowCommand{
 	panels.MenuNew:    commandWith(panels.CommandNewStudy),
 	panels.MenuFinish: commandWith(panels.CommandFinish),
 	panels.MenuDelete: commandWith(commandDeleteStudy),
-	panels.MenuRemove: commandWith(commandRemoveCondition),
+	panels.MenuRemove: {failure: failedRemove, work: (*studio).removeRow},
 	panels.MenuCopy:   {failure: "the study cannot be copied", work: (*studio).copyStudy},
 }
 

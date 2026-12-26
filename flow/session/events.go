@@ -17,7 +17,7 @@ import (
 type hostEvent interface {
 	wire.CommandStartedEvent | wire.EnvironmentChangedEvent | wire.BrowserNodeEvent | wire.DockableWindowChangedEvent |
 		wire.ModelChangedEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent |
-		wire.ViewportPickedEvent | wire.TaskPanelClosedEvent | documentEvent
+		wire.ViewportPickedEvent | wire.TaskPanelClosedEvent | wire.ManipulatorDragEvent | documentEvent
 }
 
 // documentEvent is document.activated and document.closed. The contract has no type for them.
@@ -43,6 +43,7 @@ func (s *Session) eventReaders() map[string]eventReader {
 		wire.EventViewportPicked:        reads(s.picked),
 		wire.EventTaskPanelClosed:       reads(s.panelClosed),
 		wire.EventDockableWindowChanged: reads(s.windowChanged),
+		wire.EventManipulatorDrag:       reads(s.manipulatorDragged),
 	}
 }
 
@@ -108,21 +109,42 @@ func (s *Session) valueChanged(e wire.PanelValueChangedEvent) func() {
 }
 
 func (s *Session) picked(e wire.ViewportPickedEvent) func() {
-	if e.PickID != panels.OpeningTaskPanel {
-		return nil
+	switch e.PickID {
+	case panels.OpeningTaskPanel:
+		return s.studio.request(failedAdd, func() error { return s.studio.picked(e) })
+	case panels.StreamTaskPanel:
+		return s.studio.request(failedStream, func() error { return s.studio.streamPicked(e) })
+	case panels.ProbeTaskPanel:
+		return s.studio.request(failedProbe, func() error { return s.studio.probePicked(e) })
+	case panels.ForceTaskPanel:
+		return s.studio.request(failedForce, func() error { return s.studio.forcePicked(e) })
 	}
-	return s.studio.request(failedAdd, func() error { return s.studio.picked(e) })
+	return nil
 }
 
 func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
-	if e.ID != panels.OpeningTaskPanel {
-		return nil
+	switch e.ID {
+	case panels.OpeningTaskPanel:
+		return s.studio.request(failedAdd, func() error { return s.studio.panelClosed(e.Accepted) })
+	case panels.StreamTaskPanel:
+		return s.studio.request(failedStream, func() error { return s.studio.streamPanelClosed(e.Accepted) })
+	case panels.ProbeTaskPanel:
+		return s.studio.request(failedProbe, func() error { return s.studio.probePanelClosed(e.Accepted) })
+	case panels.ForceTaskPanel:
+		return s.studio.request(failedForce, func() error { return s.studio.forcePanelClosed(e.Accepted) })
 	}
-	return s.studio.request(failedAdd, func() error { return s.studio.panelClosed(e.Accepted) })
+	return nil
 }
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
-	return s.studio.request(failedDelete, func() error { return s.studio.answered(e.ID, e.Answer) })
+	return func() { s.studio.handlePrompt(e.ID, e.Answer) }
+}
+
+func (s *Session) manipulatorDragged(e wire.ManipulatorDragEvent) func() {
+	if e.Gizmo != sectionGizmo || e.Handle != sectionHandle || e.Phase != "end" {
+		return nil
+	}
+	return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {

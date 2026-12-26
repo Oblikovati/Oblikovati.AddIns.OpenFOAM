@@ -58,9 +58,9 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `foamrun` | `guard` |
 | `casegen` | `domain`, `foamdict`, `study` |
 | `pipeline` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `study`, `vtp` |
-| `studybook` | `foamrun`, `pipeline`, `study` |
+| `studybook` | `foamlog`, `foamrun`, `pipeline`, `study` |
 | `hostlink` | `domain`, `study` |
-| `panels` | `domain`, `fluids`, `pipeline`, `study`, `studybook` |
+| `panels` | `domain`, `fluids`, `foamlog`, `pipeline`, `study`, `studybook` |
 | `picture` | `domain`, `panels`, `pipeline`, `studybook`, `vtp` |
 | `session` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `hostlink`, `panels`, `picture`, `pipeline`, `study`, `studybook`, `vtp` |
 | the root | `foamrun`, `guard`, `pipeline`, `session` |
@@ -128,7 +128,7 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
 - **Decisions** → [`docs/adr/`](docs/adr/)
 - **Releases** → [`RELEASING.md`](RELEASING.md)
 - **Order of the work** → [`docs/superpowers/plans/2026-12-24-roadmap.md`](docs/superpowers/plans/2026-12-24-roadmap.md)
-- **Current plan** → [`docs/superpowers/plans/2026-12-25-flow-workbench.md`](docs/superpowers/plans/2026-12-25-flow-workbench.md) (plan 2a). Plan 2b is not written yet
+- **Current plan** → [`docs/superpowers/plans/2026-12-26-flow-results.md`](docs/superpowers/plans/2026-12-26-flow-results.md) (plan 2b, complete). Next is plan 2c (not written yet)
 - **State of the host and its gaps** → [F12.3](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites)
 
 ## Code style

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/fluids"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
@@ -24,20 +25,27 @@ const (
 // LongestName is the number of letters that the name of a study can have.
 const LongestName = 80
 
-// Edit is one change of a control. Text is what the user typed or selected.
-type Edit struct{ StudyID, Control, Text string }
+// Edit is one change of a control. Text is what the user typed or selected. Openings and
+// FaceAxes supply opening and round-face axes when editing a section or force group.
+type Edit struct {
+	StudyID, Control, Text string
+	Openings               []OpeningView
+	FaceAxes               map[study.PatchID]domain.Axis
+}
 
 // editFields changes one entry for each control that names no condition.
 var editFields = map[string]func(entry *studybook.Entry, text string) error{
-	"name":        editName,
-	"domain":      editDomain,
-	"fluid":       editFluid,
-	"temperature": editTemperature,
-	"density":     editDensity,
-	"viscosity":   editViscosity,
-	"cells":       editCells,
-	"layers":      editLayers,
-	"iterations":  editIterations,
+	"name":           editName,
+	"domain":         editDomain,
+	"fluid":          editFluid,
+	"temperature":    editTemperature,
+	"density":        editDensity,
+	"viscosity":      editViscosity,
+	"cells":          editCells,
+	"layers":         editLayers,
+	"iterations":     editIterations,
+	ControlQuantity:  editQuantity,
+	ControlShowWalls: editShowWalls,
 }
 
 // conditionEdits changes one condition for each first part of a control ID.
@@ -53,12 +61,27 @@ var conditionEdits = map[string]func(c *study.Condition, text string) error{
 //
 //	changed, err := panels.Apply(panels.Edit{Control: "cells", Text: "16"}, entry, bodies)
 func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry, error) {
-	changed := entry
-	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed := cloneEntry(entry)
 	if err := apply(e, &changed, bodies); err != nil {
 		return entry, err
 	}
 	return changed, nil
+}
+
+func cloneEntry(entry studybook.Entry) studybook.Entry {
+	changed := entry
+	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed.Views.Sections = slices.Clone(entry.Views.Sections)
+	changed.Views.Probes = slices.Clone(entry.Views.Probes)
+	changed.Views.Streams = slices.Clone(entry.Views.Streams)
+	for i := range changed.Views.Streams {
+		changed.Views.Streams[i].PointsM = slices.Clone(changed.Views.Streams[i].PointsM)
+	}
+	changed.Views.Forces = slices.Clone(entry.Views.Forces)
+	for i := range changed.Views.Forces {
+		changed.Views.Forces[i].Walls = slices.Clone(changed.Views.Forces[i].Walls)
+	}
+	return changed
 }
 
 // IsTyped tells if the user types the text of a control. The text can then be incomplete. The
@@ -70,7 +93,7 @@ func IsTyped(control string) bool {
 	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
 		return true
 	}
-	return strings.HasPrefix(control, controlValue)
+	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
 }
 
 // ValueOfKind gives the control of the value that belongs to the choice of a kind. A new kind
@@ -92,6 +115,9 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
 	}
+	if handled, err := editView(entry, e); handled {
+		return err
+	}
 	for prefix, edit := range conditionEdits {
 		id, matches := strings.CutPrefix(e.Control, prefix)
 		if i := conditionIndex(entry.Study, id); matches && i >= 0 {
@@ -99,6 +125,19 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 		}
 	}
 	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+}
+
+func editView(entry *studybook.Entry, e Edit) (bool, error) {
+	if handled, err := editSection(entry, e); handled {
+		return true, err
+	}
+	if handled, err := editStream(entry, e); handled {
+		return true, err
+	}
+	if handled, err := editProbe(entry, e); handled {
+		return true, err
+	}
+	return editForce(entry, e)
 }
 
 func editName(entry *studybook.Entry, text string) error {

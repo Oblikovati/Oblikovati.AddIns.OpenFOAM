@@ -23,24 +23,30 @@ const (
 // studio has the studies of the open documents, and shows those of the part in front on the
 // workbench. Only the goroutine of the mailbox uses it.
 type studio struct {
-	deps      Deps
-	mail      *mailbox
-	guard     *guard.Guard
-	running   context.Context
-	bench     *workbench
-	books     map[uint64]*openBook // for each document that was in front
-	front     *openBook            // nil when no part is in front, or the workbench is closed
-	typing    *typing              // nil when no key waits for a save
-	partPause *time.Timer          // nil when the part did not change a short time ago
-	reading   bool                 // a worker reads the geometry
-	programs  programs
-	runs      runQueue
-	held      heldResults
-	display   *display            // nil when the user wants no picture of a result
-	questions map[string]deletion // the open questions to the user
+	deps         Deps
+	mail         *mailbox
+	guard        *guard.Guard
+	running      context.Context
+	bench        *workbench
+	books        map[uint64]*openBook // for each document that was in front
+	front        *openBook            // nil when no part is in front, or the workbench is closed
+	typing       *typing              // nil when no key waits for a save
+	partPause    *time.Timer          // nil when the part did not change a short time ago
+	reading      bool                 // a worker reads the geometry
+	programs     programs
+	runs         runQueue
+	held         heldResults
+	display      *display                        // nil when the user wants no picture of a result
+	meshView     *meshView                       // nil when the user wants no mesh edges in the view
+	leakView     *leakView                       // nil when no leak path is shown or loading
+	clearedLeaks map[runKey]studybook.RunSummary // leak runs dismissed by a new opening or run
+	questions    map[string]promptAction         // the open questions to the user
 
-	opening    *openingTool // nil when the user adds no opening
-	ownCancels int          // the picks that Flow ended and whose events are on the way
+	opening    *openingTool   // nil when the user adds no opening
+	stream     *streamTool    // nil when the user places no streamline start
+	probe      *probeTool     // nil when the user reads no probe value
+	force      *forceTool     // nil when the user picks no force faces
+	ownCancels map[string]int // per pick ID: picks that Flow ended whose events are on the way
 }
 
 // aside does slow work in a worker. The worker gives the work that brings its result to the
@@ -85,7 +91,9 @@ func (s *studio) leave() error {
 	}
 	s.front = nil
 	s.endDisplay()
-	return s.endOpening()
+	s.endMeshView()
+	s.endLeakView()
+	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -107,7 +115,9 @@ func (s *studio) show() error {
 	s.takeResults()
 	s.measure()
 	s.reviewDisplay()
-	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	s.reviewMeshView()
+	s.reviewLeakView()
+	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -151,9 +161,12 @@ func (s *studio) view() panels.View {
 		return v
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
-	v.Run, v.Pressure = s.runView(), s.pressureState()
+	v.Run, v.Pressure, v.SelectedValue = s.runView(), s.pressureState(), b.selectedValue
+	v.Mesh, v.MeshPartial = s.meshState()
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
+		shown.MissingViews = s.missingViews(b, e)
+		shown.ViewWarnings = s.viewWarnings(b, e)
 		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
 			shown.Found = b.offer(e)
 		}
@@ -165,9 +178,8 @@ func (s *studio) view() panels.View {
 func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
 	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Notices: b.notices(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
-	for _, o := range e.Study.Openings {
-		shown.Openings = append(shown.Openings, b.openingView(e, o.Patch))
-	}
+	shown.Openings = b.openingViews(e)
+	shown.FaceAxes = b.faceAxesFor(e)
 	if r, known := b.readingFor(e); known {
 		shown.EstimatedCells = r.cells(e.Study)
 	}

@@ -21,11 +21,12 @@ const Format = 1
 // LargeBook is the size in bytes above which the session shows a warning.
 const LargeBook = 256 * 1024
 
-// Entry is one study of the book, the body that it is for, and its last run.
+// Entry is one study of the book, the body that it is for, its views, and its last run.
 type Entry struct {
 	Study   study.Study
 	BodyKey string
 	Fluid   FluidChoice
+	Views   Views       // beside the study; never enters Study.Digest()
 	Run     *RunSummary // nil before the first run
 }
 
@@ -77,7 +78,7 @@ func (b *Book) Copy(id string) (*Entry, error) {
 		return nil, fmt.Errorf("copy study %q: %w", id, err)
 	}
 	copied.ID = newStudyID()
-	return b.push(Entry{Study: copied, BodyKey: source.BodyKey, Fluid: source.Fluid}), nil
+	return b.push(Entry{Study: copied, BodyKey: source.BodyKey, Fluid: source.Fluid, Views: source.Views.clone()}), nil
 }
 
 // Remove takes an entry out of the book.

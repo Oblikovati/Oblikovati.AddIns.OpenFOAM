@@ -95,3 +95,21 @@ func TestPipeRunnerHasTheFilesOfEachProgram(t *testing.T) {
 		}
 	}
 }
+
+// simpleFoam in post-processing mode uses the postProcess script rather than the solver script.
+func TestScriptedRunnerUsesPostProcessForSolverPostProcess(t *testing.T) {
+	runner := &flowtest.ScriptedRunner{Scripts: map[string]flowtest.Script{
+		"simpleFoam":  {Log: "solver\n", Files: map[string]string{"87/U": "velocity"}},
+		"postProcess": {Log: "sample\n"},
+	}}
+	folder, _, err := runScript(t, context.Background(), runner, foamrun.StopLadder{}, "simpleFoam", "-postProcess", "-dict", "system/s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(folder, "log")); err != nil || string(got) != "sample\n" {
+		t.Errorf("got log %q and error %v, want sample", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "87", "U")); err == nil {
+		t.Error("simpleFoam -postProcess ran the solver script and wrote 87/U")
+	}
+}

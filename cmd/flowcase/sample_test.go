@@ -93,19 +93,38 @@ func TestSampleTakesMoreThanOnePlane(t *testing.T) {
 	}
 }
 
+func TestSampleTakesALimitedPlane(t *testing.T) {
+	b := newSolvedBench(t)
+	b.expect(t, 0, `"name":"mid"`, "", "sample", b.study, "-plane", "mid:0.04,0,0:1,0,0:0.04")
+	raw, err := filepath.Glob(filepath.Join(b.store, "S1", "system", "flowSample_*"))
+	if err != nil || len(raw) != 1 {
+		t.Fatalf("got the requests %q and the error %v, want one", raw, err)
+	}
+	text, err := os.ReadFile(raw[0])
+	if err != nil || !strings.Contains(string(text), "bounds (0.02 -0.02 -0.02) (0.06 0.02 0.02);") {
+		t.Errorf("got the error %v and the request:\n%s", err, text)
+	}
+}
+
 func TestSampleUsageErrors(t *testing.T) {
 	b := newBench(t)
 	for message, args := range map[string][]string{
-		"expected 1 file":     {"sample", "-plane", midPlane},
-		"NAME:X,Y,Z:NX,NY,NZ": {"sample", b.study, "-plane", "mid:0.05,0,0"},
-		"3 numbers":           {"sample", b.study, "-plane", "mid:0.05,0:1,0,0"},
-		`"x"`:                 {"sample", b.study, "-plane", "mid:0.05,x,0:1,0,0"},
-		"NAME:PATCH:COUNT":    {"sample", b.study, "-streamlines", "jet:L0001"},
-		"whole number":        {"sample", b.study, "-streamlines", "jet:L0001:4.5"},
-		"not defined: -plane": {"run", b.study, b.snapshot, "-plane", midPlane},
-		"not defined: -ranks": {"sample", b.study, "-ranks", "2"},
+		"expected 1 file":            {"sample", "-plane", midPlane},
+		"NAME:X,Y,Z:NX,NY,NZ[:SIZE]": {"sample", b.study, "-plane", "mid:0.05,0,0"},
+		"too many parts":             {"sample", b.study, "-plane", "mid:0.05,0,0:1,0,0:0.04:extra"},
+		"3 numbers":                  {"sample", b.study, "-plane", "mid:0.05,0:1,0,0"},
+		`"x"`:                        {"sample", b.study, "-plane", "mid:0.05,x,0:1,0,0"},
+		`"big"`:                      {"sample", b.study, "-plane", "mid:0.05,0,0:1,0,0:big"},
+		"NAME:PATCH:COUNT":           {"sample", b.study, "-streamlines", "jet:L0001"},
+		"whole number":               {"sample", b.study, "-streamlines", "jet:L0001:4.5"},
+		"not defined: -plane":        {"run", b.study, b.snapshot, "-plane", midPlane},
+		"not defined: -ranks":        {"sample", b.study, "-ranks", "2"},
 	} {
-		b.expect(t, 2, "", message, args...)
+		want := message
+		if message == "too many parts" {
+			want = "NAME:X,Y,Z:NX,NY,NZ[:SIZE]"
+		}
+		b.expect(t, 2, "", want, args...)
 		if b.stdout.Len() != 0 || !strings.Contains(b.stderr.String(), "usage:") {
 			t.Errorf("%q: got stdout %q and stderr %q", args, b.stdout.String(), b.stderr.String())
 		}
@@ -120,6 +139,7 @@ func TestSampleRefusals(t *testing.T) {
 	b = newSolvedBench(t)
 	b.expect(t, 2, `"error":`, "0 planes", "sample", b.study)
 	b.expect(t, 2, `"error":`, "NaN", "sample", b.study, "-plane", "mid:nan,0,0:1,0,0")
+	b.expect(t, 2, `"error":`, "0.0001", "sample", b.study, "-plane", "mid:0.05,0,0:1,0,0:0.0001")
 	b.expect(t, 2, `"error":`, "F0001", "sample", b.study, "-streamlines", "jet:F0001:4")
 	b.expect(t, 2, "native 2612 ", "nothing", "sample", b.study, "-plane", midPlane, "-runtime", "nothing")
 	b.expect(t, 2, `"error":`, "with space", "sample", b.study, "-plane", midPlane, "-store", filepath.Join(b.directory, "with space"))
@@ -198,4 +218,23 @@ func TestSampleTellsOfLinesThatCanBeCut(t *testing.T) {
 	b.expect(t, 0, `"warnings":[]`, "", "sample", b.study, "-streamlines", jetLines)
 	b.replaceSamples(t, "sets/*/87/track0.vtp", flowtest.LongTrackFile(6780))
 	b.expect(t, 0, `"warnings":["streamlines \"jet\": 1 of 2 lines`, "warning: streamlines", "sample", b.study, "-streamlines", jetLines)
+}
+
+func TestSampleTakesForceGroups(t *testing.T) {
+	b := newSolvedBench(t)
+	b.expect(t, 0, `"outcome":"Complete"`, "", "sample", b.study, "-force", "bore:F0001", "-force", "all")
+	var got sampleResult
+	if err := json.Unmarshal(b.stdout.Bytes(), &got); err != nil || len(got.Forces) != 2 {
+		t.Fatalf("got %s and err %v, want 2 forces", b.stdout.String(), err)
+	}
+	if got.Forces[0].Name != "bore" || math.Abs(got.Forces[0].Total.ForceN[0]-flowtest.PipeForceX) > 1e-12 ||
+		math.Abs(got.Forces[0].Viscous.ForceN[0]-flowtest.PipeForceViscousX) > 1e-12 {
+		t.Errorf("got bore force %+v, want axial force %g / viscous %g", got.Forces[0], flowtest.PipeForceX, flowtest.PipeForceViscousX)
+	}
+	if got.Forces[1].Name != "all" {
+		t.Errorf("got second force %+v, want all", got.Forces[1])
+	}
+	b.expect(t, 2, "", "NAME[:PATCH,PATCH,...]", "sample", b.study, "-force", "bore:")
+	b.expect(t, 2, "", "NAME[:PATCH,PATCH,...]", "sample", b.study, "-force", "bore:F0001:extra")
+	b.expect(t, 2, `"error":`, "F0002", "sample", b.study, "-force", "outer:F0002")
 }

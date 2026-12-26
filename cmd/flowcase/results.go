@@ -54,12 +54,25 @@ type streamlineResult struct {
 	LongestM float64 `json:"longestM"`
 }
 
+type forcePartsResult struct {
+	ForceN   [3]float64 `json:"forceN"`
+	MomentNM [3]float64 `json:"momentNM"`
+}
+
+type forceResult struct {
+	Name     string           `json:"name"`
+	Total    forcePartsResult `json:"total"`
+	Pressure forcePartsResult `json:"pressure"`
+	Viscous  forcePartsResult `json:"viscous"`
+}
+
 // sampleResult has the outcome of the solve. The files are relative to the case folder.
 type sampleResult struct {
 	CaseFolder  string             `json:"caseFolder"`
 	Outcome     pipeline.Outcome   `json:"outcome"`
 	Planes      []planeResult      `json:"planes"`
 	Streamlines []streamlineResult `json:"streamlines"`
+	Forces      []forceResult      `json:"forces"`
 	Warnings    []string           `json:"warnings"` // lines that can be cut
 }
 
