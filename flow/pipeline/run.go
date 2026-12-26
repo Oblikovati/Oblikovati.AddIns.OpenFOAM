@@ -52,17 +52,31 @@ func (e NotReadyError) Error() string { return e.Cause.Error() }
 func (e NotReadyError) Unwrap() error { return e.Cause }
 
 // Run makes the case of a study from the facets of its body and executes it. A study
-// that is not ready is a NotReadyError, and no program starts.
+// that is not ready is a NotReadyError, and no program starts. The solver has the given
+// number of ranks, also for a small mesh.
 //
 //	report, err := engine.Run(ctx, s, snap, 4)
 func (e Engine) Run(ctx context.Context, s study.Study, snap domain.Snapshot, ranks int) (Report, error) {
+	return e.prepareAndExecute(ctx, s, snap, ranks, exactly(ranks))
+}
+
+// RunOnCores is Run for a user who gives no number of ranks. DefaultRanks decides it from
+// the counted cells after the mesh stage, which always has 1 rank.
+//
+//	report, err := engine.RunOnCores(ctx, s, snap, pipeline.PhysicalCores())
+func (e Engine) RunOnCores(ctx context.Context, s study.Study, snap domain.Snapshot, physicalCores int) (Report, error) {
+	return e.prepareAndExecute(ctx, s, snap, 1, upToCores(physicalCores))
+}
+
+// prepareAndExecute makes the case for a first number of ranks, which the rule can change.
+func (e Engine) prepareAndExecute(ctx context.Context, s study.Study, snap domain.Snapshot, ranks int, rule rankRule) (Report, error) {
+	report := e.newReport(s)
 	made, scale, err := prepare(s, snap, ranks)
 	if err != nil {
-		return e.newReport(s), NotReadyError{err}
+		return report, NotReadyError{err}
 	}
-	report := e.newReport(s)
 	report.Fingerprint = snap.Fingerprint()
-	return e.execute(ctx, made, s, scale, ranks, report)
+	return e.execute(ctx, made, s, scale, rule, report)
 }
 
 // prepare makes the case and its pressure scale.
@@ -86,12 +100,15 @@ func prepare(s study.Study, snap domain.Snapshot, ranks int) (casegen.Case, floa
 //
 //	report, err := engine.Execute(ctx, made, s, 1.3e-4, 4)
 func (e Engine) Execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int) (Report, error) {
-	return e.execute(ctx, c, s, scale, ranks, e.newReport(s))
+	if ranks < 1 {
+		return e.newReport(s), fmt.Errorf("the run is for %d ranks, expected 1 or more", ranks)
+	}
+	return e.execute(ctx, c, s, scale, exactly(ranks), e.newReport(s))
 }
 
 // execute continues a report that has the sources of the run.
-func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, ranks int, report Report) (Report, error) {
-	if err := e.checkStart(scale, ranks); err != nil {
+func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scale float64, rule rankRule, report Report) (Report, error) {
+	if err := e.checkStart(scale); err != nil {
 		return report, err
 	}
 	lock, err := e.Store.lock(ctx, s.ID)
@@ -110,7 +127,7 @@ func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scal
 		return report, err
 	}
 	report.SurfaceCellM, report.Warnings = c.SurfaceCellM, noticeTexts(c.Notices)
-	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, ranks: ranks, report: report}
+	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, rule: rule, report: report}
 	return keepReport(folder, run.stages(ctx)), nil
 }
 
@@ -126,20 +143,17 @@ func (e Engine) newReport(s study.Study) Report {
 	return Report{Format: ReportFormat, StudyDigest: s.Digest(), RuntimeLabel: e.Runtime.Label(), Version: e.Runtime.Version(), Outcome: Failed}
 }
 
-func (e Engine) checkStart(scale float64, ranks int) error {
+func (e Engine) checkStart(scale float64) error {
 	if err := e.Window.Accept(e.Runtime.Version()); err != nil {
 		return err
 	}
 	if !(scale > 0) || !isFinite(scale) {
 		return fmt.Errorf("the pressure scale is %g m2/s2, expected a finite number above 0", scale)
 	}
-	if ranks < 1 {
-		return fmt.Errorf("the run is for %d ranks, expected 1 or more", ranks)
-	}
 	return nil
 }
 
-// caseRun is one run in one case folder.
+// caseRun is one run in one case folder. ranks is 0 until fitRanks.
 type caseRun struct {
 	engine Engine
 	lock   *caseLock
@@ -147,23 +161,29 @@ type caseRun struct {
 	made   casegen.Case
 	study  study.Study
 	scale  float64
+	rule   rankRule
 	ranks  int
 	report Report
 }
 
-// stages goes on only after a stage that is Complete.
+// stages goes on only after a stage that is Complete. The mesh decides which stages follow it.
 func (r *caseRun) stages(ctx context.Context) Report {
-	for _, stage := range r.stageList() {
-		r.progress(stage.name, 0, stage.maximum)
-		report := stage.run(ctx)
-		report.Stage = stage.name
-		r.report.Stages = append(r.report.Stages, report)
-		r.report.Outcome = report.Outcome
-		if report.Outcome != Complete {
+	r.perform(ctx, stage{StageMesh, 0, r.mesh})
+	for _, next := range r.stagesOfSolver() {
+		if r.report.Outcome != Complete {
 			break
 		}
+		r.perform(ctx, next)
 	}
 	return r.report
+}
+
+func (r *caseRun) perform(ctx context.Context, s stage) {
+	r.progress(s.name, 0, s.maximum)
+	report := s.run(ctx)
+	report.Stage = s.name
+	r.report.Stages = append(r.report.Stages, report)
+	r.report.Outcome = report.Outcome
 }
 
 func (r *caseRun) progress(stage string, iteration, maximum int) {

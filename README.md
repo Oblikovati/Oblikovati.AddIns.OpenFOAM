@@ -188,7 +188,7 @@ build/flowcase sample docs/examples/pipe/study.json -plane mid:0.05,0,0:1,0,0 -s
 | Section at x = 50 mm: largest speed | 3.994 mm/s |
 | Longest streamline | 99.7 mm |
 
-The report also lists the faces that are not in the fluid (`dryPatches`: the outer face and the two end faces).
+The report also has the number of processes of the solver (`ranks`, 0 when the run ended before the mesh was complete), and it lists the faces that are not in the fluid (`dryPatches`: the outer face and the two end faces).
 
 The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0001`. A plane must be one cell or more away from an opening that is parallel to it. The study file must be the same as at the last run.
 

@@ -94,7 +94,7 @@ Of the 80 stories, 12 are done, 33 are partly done, and 35 are not done.
 | US-03.06 | Conditions that are bound to face keys, and a witness for each opening. The [README](../../README.md#the-two-input-files) has the limits of the witness: a wrong hole can pass | `TestTwoHundredFacesKeepTheirArea` (solver), `TestWitnessFindsASwappedOrder` |
 | US-05.02 | An arrow with its value at each opening | `TestArrowsOfTheOpenings`, `TestMarksHaveLidsAndLabels`, live pictures |
 | US-05.03 | Each face without a condition is a wall without slip. The tree has their number, and a click highlights them | `TestEachFaceWithoutAConditionIsAWall`, `TestWallsNodeHighlightsTheDefaultWalls` |
-| US-07.02 | The number of ranks comes from the physical cores and the cells | `TestDefaultRanks`, `TestCountCoresCountsEachSiblingSetOnce` |
+| US-07.02 | The number of ranks comes from the physical cores and the counted cells of the mesh | `TestRanksComeFromTheCellsOfTheMesh`, `TestSolveUsesTheRanksOfTheFinalMesh`, `TestCountCoresCountsEachSiblingSetOnce` |
 | US-07.05 | **Stop** keeps the results, and the end of the desktop stops the solver | `TestStopARun` and `TestClosedWindowLeavesNoSolver` (live), `TestStopKeepsTheFields` (solver) |
 | US-07.07 | An outcome from evidence for each run and each value | `TestOnlyCompleteIsASuccess`, `TestMassBalanceIsAPercentageOfTheInflow`, `TestRealDivergenceIsReported` (solver) |
 | US-12.02 | One Go module that uses only the standard library and `oblikovati.org/api` | `TestModuleImportsOnlyStandardLibraryAndItself`, `TestOnlyHostPackagesImportTheHostAPI` |

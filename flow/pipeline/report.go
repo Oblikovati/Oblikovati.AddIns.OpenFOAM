@@ -69,7 +69,8 @@ const ReportFormat = 1
 // Report is the result of a run. Its outcome is that of the last stage. DryPatches
 // are the faces that are not in the fluid, and Warnings are facts that do not change
 // the outcome. Fingerprint is empty for a run that got no snapshot. SurfaceCellM is
-// that of the case. The JSON names are a contract for scripts and for the add-in.
+// that of the case. Ranks is the number of processes of the solver, and 0 when the run
+// ended before its mesh was complete. The JSON names are a contract for scripts and for the add-in.
 type Report struct {
 	Format       int                `json:"format"`
 	StudyDigest  string             `json:"studyDigest"`
@@ -79,6 +80,7 @@ type Report struct {
 	Stages       []StageReport      `json:"stages"`
 	Values       []ReportedValue    `json:"values"`
 	Mesh         foamlog.MeshReport `json:"mesh"`
+	Ranks        int                `json:"ranks"`
 	SurfaceCellM float64            `json:"surfaceCellM"`
 	DryPatches   []study.PatchID    `json:"dryPatches"`
 	Warnings     []string           `json:"warnings"`

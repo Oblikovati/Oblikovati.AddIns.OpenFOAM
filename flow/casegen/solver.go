@@ -3,6 +3,7 @@
 package casegen
 
 import (
+	"fmt"
 	"slices"
 
 	"oblikovati.org/flow/flow/foamdict"
@@ -25,7 +26,7 @@ func solverFiles(in Input) ([]File, error) {
 		{"constant", "dictionary", "transportProperties", transportProperties(in.Study.Fluid)},
 		{"constant", "dictionary", "turbulenceProperties", foamdict.Dict{}.With("simulationType", foamdict.Word("laminar"))},
 		{"system", "dictionary", "controlDict", controlDict(in.Study)},
-		{"system", "dictionary", "decomposeParDict", decomposeParDict(in.Ranks)},
+		decomposition(in.Ranks),
 		{"system", "dictionary", "fvSchemes", fvSchemes()},
 		{"system", "dictionary", "fvSolution", fvSolution(in.Study)},
 	})
@@ -67,6 +68,25 @@ func checkpointInterval(maxIterations int) int {
 		}
 	}
 	return maxIterations
+}
+
+// RanksFile is the only file of a case that depends on the number of ranks. A run that counts the
+// cells of its mesh first replaces it before the case is split.
+//
+//	file, err := casegen.RanksFile(2)
+func RanksFile(ranks int) (File, error) {
+	if ranks < 1 {
+		return File{}, fmt.Errorf("the case is for %d ranks, expected 1 or more", ranks)
+	}
+	files, err := renderFiles([]dictionaryFile{decomposition(ranks)})
+	if err != nil {
+		return File{}, err
+	}
+	return files[0], nil
+}
+
+func decomposition(ranks int) dictionaryFile {
+	return dictionaryFile{"system", "dictionary", "decomposeParDict", decomposeParDict(ranks)}
 }
 
 func decomposeParDict(ranks int) foamdict.Dict {

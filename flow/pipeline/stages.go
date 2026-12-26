@@ -35,8 +35,9 @@ type stage struct {
 	run     func(context.Context) StageReport
 }
 
-func (r *caseRun) stageList() []stage {
-	stages := []stage{{StageMesh, 0, r.mesh}}
+// stagesOfSolver is for a run whose number of ranks is known.
+func (r *caseRun) stagesOfSolver() []stage {
+	var stages []stage
 	if r.ranks > 1 {
 		stages = append(stages, stage{StageDecompose, 0, r.decompose})
 	}
@@ -50,7 +51,7 @@ func (r *caseRun) decompose(ctx context.Context) StageReport {
 // mesh stops at the first step that is not Complete.
 func (r *caseRun) mesh(ctx context.Context) StageReport {
 	report := r.judge(r.program(ctx, casegen.BlockMesh))
-	for _, step := range []func(context.Context) StageReport{r.fitMesh, r.examineMesh} {
+	for _, step := range []func(context.Context) StageReport{r.fitMesh, r.examineMesh, r.fitRanks} {
 		if report.Outcome != Complete {
 			return report
 		}

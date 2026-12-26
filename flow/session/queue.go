@@ -12,7 +12,6 @@ import (
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/hostlink"
 	"oblikovati.org/flow/flow/panels"
-	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
@@ -64,7 +63,6 @@ type flowRun struct {
 type runFacets struct {
 	snapshot domain.Snapshot
 	reading  reading
-	ranks    int
 }
 
 // runQueue has the runs of all documents. One run goes at a time, because each one uses almost
@@ -167,12 +165,9 @@ func ownCopy(of study.Study) (study.Study, error) {
 // readFacets works at once, also for a run that will wait: the host reads only the part in
 // front, and the user means the part of this moment.
 func (s *studio) readFacets(r *flowRun) {
-	link, cores, key, of, entry := s.bench.link, s.deps.Cores, r.key, r.of, r.entry
+	link, key, of, entry := s.bench.link, r.key, r.of, r.entry
 	s.aside("the facets of a run", func() func() {
 		facets, err := facetsForRun(link, key.document, of, entry)
-		if facets != nil {
-			facets.ranks = pipeline.DefaultRanks(cores(), facets.reading.cells(entry.Study))
-		}
 		return s.request(failedSolve, func() error { return s.facetsRead(r, facets, err) })
 	})
 }

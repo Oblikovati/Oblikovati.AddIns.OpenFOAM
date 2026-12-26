@@ -57,7 +57,7 @@ type observation struct {
 func (w *runWorker) watch(folder string, ended <-chan struct{}) {
 	ticks, stop := w.deps.Every(monitorPause)
 	defer stop()
-	eyes := newCaseEyes(folder, w.facets.ranks)
+	eyes := newCaseEyes(folder)
 	for goesOn := true; goesOn; {
 		select {
 		case <-ended:
@@ -105,10 +105,12 @@ type caseEyes struct {
 	logs         []*foamlog.LogTail // in the order of the programs
 }
 
-func newCaseEyes(folder string, ranks int) *caseEyes {
+// newCaseEyes also looks for the logs of a run on many ranks: the engine decides the number after
+// the mesh. A log that does not come gives no lines.
+func newCaseEyes(folder string) *caseEyes {
 	path := filepath.Join(folder, filepath.FromSlash(casegen.ResidualFile))
 	eyes := &caseEyes{residualPath: path, residuals: foamlog.NewTail(path)}
-	for _, step := range casegen.RunSteps(ranks) {
+	for _, step := range casegen.LoggedSteps() {
 		eyes.logs = append(eyes.logs, foamlog.NewLogTail(filepath.Join(folder, pipeline.LogFile(step))))
 	}
 	return eyes

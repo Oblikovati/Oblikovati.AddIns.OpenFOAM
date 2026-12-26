@@ -3,6 +3,7 @@
 package casegen_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -59,6 +60,24 @@ func TestGenerateOfThePipe(t *testing.T) {
 }
 
 // The digest of a study does not have its name, so the name must not be in the case.
+// A run replaces this file after it counted the cells, so it must be that of a new case.
+func TestRanksFileIsThatOfTheCase(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Ranks = 3
+	made, err := casegen.Generate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := casegen.RanksFile(3)
+	i := slices.IndexFunc(made.Files, func(f casegen.File) bool { return f.Path == file.Path })
+	if err != nil || i < 0 || !bytes.Equal(made.Files[i].Content, file.Content) {
+		t.Errorf("got %s %s and the error %v, want the file of the case", file.Path, file.Content, err)
+	}
+	if _, err := casegen.RanksFile(0); err == nil || !strings.Contains(err.Error(), "0 ranks") {
+		t.Errorf("got %v, want a refusal of 0 ranks", err)
+	}
+}
+
 func TestNameOfTheStudyIsNotInTheCase(t *testing.T) {
 	_, want := generated(t, flowtest.PipeInput())
 	renamed := flowtest.PipeInput()

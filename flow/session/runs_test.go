@@ -131,6 +131,23 @@ func (b solverBench) expectNoMonitor() {
 	}
 }
 
+// The estimate of the mesher for this pipe is 4 times the final mesh, and it gave 10 ranks
+// (review of pull request 1).
+func TestSolveUsesTheRanksOfTheFinalMesh(t *testing.T) {
+	solving(t, func(b solverBench) {
+		b.computer.cores = 16
+		b.change("decomposePar", func(s *flowtest.Script) { s.Log = "Decomposing mesh\n\nEnd\n" })
+		b.change("reconstructPar", func(s *flowtest.Script) { s.Log = "Reconstructing fields\n\nEnd\n" })
+		b.press("Flow.Solve")
+		b.expectOutcome("Complete")
+		if !slices.Contains(b.runner.Commands(), "mpirun -np 2 simpleFoam -parallel") {
+			t.Errorf("got the commands %q, want 2 ranks on 16 cores for 23124 cells", b.runner.Commands())
+		}
+		b.expectLine("Decomposing mesh", 0)
+		b.expectLine("Reconstructing fields", 0)
+	})
+}
+
 func TestSolveGivesThePressureDrop(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.press("Flow.Solve")

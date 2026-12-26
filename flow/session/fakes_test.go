@@ -4,6 +4,7 @@ package session_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -29,6 +30,7 @@ type computer struct {
 	mu    sync.Mutex
 	files map[string]string
 	root  string // the case store
+	cores int    // 0 is the usual number of 4
 	asked []string
 	// runner has the scripts of the programs. Without it, no program can start.
 	runner *flowtest.ScriptedRunner
@@ -91,6 +93,8 @@ func (c *computer) Run(ctx context.Context, spec foamrun.ProcessSpec, logPath st
 	return foamrun.Exit{Code: -1}, errors.New("no program")
 }
 
+func (c *computer) physicalCores() int { return cmp.Or(c.cores, 4) }
+
 func (c *computer) storeRoot() (string, error) {
 	c.note("case store")
 	if c.root == "" {
@@ -141,7 +145,7 @@ func (l *logText) String() string {
 func newSession(host client.Caller, c *computer) (*session.Session, *logText) {
 	log := &logText{}
 	return session.New(session.Deps{
-		Host: host, Probe: c, Runner: c, Window: foamrun.TestedWindow, StoreRoot: c.storeRoot, Cores: func() int { return 4 },
+		Host: host, Probe: c, Runner: c, Window: foamrun.TestedWindow, StoreRoot: c.storeRoot, Cores: c.physicalCores,
 		Log: slog.New(slog.NewJSONHandler(log, nil)),
 		Every: func(period time.Duration) (<-chan time.Time, func()) {
 			ticker := time.NewTicker(period)

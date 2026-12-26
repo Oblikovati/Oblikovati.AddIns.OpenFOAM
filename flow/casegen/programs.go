@@ -37,6 +37,12 @@ func RunSteps(ranks int) []Step {
 	return append(mesh, DecomposePar, SimpleFoam, ReconstructPar)
 }
 
+// LoggedSteps are all programs that a run can start, in their order, for a reader of the logs
+// who does not know the number of ranks.
+//
+//	for _, step := range casegen.LoggedSteps() { fmt.Println(pipeline.LogFile(step)) }
+func LoggedSteps() []Step { return RunSteps(2) }
+
 // parallelRun is the one rule for a run that splits the case: it needs more than
 // one rank.
 func parallelRun(ranks int) bool { return ranks > 1 }

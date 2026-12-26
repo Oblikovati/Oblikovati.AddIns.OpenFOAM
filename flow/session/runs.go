@@ -101,7 +101,7 @@ func openStore(storeRoot func() (string, error)) (pipeline.Store, error) {
 func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended chan<- struct{}) (pipeline.Report, error) {
 	defer close(ended)
 	engine := pipeline.Engine{Runtime: w.program, Window: w.deps.Window, Runner: w.deps.Runner, Store: store, Progress: w.pulse.beat}
-	report, err := engine.Run(ctx, w.run.Study, w.facets.snapshot, w.facets.ranks)
+	report, err := engine.RunOnCores(ctx, w.run.Study, w.facets.snapshot, w.deps.Cores())
 	if _, refused := errors.AsType[pipeline.NotReadyError](err); refused {
 		return report, refusedRun{err}
 	}

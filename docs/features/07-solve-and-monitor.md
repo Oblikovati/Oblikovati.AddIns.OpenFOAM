@@ -14,7 +14,7 @@
 ### Functional Requirements and Acceptance Criteria
 
 - No host call waits for a solver. The host session thread returns at once from each export.
-- Default ranks: physical cores minus two, at least one, and not more than one rank for 10,000 cells.
+- Default ranks: physical cores minus two, at least one, and not more than one rank for 10,000 cells of the final mesh. The mesher runs on 1 rank and has several times as many cells during its run, so the engine decides the number after the mesh stage. A number that the user gives (`flowcase -ranks`) stays exact.
 - One run at a time for each computer. More runs wait in a queue that the user can order.
 - A model change during a run does not change the run. The run uses the facets that it started with.
 
