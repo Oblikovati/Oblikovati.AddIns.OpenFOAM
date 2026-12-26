@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -63,7 +64,8 @@ func (r *caseRun) solveUntil(ctx context.Context, ended chan<- struct{}) program
 }
 
 func (r *caseRun) watchIterations(ended <-chan struct{}) {
-	tail := foamlog.NewTail(filepath.Join(r.folder, filepath.FromSlash(casegen.ResidualFile)))
+	residual := casegen.ResidualFileAt(cmp.Or(r.continueFrom, "0"))
+	tail := foamlog.NewTail(filepath.Join(r.folder, filepath.FromSlash(residual)))
 	ticker := time.NewTicker(progressPause)
 	defer ticker.Stop()
 	for running := true; running; {
@@ -80,8 +82,8 @@ func (r *caseRun) watchIterations(ended <-chan struct{}) {
 	}
 }
 
-// solveEvidence reads the files of the solver. On an error the evidence has what
-// was read before it.
+// solveEvidence reads the files of the solver across all start-time monitor folders.
+// On an error the evidence has what was read before it.
 func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
 	ev := SolveEvidence{Pressures: map[string][]foamlog.Row{}, Flows: map[string][]foamlog.Row{}, GrossFlows: map[string][]foamlog.Row{},
 		AreasM2: map[string]float64{}, PressureScale: r.scale}
@@ -90,9 +92,9 @@ func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
 		var pressureErr, flowErr, grossErr error
 		id := string(o.Patch)
 		ev.AreasM2[id] = r.made.Openings.AreaM2[o.Patch]
-		ev.Pressures[id], pressureErr = r.monitorRows(casegen.PressureFile(o.Patch))
-		ev.Flows[id], flowErr = r.monitorRows(casegen.FlowFile(o.Patch))
-		ev.GrossFlows[id], grossErr = r.monitorRows(casegen.GrossFlowFile(o.Patch))
+		ev.Pressures[id], pressureErr = MonitorRows(r.folder, casegen.PressureMonitor(o.Patch), casegen.SurfaceValueFile)
+		ev.Flows[id], flowErr = MonitorRows(r.folder, casegen.FlowMonitor(o.Patch), casegen.SurfaceValueFile)
+		ev.GrossFlows[id], grossErr = MonitorRows(r.folder, casegen.GrossFlowMonitor(o.Patch), casegen.SurfaceValueFile)
 		faults = append(faults, pressureErr, flowErr, grossErr)
 	}
 	faults = append(faults, readFile(logPath, func(log io.Reader) (err error) {
@@ -100,10 +102,6 @@ func (r *caseRun) solveEvidence(logPath string) (SolveEvidence, error) {
 		return err
 	}))
 	return ev, errors.Join(faults...)
-}
-
-func (r *caseRun) monitorRows(name string) ([]foamlog.Row, error) {
-	return foamlog.NewTail(filepath.Join(r.folder, filepath.FromSlash(name))).Next()
 }
 
 // judgeSolver uses the evidence of a log with an end. Without one, the monitors can

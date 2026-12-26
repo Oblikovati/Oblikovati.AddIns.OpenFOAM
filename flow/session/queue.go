@@ -22,14 +22,15 @@ const (
 	failedSolve = "the run cannot start"
 	failedStop  = "the run cannot stop"
 
-	sayRunsNow    = "This study runs now. You can stop it."
-	sayWaitsNow   = "The run of this study waits for its start."
-	sayStopsNow   = "The run of this study stops now. Wait for its end."
-	sayNoRun      = "No run of this study goes on."
-	sayNoOther    = "No run of a closed document goes on."
-	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."
-	saySearching  = "Flow looks for OpenFOAM on this computer. Try again in a moment."
-	sayNoProgram  = "No OpenFOAM is on this computer. Install it, then open Flow again."
+	sayRunsNow        = "This study runs now. You can stop it."
+	sayWaitsNow       = "The run of this study waits for its start."
+	sayStopsNow       = "The run of this study stops now. Wait for its end."
+	sayNoRun          = "No run of this study goes on."
+	sayNoOther        = "No run of a closed document goes on."
+	sayPartBehind     = "The part was not in front any more, so the run did not start. Go to the part and solve again."
+	saySearching      = "Flow looks for OpenFOAM on this computer. Try again in a moment."
+	sayNoProgram      = "No OpenFOAM is on this computer. Install it, then open Flow again."
+	sayCannotContinue = "This study cannot continue from the last result. Solve from the start."
 )
 
 // runKey names the runs of one study. Two documents can have a study with the same ID, for
@@ -58,6 +59,7 @@ type flowRun struct {
 	facets          *runFacets // nil until a worker read them
 	phase           runPhase
 	confirmedMemory bool
+	continueRun     bool
 	cancel          context.CancelFunc // nil before the start
 	progress
 }
@@ -125,28 +127,52 @@ func (r *flowRun) stateText() string {
 
 // solve starts the selected study, or leads the user to the first thing that is missing.
 func (s *studio) solve() error {
-	b, entry, err := s.chosen()
-	if entry == nil || err != nil {
+	b, entry, program, err := s.prepareRunStart()
+	if program == nil || err != nil {
 		return err
 	}
+	return s.checkMemoryAndEnqueue(b, *entry, program)
+}
+
+// continueRun resumes the last run of the selected study without re-meshing.
+func (s *studio) continueRun() error {
+	b, entry, program, err := s.prepareRunStart()
+	if program == nil || err != nil {
+		return err
+	}
+	if !s.canContinue(b, *entry) {
+		return s.bench.say(sayCannotContinue)
+	}
+	return s.enqueueRun(b, *entry, program, true, true)
+}
+
+func (s *studio) prepareRunStart() (*openBook, *studybook.Entry, foamrun.Runtime, error) {
+	b, entry, err := s.chosen()
+	if entry == nil || err != nil {
+		return nil, nil, nil, err
+	}
 	if r := s.runs.busy(b.keyOf(entry.Study.ID)); r != nil {
-		return s.bench.say(r.stateText())
+		return nil, nil, nil, s.bench.say(r.stateText())
 	}
 	if row, reason := s.readyToSolve(); reason != "" {
 		b.choose(row)
-		return errors.Join(s.bench.say(reason), s.show())
+		return nil, nil, nil, errors.Join(s.bench.say(reason), s.show())
 	}
 	program, reason := s.programs.toRun()
 	if reason != "" {
-		return s.bench.say(reason)
+		return nil, nil, nil, s.bench.say(reason)
 	}
-	return s.checkMemoryAndEnqueue(b, *entry, program)
+	return b, entry, program, nil
 }
 
 func (b *openBook) keyOf(studyID string) runKey { return runKey{b.document.ID, studyID} }
 
 func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime, confirmedMemory bool) error {
-	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program, confirmedMemory: confirmedMemory}
+	return s.enqueueRun(b, entry, program, confirmedMemory, false)
+}
+
+func (s *studio) enqueueRun(b *openBook, entry studybook.Entry, program foamrun.Runtime, confirmedMemory, continueRun bool) error {
+	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program, confirmedMemory: confirmedMemory, continueRun: continueRun}
 	var err error
 	if r.entry.Study, err = ownCopy(entry.Study); err != nil {
 		return err

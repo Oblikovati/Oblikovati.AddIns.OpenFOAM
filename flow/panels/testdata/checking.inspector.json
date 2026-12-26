@@ -557,6 +557,15 @@
        "value": "2000"
       },
       {
+       "id": "label.velocityRelaxation",
+       "text": "Velocity relaxation"
+      },
+      {
+       "kind": 4,
+       "id": "velocityRelaxation",
+       "placeholder": "Auto"
+      },
+      {
        "id": "label.runtime",
        "text": "OpenFOAM"
       },

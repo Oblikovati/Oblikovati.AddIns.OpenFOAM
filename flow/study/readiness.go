@@ -404,29 +404,30 @@ func checkLocalSizeLevel(ls LocalMeshSize, minLevel int, target string) []Findin
 
 func checkStop(r StopRules) []Finding {
 	var findings []Finding
-	refuse := func(field string, value float64, expected string) {
-		message := fmt.Sprintf("stop %s is %v: expected %s", field, value, expected)
-		findings = append(findings, Finding{CodeStopRange, "stop." + field, message})
-	}
 	if r.MaxIterations < 1 {
-		refuse("maxIterations", float64(r.MaxIterations), "1 or more")
+		findings = append(findings, stopFinding("maxIterations", float64(r.MaxIterations), "1 or more"))
 	}
 	if r.StableWindow < 1 {
-		refuse("stableWindow", float64(r.StableWindow), "1 or more")
+		findings = append(findings, stopFinding("stableWindow", float64(r.StableWindow), "1 or more"))
 	}
 	if !isFraction(r.ResidualTarget) {
-		refuse("residualTarget", r.ResidualTarget, "above 0 and below 1")
+		findings = append(findings, stopFinding("residualTarget", r.ResidualTarget, "above 0 and below 1"))
 	}
 	if !isFraction(r.StableTolerance) {
-		refuse("stableTolerance", r.StableTolerance, "above 0 and below 1")
+		findings = append(findings, stopFinding("stableTolerance", r.StableTolerance, "above 0 and below 1"))
+	}
+	if r.VelocityRelaxation != 0 && !(r.VelocityRelaxation > 0 && r.VelocityRelaxation <= 1) {
+		findings = append(findings, stopFinding("velocityRelaxation", r.VelocityRelaxation, "0 for automatic or above 0 to 1"))
 	}
 	return findings
 }
 
-// isFraction is false for NaN and infinity too.
-func isFraction(v float64) bool {
-	return v > 0 && v < 1
+func stopFinding(field string, value float64, expected string) Finding {
+	return Finding{CodeStopRange, "stop." + field, fmt.Sprintf("stop %s is %v: expected %s", field, value, expected)}
 }
+
+// isFraction is false for NaN and infinity too.
+func isFraction(v float64) bool { return v > 0 && v < 1 }
 
 // CheckRegime finds inlets whose flow is not laminar, and inlets that it cannot
 // judge. A velocity inlet needs a hydraulic diameter, and a flow-rate inlet

@@ -58,7 +58,7 @@ type observation struct {
 func (w *runWorker) watch(folder string, ended <-chan struct{}) {
 	ticks, stop := w.deps.Every(monitorPause)
 	defer stop()
-	eyes := newCaseEyes(folder)
+	eyes := newCaseEyes(folder, w.continueRun)
 	for goesOn := true; goesOn; {
 		select {
 		case <-ended:
@@ -100,6 +100,7 @@ func (w *runWorker) tell(o observation) {
 
 // caseEyes reads the files that the programs of a run write.
 type caseEyes struct {
+	folder       string
 	residualPath string
 	residuals    *foamlog.Tail
 	names        []string
@@ -108,10 +109,14 @@ type caseEyes struct {
 
 // newCaseEyes also looks for the logs of a run on many ranks: the engine decides the number after
 // the mesh. A log that does not come gives no lines.
-func newCaseEyes(folder string) *caseEyes {
+func newCaseEyes(folder string, continueRun bool) *caseEyes {
 	path := filepath.Join(folder, filepath.FromSlash(casegen.ResidualFile))
-	eyes := &caseEyes{residualPath: path, residuals: foamlog.NewTail(path)}
-	for _, step := range casegen.LoggedSteps() {
+	eyes := &caseEyes{folder: folder, residualPath: path, residuals: foamlog.NewTail(path)}
+	steps := casegen.LoggedSteps()
+	if continueRun {
+		steps = []casegen.Step{casegen.DecomposeLatest, casegen.SimpleFoam, casegen.ReconstructPar}
+	}
+	for _, step := range steps {
 		eyes.logs = append(eyes.logs, foamlog.NewLogTail(filepath.Join(folder, pipeline.LogFile(step))))
 	}
 	return eyes
@@ -120,7 +125,7 @@ func newCaseEyes(folder string) *caseEyes {
 // look adds the new rows and lines. A file that cannot be read changes only the monitor: the
 // outcome comes from the evidence of the engine. The rows before a bad line are correct.
 func (e *caseEyes) look(o observation) observation {
-	o.rows, _ = e.residuals.Next()
+	o.rows = e.nextResidualRows()
 	if len(o.rows) != 0 && e.names == nil {
 		e.names, _ = foamlog.Columns(e.residualPath)
 	}
@@ -130,6 +135,21 @@ func (e *caseEyes) look(o observation) observation {
 		o.lines = append(o.lines, lines...)
 	}
 	return o
+}
+
+func (e *caseEyes) nextResidualRows() []foamlog.Row {
+	rows, _ := e.residuals.Next()
+	files := pipeline.MonitorFiles(e.folder, casegen.ResidualMonitor, casegen.ResidualFileName)
+	if len(files) == 0 || files[len(files)-1] == e.residualPath {
+		return rows
+	}
+	e.residualPath = files[len(files)-1]
+	e.residuals = foamlog.NewTail(e.residualPath)
+	if names, err := foamlog.Columns(e.residualPath); err == nil {
+		e.names = names
+	}
+	more, _ := e.residuals.Next()
+	return append(rows, more...)
 }
 
 // progress is what the session knows about a run for the monitor.

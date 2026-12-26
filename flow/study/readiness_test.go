@@ -214,6 +214,24 @@ var stopCases = []struct {
 	{"stop.stableTolerance", func(r *study.StopRules) { r.StableTolerance = math.Inf(1) }},
 }
 
+func TestVelocityRelaxationRangeCheck(t *testing.T) {
+	for _, valid := range []float64{0, 0.1, 0.7, 1} {
+		s := pipeStudy()
+		s.Stop.VelocityRelaxation = valid
+		if got := study.Check(s); len(got) != 0 {
+			t.Errorf("velocityRelaxation %v: got findings %+v, want none", valid, got)
+		}
+	}
+	for _, invalid := range []float64{-0.1, 1.01, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		s := pipeStudy()
+		s.Stop.VelocityRelaxation = invalid
+		want := []string{"stop.range stop.velocityRelaxation"}
+		if got := summaries(study.Check(s)); !slices.Equal(got, want) {
+			t.Errorf("velocityRelaxation %v: got %v, want %v", invalid, got, want)
+		}
+	}
+}
+
 func TestCheckMessagesNameTheExpectedForm(t *testing.T) {
 	s := pipeStudy()
 	s.Domain = "external"

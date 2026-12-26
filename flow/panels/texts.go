@@ -80,6 +80,7 @@ var rangeTexts = map[string]string{
 	"stop.stableWindow":       "Iterations with a stable result: give 1 or more.",
 	"stop.residualTarget":     "Target of the residuals: give a number between 0 and 1.",
 	"stop.stableTolerance":    "Tolerance of a stable result: give a number between 0 and 1.",
+	"stop.velocityRelaxation": "Velocity relaxation: leave blank for automatic, or give a number above 0 to 1.",
 }
 
 // stageTexts are the words for the stages of the engine.

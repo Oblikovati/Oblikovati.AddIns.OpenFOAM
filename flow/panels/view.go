@@ -33,6 +33,7 @@ const (
 	CommandAddWallCondition = "Flow.AddWallCondition"
 	CommandRemoveCondition  = "Flow.RemoveCondition"
 	CommandSolve            = "Flow.Solve"
+	CommandContinue         = "Flow.Continue"
 	CommandStop             = "Flow.Stop"
 	CommandStopOther        = "Flow.StopOther"      // ends the run of RunView.ClosedRun
 	CommandShowCause        = "Flow.ShowCause"      // selects what the user must repair after a run
@@ -150,6 +151,7 @@ type StudyView struct {
 	ViewWarnings         map[string][]string           // view ID to warnings from the cached sample
 	FaceAxes             map[study.PatchID]domain.Axis // round-face axes from the CAD kernel, in metres
 	InsidePointM         *[3]float64                   // effective inside point in metres, or nil when not known
+	CanContinue          bool                          // true when the last run can continue without re-meshing
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and

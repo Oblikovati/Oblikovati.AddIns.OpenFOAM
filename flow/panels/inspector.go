@@ -89,7 +89,7 @@ type form struct {
 func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
 	if len(controls) != 0 {
-		controls = slices.Insert(controls, 1, f.pressure()...) // below the outcome, where nobody must scroll
+		controls = slices.Insert(controls, 1, f.resultActions()...) // below the outcome, where nobody must scroll
 		controls = insertValueDefinition(controls, f.study.Entry, f.view.SelectedValue)
 	}
 	if found := f.study.Found; found != nil {
@@ -102,6 +102,22 @@ func (f form) results() []wire.PanelControlSpec {
 		return nil
 	}
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
+}
+
+func (f form) resultActions() []wire.PanelControlSpec {
+	var actions []wire.PanelControlSpec
+	if f.canContinue() {
+		actions = append(actions, client.PanelButton("continue", "Continue", CommandContinue))
+	}
+	return append(actions, f.pressure()...)
+}
+
+func (f form) canContinue() bool {
+	if !f.study.CanContinue || f.view.ReadOnly != "" {
+		return false
+	}
+	busy := (f.view.Run.StudyID == f.view.Selected && f.view.Selected != "") || f.view.Run.isWaiting(f.view.Selected)
+	return !busy
 }
 
 func insertValueDefinition(controls []wire.PanelControlSpec, entry studybook.Entry, selectedKey string) []wire.PanelControlSpec {
@@ -338,7 +354,10 @@ func (f form) mesh() wire.PanelControlSpec {
 }
 
 func (f form) solve() wire.PanelControlSpec {
-	fields := []field{{"Iterations", f.number("iterations", strconv.Itoa(f.study.Entry.Study.Stop.MaxIterations))}}
+	fields := []field{
+		{"Iterations", f.number("iterations", strconv.Itoa(f.study.Entry.Study.Stop.MaxIterations))},
+		{"Velocity relaxation", f.velocityRelaxation()},
+	}
 	var below []wire.PanelControlSpec
 	switch {
 	case len(f.view.Runtimes) != 0:
@@ -352,4 +371,14 @@ func (f form) solve() wire.PanelControlSpec {
 		below = append(below, client.PanelLabel("noRuntime", cmp.Or(f.view.Problem, textNoRuntime)))
 	}
 	return section("solve", "Solve", fields, below...)
+}
+
+func (f form) velocityRelaxation() wire.PanelControlSpec {
+	stored := ""
+	if v := f.study.Entry.Study.Stop.VelocityRelaxation; v != 0 {
+		stored = numberText(v, -1)
+	}
+	editor := f.number("velocityRelaxation", stored)
+	editor.Placeholder = "Auto"
+	return editor
 }

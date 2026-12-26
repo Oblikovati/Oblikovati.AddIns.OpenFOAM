@@ -590,6 +590,16 @@
        "enabled": false
       },
       {
+       "id": "label.velocityRelaxation",
+       "text": "Velocity relaxation"
+      },
+      {
+       "kind": 4,
+       "id": "velocityRelaxation",
+       "placeholder": "Auto",
+       "enabled": false
+      },
+      {
        "id": "label.runtime",
        "text": "OpenFOAM"
       },

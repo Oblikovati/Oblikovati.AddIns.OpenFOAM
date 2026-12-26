@@ -158,20 +158,25 @@ func (e Engine) checkStart(scale float64) error {
 
 // caseRun is one run in one case folder. ranks is 0 until fitRanks.
 type caseRun struct {
-	engine Engine
-	lock   *caseLock
-	folder string
-	made   casegen.Case
-	study  study.Study
-	scale  float64
-	rule   rankRule
-	ranks  int
-	report Report
+	engine       Engine
+	lock         *caseLock
+	folder       string
+	made         casegen.Case
+	study        study.Study
+	scale        float64
+	rule         rankRule
+	ranks        int
+	continueFrom string // non-empty start time folder when continuing without re-meshing
+	report       Report
 }
 
 // stages goes on only after a stage that is Complete. The mesh decides which stages follow it.
 func (r *caseRun) stages(ctx context.Context) Report {
 	r.perform(ctx, stage{StageMesh, 0, r.mesh})
+	return r.runSolverStages(ctx)
+}
+
+func (r *caseRun) runSolverStages(ctx context.Context) Report {
 	for _, next := range r.stagesOfSolver() {
 		if r.report.Outcome != Complete {
 			break

@@ -127,10 +127,11 @@ type MeshRequest struct {
 
 // StopRules tell when the solver stops.
 type StopRules struct {
-	MaxIterations   int     `json:"maxIterations"`
-	StableWindow    int     `json:"stableWindow"`
-	ResidualTarget  float64 `json:"residualTarget"`
-	StableTolerance float64 `json:"stableTolerance"`
+	MaxIterations      int     `json:"maxIterations"`
+	StableWindow       int     `json:"stableWindow"`
+	ResidualTarget     float64 `json:"residualTarget"`
+	StableTolerance    float64 `json:"stableTolerance"`
+	VelocityRelaxation float64 `json:"velocityRelaxation,omitempty"`
 }
 
 // Study is the complete description of one simulation.

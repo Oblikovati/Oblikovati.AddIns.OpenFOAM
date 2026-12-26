@@ -36,18 +36,19 @@ type Edit struct {
 
 // editFields changes one entry for each control that names no condition.
 var editFields = map[string]func(entry *studybook.Entry, text string) error{
-	"name":           editName,
-	"domain":         editDomain,
-	"fluid":          editFluid,
-	"temperature":    editTemperature,
-	"density":        editDensity,
-	"viscosity":      editViscosity,
-	"cells":          editCells,
-	"layers":         editLayers,
-	"layerGrowth":    editLayerGrowth,
-	"iterations":     editIterations,
-	ControlQuantity:  editQuantity,
-	ControlShowWalls: editShowWalls,
+	"name":               editName,
+	"domain":             editDomain,
+	"fluid":              editFluid,
+	"temperature":        editTemperature,
+	"density":            editDensity,
+	"viscosity":          editViscosity,
+	"cells":              editCells,
+	"layers":             editLayers,
+	"layerGrowth":        editLayerGrowth,
+	"iterations":         editIterations,
+	"velocityRelaxation": editVelocityRelaxation,
+	ControlQuantity:      editQuantity,
+	ControlShowWalls:     editShowWalls,
 }
 
 // conditionEdits changes one condition for each first part of a control ID.
@@ -105,7 +106,7 @@ func cloneLocalSizes(sizes []study.LocalMeshSize) []study.LocalMeshSize {
 //	typed := panels.IsTyped("cells") // true
 func IsTyped(control string) bool {
 	switch control {
-	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "layerGrowth", "iterations":
+	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "layerGrowth", "iterations", "velocityRelaxation":
 		return true
 	}
 	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
@@ -307,6 +308,19 @@ func editLayerGrowth(entry *studybook.Entry, text string) error {
 
 func editIterations(entry *studybook.Entry, text string) error {
 	return editCount(&entry.Study.Stop.MaxIterations, text, 2000)
+}
+
+func editVelocityRelaxation(entry *studybook.Entry, text string) error {
+	if strings.TrimSpace(text) == "" {
+		entry.Study.Stop.VelocityRelaxation = 0
+		return nil
+	}
+	value, err := parseNumber(text)
+	if err != nil {
+		return err
+	}
+	entry.Study.Stop.VelocityRelaxation = value
+	return nil
 }
 
 func editCount(target *int, text string, example int) error {

@@ -175,6 +175,19 @@ func TestTotalPressureInletHasMoreRelaxation(t *testing.T) {
 	wantText(t, block(t, files[solutionPath], "equations"), "U 0.7;")
 }
 
+func TestVelocityRelaxationInFvSolution(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Stop.VelocityRelaxation = 0.55
+	_, files := generated(t, in)
+	wantText(t, block(t, files[solutionPath], "equations"), "U 0.55;")
+
+	in.Study.Conditions[0].Kind = study.ConditionTotalPressureInlet
+	in.Study.Conditions[0].Value = study.Quantity{Value: 1, Unit: "Pa"}
+	in.Study.Stop.VelocityRelaxation = 0.65
+	_, files = generated(t, in)
+	wantText(t, block(t, files[solutionPath], "equations"), "U 0.65;")
+}
+
 // The solver writes only at a multiple of writeInterval, and not at endTime. A run
 // that reaches the maximum must not lose its last result.
 func TestLastIterationIsWritten(t *testing.T) {

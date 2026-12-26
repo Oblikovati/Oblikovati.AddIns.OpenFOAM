@@ -47,6 +47,8 @@ type reading struct {
 	frontRoomM  map[study.PatchID]float64 // see domain.RoomsInFront
 	changed     []study.Finding           // the openings whose hole is a different one, or is not there
 	surface     *domain.Surface           // nil when a face or a hole is not there
+	snap        domain.Snapshot           // geometry snapshot for mesh-key comparison without re-reading
+	meshKey     *meshKeyCache             // last computed mesh key for this reading
 	found       *pipeline.Report          // the result on this computer for this geometry, or nil
 }
 
@@ -194,6 +196,7 @@ func readShape(link hostlink.Link, of basis) (domain.Snapshot, error) {
 func readingOf(of basis, snap domain.Snapshot) reading {
 	got := reading{
 		of: of, fingerprint: snap.Fingerprint(), changed: domain.CheckWitnesses(of.shape, snap), surface: surfaceOf(of.shape, snap),
+		snap: snap, meshKey: &meshKeyCache{},
 		faces: map[string]bool{}, diameterM: map[study.PatchID]float64{}, areaM2: map[study.PatchID]float64{},
 		lids: map[study.PatchID]domain.Face{}, frontRoomM: domain.RoomsInFront(of.shape, snap),
 	}

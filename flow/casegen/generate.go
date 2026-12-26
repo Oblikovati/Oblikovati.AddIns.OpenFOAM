@@ -156,6 +156,9 @@ func sourceMap(in Input) SourceMap {
 	if in.Study.InsidePointM != nil {
 		sources["system/snappyHexMeshDict/castellatedMeshControls/locationInMesh"] = fieldSource("domain.insidePoint")
 	}
+	if in.Study.Stop.VelocityRelaxation > 0 {
+		sources["system/fvSolution/relaxationFactors/equations/U"] = fieldSource("stop.velocityRelaxation")
+	}
 	for _, r := range in.Surface.Regions {
 		addPatchSources(sources, in.Study, r.Patch)
 	}

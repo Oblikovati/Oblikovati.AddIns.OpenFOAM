@@ -192,10 +192,25 @@ func (s *studio) studyViewOf(b *openBook, e studybook.Entry) panels.StudyView {
 	shown.Findings = append(shown.Findings, s.insidePointFindings(b, e)...)
 	shown.MissingViews = s.missingViews(b, e)
 	shown.ViewWarnings = s.viewWarnings(b, e)
+	shown.CanContinue = s.canContinue(b, e)
 	if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
 		shown.Found = b.offer(e)
 	}
 	return shown
+}
+
+func (s *studio) canContinue(b *openBook, e studybook.Entry) bool {
+	if e.Run == nil || e.Run.MeshKey == "" {
+		return false
+	}
+	if e.Run.Outcome != pipeline.Stopped && e.Run.Outcome != pipeline.NotConverged {
+		return false
+	}
+	r, known := b.readingFor(e)
+	if !known {
+		return false
+	}
+	return r.currentMeshKey(e.Study, s.programs.chosenVersion()) == e.Run.MeshKey
 }
 
 func (b *openBook) studyView(e studybook.Entry, cores int) panels.StudyView {

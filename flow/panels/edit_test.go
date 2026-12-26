@@ -40,6 +40,8 @@ func TestApplyChangesOneThing(t *testing.T) {
 		{"cells", " 16", func(e studybook.Entry) bool { return e.Study.Mesh.CellsAcrossOpening == 16 }},
 		{"layers", "0", func(e studybook.Entry) bool { return e.Study.Mesh.Layers == 0 }},
 		{"iterations", "500", func(e studybook.Entry) bool { return e.Study.Stop.MaxIterations == 500 }},
+		{"velocityRelaxation", "0.7", func(e studybook.Entry) bool { return e.Study.Stop.VelocityRelaxation == 0.7 }},
+		{"velocityRelaxation", "  ", func(e studybook.Entry) bool { return e.Study.Stop.VelocityRelaxation == 0 }},
 		{"value:inlet", "2.", func(e studybook.Entry) bool {
 			return e.Study.Conditions[0].Value == study.Quantity{Value: 2, Unit: "l/min"}
 		}},

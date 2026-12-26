@@ -45,6 +45,7 @@ var flowCommands = []flowCommand{
 	{panels.CommandRemoveLocalMesh, "Remove local size", "Remove the selected local mesh size", "Mesh", false, failedRemoveLocalMesh, (*studio).removeLocalMesh},
 	{panels.CommandRunRefusedMesh, "Run with this mesh", "Permit the refused mesh and run the study", "", false, failedSolve, (*studio).askRunRefusedMesh},
 	{panels.CommandSolve, "Solve", "Run the selected study", "Solve", false, failedSolve, (*studio).solve},
+	{panels.CommandContinue, "Continue", "Continue the last run without re-meshing", "Solve", false, failedSolve, (*studio).continueRun},
 	{panels.CommandStop, "Stop", "Stop the run and keep its results", "Solve", false, failedStop, (*studio).stop},
 	{panels.CommandStopOther, "Stop the other run", "Stop the run of a closed document and keep its results", "", false, failedStop, (*studio).stopOther},
 	{panels.CommandShowCause, "Show the cause", "Select what the last run names as its cause", "", false, failedShow, (*studio).showCause},

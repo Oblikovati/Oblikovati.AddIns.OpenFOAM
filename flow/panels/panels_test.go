@@ -297,11 +297,11 @@ func TestEachFindingHasATextForTheUser(t *testing.T) {
 
 func TestEachRangeHasATextForTheUser(t *testing.T) {
 	s := readyStudy()
-	s.Entry.Study.Mesh, s.Entry.Study.Stop = study.MeshRequest{Layers: -1, SurfaceLevel: -1}, study.StopRules{}
+	s.Entry.Study.Mesh, s.Entry.Study.Stop = study.MeshRequest{Layers: -1, SurfaceLevel: -1}, study.StopRules{VelocityRelaxation: 2}
 	s.Findings = study.Check(s.Entry.Study)
 	text := controlOf(t, panels.Inspector(viewOf(s)).Controls, "state").Text
-	if len(s.Findings) != 9 || len(strings.Split(text, "\n")) != 9 || strings.Contains(text, "is not correct") {
-		t.Errorf("got %d findings and the text %s, want 9 different lines", len(s.Findings), text)
+	if len(s.Findings) != 10 || len(strings.Split(text, "\n")) != 10 || strings.Contains(text, "is not correct") {
+		t.Errorf("got %d findings and the text %s, want 10 different lines", len(s.Findings), text)
 	}
 }
 
