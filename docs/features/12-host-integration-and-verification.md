@@ -31,7 +31,7 @@
 - Unit tests run without OpenFOAM and without the network. Solver tests have the build tag `solvers` and run for each version in the window.
 - Each physics model has an analytic case or a published case before a user can select it: laminar pipe (M1), turbulent flat plate and pipe friction (M2), heated channel (M4), rotating cylinder (M5).
 - The documentation shows, for each case: expected value, obtained value, mesh, and version.
-- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-26, both limits were kept: `make cover` gives 96.9 % of the statements of `./flow/...` and 90.8 % of `./tools/...`, and `make dup` finds 0.31 % duplicated lines in all Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
+- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-26 after plan 2b, both limits were kept: `make cover` gives 94.5 % of the statements of `./flow/...` and 90.8 % of `./tools/...`, and `make dup` finds 0.66 % duplicated lines in all 480 Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
 
 ---
 
@@ -51,7 +51,7 @@ The analysis found no gap in the API contract v0.171.0 for M1 and M2. Flow now u
 |---|---|---|---|
 | `rust` | a4ffb8f23 | 0.171 | yes |
 | `fix/issues-from-4377`, the open pull request Oblikovati #4444 into `rust` | c888ad071 | 0.172 | yes |
-| `next/preview` | 1990da9f1 | 0.172 | no |
+| `next/preview` | b1eabb2b1 | 0.172 | no |
 | `next/live` | 1347f4f67 | 0.172 | no |
 
 **The merge of #4444 gives `rust` all items of the next table.** We checked this for commit 4c82ec27a of that branch.
@@ -98,13 +98,15 @@ We saw these gaps with a build of commit 2c4865d44 or in the source. The source 
 
 #### Gaps of MCPBridge
 
-These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0. They are important for F12.4 and F10.5.
+These gaps are in `Oblikovati.AddIns.MCPBridge` 0.4.0 (commit `53f0647`, 723 tools). They are important for F12.4 and F10.5.
 
 | Gap | Issue |
 |---|---|
-| `capture_window` and `capture_viewport` report a failure although the picture is there. The tool accepts only a file that is newer than the answer (`bridge/viewport.go`) | no issue yet |
 | No tool presses **OK** in a task panel | no issue yet |
+| No tool drags a manipulator handle in the viewport (`manipulators_set` and `manipulators_remove` exist, but no drag action) | no issue yet |
 | `addins_call_automation` refuses a JSON object as `args` | MCPBridge#112 has the same cause: the schema comes from the Go fields, and `args` is a `json.RawMessage`. Its list of tools does not have this one. MCPBridge#113 is about the same methods |
+
+In an earlier build of MCPBridge 0.4.0, `capture_window` and `capture_viewport` reported a failure although the picture was written; with commit `53f0647`, `capture_window` succeeded without error.
 
 ---
 

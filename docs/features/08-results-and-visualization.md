@@ -16,7 +16,7 @@
 - The legend shows quantity, unit, range, study name, and outcome. A stale, stopped, or not converged result has this word in the legend, and so has a result that the add-in checks or could not check.
 - When the pressures differ by less than 1 % of their size, for example by 1 Pa at 101325 Pa, the legend shows the differences from the reference pressure, and its title names this pressure.
 - Colormaps: `obk.viridis` for magnitudes, `obk.plasma` for temperature, `obk.coolwarm` for signed values with the center at zero or at the reference.
-- A result is in the overlay lane of the view ([ADR-0015](../adr/0015-results-in-the-overlay-lane.md)). The add-in reduces a surface above the budget of 50,000 triangles ([ADR-0016](../adr/0016-budget-of-50000-triangles.md)) and says so. Numbers in the report always come from the complete data.
+- A result is in the overlay lane of the view ([ADR-0015](../adr/0015-results-in-the-overlay-lane.md)). The add-in keeps all visible layers together within the budget of 50,000 triangles and line segments ([ADR-0016](../adr/0016-budget-of-50000-triangles.md), [ADR-0018](../adr/0018-views-in-the-book-and-samples-by-stock-programs.md)) and says **reduced** in the legend when it reduces them. Numbers in the report always come from the complete data.
 
 ---
 
@@ -29,8 +29,8 @@
 
 ### Functional Requirements and Acceptance Criteria
 
-- A new plane or streamline set runs `postProcess` on the last time. It does not run the solver again.
-- The plane follows a manipulator. Sampling starts when the user releases it. The old plane stays until the new one is ready.
+- A new plane or streamline set runs stock OpenFOAM post-processing on the last time (`postProcess` for pressure and velocity, `simpleFoam -postProcess` for wall shear stress and forces; [ADR-0018](../adr/0018-views-in-the-book-and-samples-by-stock-programs.md)). It does not run the solver again.
+- The plane follows a manipulator and supports an optional cube limit so a plane in one branch does not touch an opening in a different branch. Sampling starts when the user releases the handle. The old plane stays until the new one is ready.
 - Streamline seeds come from a patch, a line, or a point. A set with no line that has a length gives a message and not an empty view.
 - The function object files are generated with all mandatory entries and with the list of fields to load.
 

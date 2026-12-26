@@ -98,9 +98,9 @@ func ShearStressPa(kinematic, densityKgM3 float64) float64
 - With `FieldShear`, the file has a function `wallShearStress` with `writeFields false` **before** the `surfaces` function, and the step is `simpleFoam -postProcess -dict <file> -fields (p U phi) -latestTime` on one rank.
 - A request with `FieldShear` and a plane or a streamline set is refused: the field is only on walls.
 
-- [ ] **Step 1:** Failing tests: `TestShearComesBeforeTheSurfaces` (order and `writeFields false` in the text), `TestShearNeedsTheSolverProgram` (exact argument list), `TestShearOnAPlaneIsRefused`, `TestPressureStillUsesPostProcess` (the file of an old request is equal to the byte), `TestShearSampleChangesNoTimeFolder` (fake runner).
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Solver test `TestWallShearStressOfThePipe` on v2606 and v2612: the mean between 45 and 55 mm is within 5 % of **1.5971e-3 Pa** (density × 6.4e-4 m/s² × diameter / 4). Commit.
+- [x] **Step 1:** Failing tests: `TestShearComesBeforeTheSurfaces` (order and `writeFields false` in the text), `TestShearNeedsTheSolverProgram` (exact argument list), `TestShearOnAPlaneIsRefused`, `TestPressureStillUsesPostProcess` (the file of an old request is equal to the byte), `TestShearSampleChangesNoTimeFolder` (fake runner).
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Solver test `TestWallShearStressOfThePipe` on v2606 and v2612: the mean between 45 and 55 mm is within 5 % of **1.5971e-3 Pa** (density × 6.4e-4 m/s² × diameter / 4). Commit.
 
 ### Task 2: Views in the Book, and One Picture for All of Them
 
@@ -148,8 +148,8 @@ func ViewRow(studyID, viewID string) string // "study/<ID>/results/<viewID>"
 - `ViewValues` go into the document with the run, so a probe and a force have their values after save and open. A new run replaces them. Both the comparison of a picture with its run (`isOf` in `display.go`) and the check for a saved result (`isSaved` in `runs.go`) ignore `ViewValues`.
 - The glossary gets **View**, **Section**, **Streamline Set**, **Probe**, and **Force Group** before the first type gets its name.
 - ADR-0018 records two decisions: views are beside the study and change no digest, and shear stress and forces come from the solver program in its post-processing mode and not from the run.
-- [ ] **Step 1:** Failing tests: `TestViewsDoNotChangeTheDigest`, `TestBookWithoutViewsStaysValid`, `TestCopyOfAStudyHasItsViews`, `TestIDOfARemovedViewIsNotUsedAgain`, `TestValuesOfTheViewsStayAfterSaveAndOpen`, `TestNewViewValueKeepsThePicture`, `TestViewValuesDoNotOfferDiskResultAgain`, `TestOneRangeForAllLayers`, `TestLegibleUsesCombinedRange`, `TestBudgetIsSharedInProportion`, `TestSmallLayerKeepsAMinimumShare`, `TestChangeToVelocityStartsNoProgram`, `TestShearHidesTheSections`, `TestNewRunReplacesAllViewsTogether` (one of two samples is late: the picture has only the old run until both are there), `TestViewOfARemovedOpeningIsMissing` (the other view stays, and `study.Check` has no finding), `TestPictureOfThePressureIsAsBefore` (golden file of plan 2a).
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS. **Step 5:** `TestPressureOnTheWalls` in `livetest/` still passes. Commit.
+- [x] **Step 1:** Failing tests: `TestViewsDoNotChangeTheDigest`, `TestBookWithoutViewsStaysValid`, `TestCopyOfAStudyHasItsViews`, `TestIDOfARemovedViewIsNotUsedAgain`, `TestValuesOfTheViewsStayAfterSaveAndOpen`, `TestNewViewValueKeepsThePicture`, `TestViewValuesDoNotOfferDiskResultAgain`, `TestOneRangeForAllLayers`, `TestLegibleUsesCombinedRange`, `TestBudgetIsSharedInProportion`, `TestSmallLayerKeepsAMinimumShare`, `TestChangeToVelocityStartsNoProgram`, `TestShearHidesTheSections`, `TestNewRunReplacesAllViewsTogether` (one of two samples is late: the picture has only the old run until both are there), `TestViewOfARemovedOpeningIsMissing` (the other view stays, and `study.Check` has no finding), `TestPictureOfThePressureIsAsBefore` (golden file of plan 2a).
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS. **Step 5:** `TestPressureOnTheWalls` in `livetest/` still passes. Commit.
 
 ### Task 3: A Section with a Limit
 
@@ -160,9 +160,9 @@ func ViewRow(studyID, viewID string) string // "study/<ID>/results/<viewID>"
 - Produces: `PlaneSample` gets `SizeM float64`: the side of a cube around `Origin` that limits the section, or 0 for no limit. `func TeeSnapshot(diameterM, outerM, lengthM, branchM float64, segments int) domain.Snapshot` in `flowtest`. `flowcase sample -plane NAME:X,Y,Z:NX,NY,NZ[:SIZE]`.
 - An opening makes a plane unusable only when its corners are within one cell of the plane **and** the cube, larger by one cell on each side, touches the box of these corners. A plane in the opening of one branch is thus permitted in a different branch.
 - A `SizeM` below one surface cell, NaN, or infinite is refused with the size of the cell.
-- [ ] **Step 1:** Failing tests: `TestLimitedPlaneHasBounds` (exact text for a cube of 40 mm), `TestPlaneWithoutALimitIsAsBefore` (equal bytes), `TestLimitedPlaneIgnoresAFarOpening`, `TestLimitedPlaneStillRefusesItsOwnOpening`, `TestSmallLimitIsRefused`, `TestTeeIsClosed`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Solver test `TestSectionBesideAnOpeningOfADifferentBranch` on both versions: the plane of the end of the branch cuts only the main pipe. Without a limit it is refused; with a limit the area is within 2 % of the section of the main pipe. Commit.
+- [x] **Step 1:** Failing tests: `TestLimitedPlaneHasBounds` (exact text for a cube of 40 mm), `TestPlaneWithoutALimitIsAsBefore` (equal bytes), `TestLimitedPlaneIgnoresAFarOpening`, `TestLimitedPlaneStillRefusesItsOwnOpening`, `TestSmallLimitIsRefused`, `TestTeeIsClosed`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Solver test `TestSectionBesideAnOpeningOfADifferentBranch` on both versions: the plane of the end of the branch cuts only the main pipe. Without a limit it is refused; with a limit the area is within 2 % of the section of the main pipe. Commit.
 
 ### Task 4: Move a Section in the View
 
@@ -191,9 +191,9 @@ func (d *Desk) DragHandle(group, handle string, steps ...domain.Point) // start,
 - The selected section has one handle: group `flow.section`, handle `position`, `Direction` = the normal. Only the event with the phase `end` starts a sample, and it ends the sample of an earlier position. The host moves the point only along the direction, and it can snap to a work point.
 - When the sample is refused or finds no fluid, the section keeps its earlier place in the book, the message tells the reason, and the handle is set again at the earlier place.
 - The handle goes away with the selection, with a different document, with **Finish Flow**, with **Hide results**, with **Show mesh**, and when the quantity changes to **Wall shear stress** (which hides sections). The host refuses the removal of an unknown group, so Flow removes only a group that it has set. `hosttest/gizmos.go` tracks handles for each document and mirrors this refusal.
-- [ ] **Step 1:** Failing tests: `TestNewSectionIsInTheMiddle`, `TestOnlyTheEndOfADragStartsASample`, `TestSecondDragEndsTheFirstSample`, `TestDragOutOfTheFluidGoesBack`, `TestHandleGoesWithTheSelection`, `TestHandleGoesAtFinish`, `TestPositionInThePanelMovesTheHandle`, `TestDirectionOfAnOpening`, `TestSectionStaysAfterSaveAndOpen`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Live test `TestDragASection` with the real mouse: a section of the solved pipe, dragged by its handle. The legend says **Velocity**, the largest velocity is within 5 % of 4 mm/s, and the window never stops for more than 1 s. Pictures: `section`, `section-moved`. Commit.
+- [x] **Step 1:** Failing tests: `TestNewSectionIsInTheMiddle`, `TestOnlyTheEndOfADragStartsASample`, `TestSecondDragEndsTheFirstSample`, `TestDragOutOfTheFluidGoesBack`, `TestHandleGoesWithTheSelection`, `TestHandleGoesAtFinish`, `TestPositionInThePanelMovesTheHandle`, `TestDirectionOfAnOpening`, `TestSectionStaysAfterSaveAndOpen`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Live test `TestDragASection` with the real mouse: a section of the solved pipe, dragged by its handle. The legend says **Velocity**, the largest velocity is within 5 % of 4 mm/s, and the window never stops for more than 1 s. Pictures: `section`, `section-moved`. Commit.
 
 ### Task 5: Streamlines
 
@@ -229,9 +229,9 @@ func (d *Desk) ClickGraphic(client, node string, at domain.Point) // centimetres
 - Commands `Flow.AddStreamlines` (from the selected opening, 40 points) and `Flow.AddStreamPoint` (one click on a section: a point; a second click before **OK**: a line with 20 points). The click uses `interaction.beginPick` with `accepts: ["clientGraphics"]`, and a click on a node that is no section gives a message. Starting a new pick tool ends any active pick tool first, and `events.go` routes each pick ID and task panel ID.
 - A line outside the fluid gives the warning "N of M start points are not in the fluid". It comes from the number of tracks, because each point in the fluid gives two. A set without a track gives a message and no empty view.
 - Lines are a primitive `lines` with one value for each point. `ReduceLines` is deterministic. When `budget < len(p.Lines)`, it drops whole lines evenly so each kept line still keeps both ends and the total stays in the budget. The warning about cut lines of plan 1 goes to the panel of the set.
-- [ ] **Step 1:** Failing tests: `TestSeedsOnALine` (exact text), `TestSeedAtAPoint`, `TestStreamlinesNeedOneStart` (0 and 2 starts are refused), `TestPatchSeedsAreAsBefore` (equal bytes), `TestPointsOutsideTheFluidAreCounted`, `TestSetWithoutATrackIsAMessage`, `TestReducedLinesKeepTheirEnds`, `TestClickOnASectionMakesAStart`, `TestClickOnTheWallIsRefused`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Solver test `TestStreamlinesFromALineAndAPoint` on both versions: a point on the axis at 50 mm gives two tracks of 50 mm within 2 %; a line from -4 mm to 20 mm across the pipe with 5 points gives tracks for the 2 points in the fluid and the warning "3 of 5". Live picture `streamlines`. Commit.
+- [x] **Step 1:** Failing tests: `TestSeedsOnALine` (exact text), `TestSeedAtAPoint`, `TestStreamlinesNeedOneStart` (0 and 2 starts are refused), `TestPatchSeedsAreAsBefore` (equal bytes), `TestPointsOutsideTheFluidAreCounted`, `TestSetWithoutATrackIsAMessage`, `TestReducedLinesKeepTheirEnds`, `TestClickOnASectionMakesAStart`, `TestClickOnTheWallIsRefused`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Solver test `TestStreamlinesFromALineAndAPoint` on both versions: a point on the axis at 50 mm gives two tracks of 50 mm within 2 %; a line from -4 mm to 20 mm across the pipe with 5 points gives tracks for the 2 points in the fluid and the warning "3 of 5". Live picture `streamlines`. Commit.
 
 ### Task 6: Probes
 
@@ -258,9 +258,9 @@ func ReadAt(layer Layer, at domain.Point) (Reading, bool) // at is in metres (se
 - Command `Flow.AddProbe` (**Read a value**). A click on a wall, a section, or a line shows the value at the nearest point of the **complete** sample, and not of the reduced picture, with the distance to it. No value is interpolated or extrapolated. **Keep** makes a named probe.
 - A kept probe adds one row in the table of the results for each quantity that applies (`pressure` and `speed` in the fluid; also `shear` on a wall), with its outcome and its freshness. The definition is "`<quantity>` at the sample point nearest to (x, y, z) mm, d mm away". When a probe is kept on a wall (or after a new run with a wall probe), Flow also samples `wallShearStress` on the walls if not already cached for that run so its shear value is always present.
 - After a new run, a probe on a wall uses the sample of the walls. A probe in the fluid uses a section through its point with a limit of 4 surface cells, so it does not depend on a section that the user moves or removes. A probe whose nearest point is more than 2 surface cells away has no value and says "not in the fluid".
-- [ ] **Step 1:** Failing tests: `TestReadAtGivesTheNearestPoint`, `TestReadAtUsesTheCompleteSample` (a reduced layer gives the same number), `TestProbeStaysWhenItsSectionMoves`, `TestProbeOutsideTheFluidHasNoValue`, `TestKeptProbeIsStaleAfterAChange`, `TestProbeOnShearIsOnlyOnAWall`, `TestClickOnThePartIsRefused`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Live test `TestReadAValue`: a click on the axis in the middle section of the pipe gives a velocity within 5 % of 4 mm/s, and the kept probe has a value after a second run. Picture `probe`. Commit.
+- [x] **Step 1:** Failing tests: `TestReadAtGivesTheNearestPoint`, `TestReadAtUsesTheCompleteSample` (a reduced layer gives the same number), `TestProbeStaysWhenItsSectionMoves`, `TestProbeOutsideTheFluidHasNoValue`, `TestKeptProbeIsStaleAfterAChange`, `TestProbeOnShearIsOnlyOnAWall`, `TestClickOnThePartIsRefused`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Live test `TestReadAValue`: a click on the axis in the middle section of the pipe gives a velocity within 5 % of 4 mm/s, and the kept probe has a value after a second run. Picture `probe`. Commit.
 
 ### Task 7: Forces on a Group of Faces
 
@@ -294,9 +294,9 @@ type ForceGroup struct {
 - The table has 6 rows for each group: force along the axis and moment about it, each as total, pressure part, and viscous part, in N and N·m. The definition is "force of the fluid on `<faces>` along `<axis>`; the pressure part uses pressures relative to the reference pressure of `<value>`". The forces are calculated after each run and after a change of the group.
 - A click on a row of the table (`ControlId: "values"`) shows the definition of its value below the table. This is for all values, also those of plan 2a. It is view state only: it does not go through `panels.Apply`, does not save the document, and works on a read-only document.
 - `Engine.Forces` checks `s.Digest() == solved.StudyDigest` like `TakeSamples` and uses distinct function-object names (`flowForce_<digest>_<name>`) so it never collides with `wallForce` of `controlDict`. A face that has no patch in the mesh is refused by its name: OpenFOAM ignores it without a message.
-- [ ] **Step 1:** Failing tests: `TestForceFileNamesTheGroups` (exact text), `TestDryFaceInAForceGroupIsRefused`, `TestMomentAboutAParallelAxis` (F = (2, 0, 0) N, M = 0, axis Z through (0, 1, 0) m gives +2 N·m), `TestPressurePartNamesTheReference`, `TestReferenceOf1BarDoesNotChangeTheForce` (two reports, 0 Pa and 1 bar), `TestAxisChangeStartsNoProgram`, `TestAxisOfARoundFace`, `TestRowShowsItsDefinition`, `TestForceOfAStaleRunIsStale`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Solver test `TestForceOnTheBore` on both versions: the force along X is within 5 % of the pressure drop times the section of the pipe, more than 99 % of it is viscous, and the moment about Z through (0, −10 mm, 0) is within 1 % of 0.01 m times the force along X, with its sign negative. Commit.
+- [x] **Step 1:** Failing tests: `TestForceFileNamesTheGroups` (exact text), `TestDryFaceInAForceGroupIsRefused`, `TestMomentAboutAParallelAxis` (F = (2, 0, 0) N, M = 0, axis Z through (0, 1, 0) m gives +2 N·m), `TestPressurePartNamesTheReference`, `TestReferenceOf1BarDoesNotChangeTheForce` (two reports, 0 Pa and 1 bar), `TestAxisChangeStartsNoProgram`, `TestAxisOfARoundFace`, `TestRowShowsItsDefinition`, `TestForceOfAStaleRunIsStale`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Solver test `TestForceOnTheBore` on both versions: the force along X is within 5 % of the pressure drop times the section of the pipe, more than 99 % of it is viscous, and the moment about Z through (0, −10 mm, 0) is within 1 % of 0.01 m times the force along X, with its sign negative. Commit.
 
 ### Task 8: Mesh Quality, Mesh View, and a Refused Mesh
 
@@ -332,9 +332,9 @@ func (e Engine) MeshView(ctx context.Context, studyID string, section *casegen.P
 - **A reduced mesh would be wrong.** Above 50,000 edges, the view shows the 50,000 edges nearest to the position of the section, or to the first bad face, and the panel says "part of the mesh".
 - After a mesh that `checkMesh` refuses, the panel has **Show bad faces** and **Run with this mesh**. The second asks with a prompt that has the failed checks (generalize `s.questions` and `promptAnswered` beyond study deletion). **Yes** writes `Run.MeshKey` into `study.Mesh.RefusedMesh` and starts the run. A change of the mesh, of the part (including feature edges), or of the version gives a different key, so the question comes again.
 - A run with a permitted mesh has the warning "checkMesh does not accept the mesh, and the user permitted this run", and the legend has the word `bad mesh`. ADR-0019 records this decision.
-- [ ] **Step 1:** Failing tests: `TestMeshNumbersOfTheLog` (logs of both versions, with 100.824 and 2.54558), `TestEdgesOfAPolygonAreThereOneTime`, `TestEachBadSetIsRead`, `TestLeakPathIsNoBadSet`, `TestRefusedMeshRunsWithItsKey`, `TestKeyChangesWithTheMesh`, `TestKeyStaysWithTheSpeed` (a different inlet speed needs no new question), `TestLegendSaysBadMesh`, `TestLargeMeshShowsTheNearestEdges`, `TestMeshHidesTheResult`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Solver test `TestBadFacesAreAtTheirPlace` on both versions: the test moves the mesh point nearest to (50, 0, 0) mm by (2, 1.2, 0) mm and starts `checkMesh` again. The set `nonOrthoFaces` has a face less than 3 mm from this point, and `MeshView` works without a solution. Live test `TestShowTheMesh`, picture `mesh`. Commit.
+- [x] **Step 1:** Failing tests: `TestMeshNumbersOfTheLog` (logs of both versions, with 100.824 and 2.54558), `TestEdgesOfAPolygonAreThereOneTime`, `TestEachBadSetIsRead`, `TestLeakPathIsNoBadSet`, `TestRefusedMeshRunsWithItsKey`, `TestKeyChangesWithTheMesh`, `TestKeyStaysWithTheSpeed` (a different inlet speed needs no new question), `TestLegendSaysBadMesh`, `TestLargeMeshShowsTheNearestEdges`, `TestMeshHidesTheResult`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Solver test `TestBadFacesAreAtTheirPlace` on both versions: the test moves the mesh point nearest to (50, 0, 0) mm by (2, 1.2, 0) mm and starts `checkMesh` again. The set `nonOrthoFaces` has a face less than 3 mm from this point, and `MeshView` works without a solution. Live test `TestShowTheMesh`, picture `mesh`. Commit.
 
 ### Task 9: The Way Out of the Domain
 
@@ -345,16 +345,16 @@ func (e Engine) MeshView(ctx context.Context, studyID string, section *casegen.P
 - Produces: `func FindLeakPath(storeRoot, studyID string) (vtp.PolyData, error)` in `flow/pipeline`; `func Leak(path vtp.PolyData) wire.SetClientGraphicsArgs` in `flow/picture` (client `flow.leak`, registered in `drawings` of `marks.go`, lane `overlay`, a line of 3 pixels in the color of an error, a point at each end, and the label "Leak").
 - After a run whose reason starts with `leak`, the path shows by itself for the selected study. Two buttons below the callout, **Add inlet** and **Add outlet**, start the tool of plan 2a. The path goes away with the next run, a new opening, a different study, and **Finish Flow**.
 - The path is that of the last run. When the part or the study changed after it, the callout says **Stale**.
-- [ ] **Step 1:** Failing tests: `TestLeakPathShowsAfterTheRun`, `TestAddOutletFromTheLeak`, `TestLeakPathGoesWithTheNextRun`, `TestLeakOfADamagedFileIsAMessage`, `TestLeakIsInCentimetres`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
-- [ ] **Step 5:** Live test `TestLeakShowsTheOpenEnd`: a pipe with only an inlet. The run is **Failed**, the path goes through the open end, and a click on **Add outlet** and on the end face repairs the study. Picture `leak`. Commit.
+- [x] **Step 1:** Failing tests: `TestLeakPathShowsAfterTheRun`, `TestAddOutletFromTheLeak`, `TestLeakPathGoesWithTheNextRun`, `TestLeakOfADamagedFileIsAMessage`, `TestLeakIsInCentimetres`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` PASS.
+- [x] **Step 5:** Live test `TestLeakShowsTheOpenEnd`: a pipe with only an inlet. The run is **Failed**, the path goes through the open end, and a click on **Add outlet** and on the end face repairs the study. Picture `leak`. Commit.
 
 ### Task 10: Live Certification and Documents
 
 **Files:** Create: `livetest/results_test.go`; Modify: `docs/verification/{workbench,laminar-pipe}.md`, `README.md`, `AGENTS.md`, `GLOSSARY.md`, `docs/features/{INDEX,03-flow-domain-and-patches,06-meshing,08-results-and-visualization,12-host-integration-and-verification}.md`, the roadmap.
 
-- [ ] **Step 1:** `TestFromAPressureDropToAForce`: a solved pipe, then a section, streamlines, a probe, and a force, then save, close, and open. The list of the views and all values are there again and are fresh, and **Show results** gives the same picture.
-- [ ] **Step 2:** `TestManyViewsStayQuick`: the wall of 128,664 triangles, 3 sections, and 100 streamlines. The view has 50,000 items or fewer, the legend says **reduced**, and the window never stops for more than 1 s.
-- [ ] **Step 3:** `make test-solvers` and `make test-live` on v2606 and v2612. Look at each picture in full size, and compare it with the 12-point list of the Design System. Do not change a limit to make a test pass.
-- [ ] **Step 4:** One run through MCPBridge from a solved part to a moved section.
-- [ ] **Step 5:** Update the documents with the state of each story and the measured values. `make gate` PASS. Commit.
+- [x] **Step 1:** `TestFromAPressureDropToAForce`: a solved pipe, then a section, streamlines, a probe, and a force, then save, close, and open. The list of the views and all values are there again and are fresh, and **Show results** gives the same picture.
+- [x] **Step 2:** `TestManyViewsStayQuick`: the wall of 128,664 triangles, 3 sections, and 100 streamlines. The view has 50,000 items or fewer, the legend says **reduced**, and the window never stops for more than 1 s.
+- [x] **Step 3:** `make test-solvers` and `make test-live` on v2606 and v2612. Look at each picture in full size, and compare it with the 12-point list of the Design System. Do not change a limit to make a test pass.
+- [x] **Step 4:** One run through MCPBridge from a solved part to a moved section.
+- [x] **Step 5:** Update the documents with the state of each story and the measured values. `make gate` PASS. Commit.

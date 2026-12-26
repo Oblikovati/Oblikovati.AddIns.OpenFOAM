@@ -65,7 +65,7 @@
 ### Functional Requirements and Acceptance Criteria
 
 - The add-in proposes the inside point from a lid and proves that the point is not in the solid. The user can move the point.
-- The case also has a point outside the domain. If the mesher finds a path between the two points, the stage ends as **Failed (leak)**. The viewport shows the leak path, and the panel offers **Add opening**.
+- The case also has a point outside the domain. If the mesher finds a path between the two points, the stage ends as **Failed (leak)**. The viewport shows the leak path, and the panel offers **Add inlet** and **Add outlet**.
 - The leak test uses the detection in `snappyHexMesh`. The add-in does not make a second one.
 
 ---
