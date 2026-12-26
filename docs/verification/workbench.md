@@ -129,7 +129,7 @@ Two runs drove the workflow with `Oblikovati.AddIns.MCPBridge` 0.4.0 on v2606. T
 |---|---|---|
 | 1. Tier declaration | Passed | The manifest has `workbench`. Flow has one browser pane, one inspector, one monitor, and one task panel |
 | 2. Quiet cold start | Passed | `TestAddInStartsQuietly` |
-| 3. Explicit command placement | Partly, host | Each command has `PlacementRibbon`. The window draws no command of an add-in in the ribbon ([ADR-0014](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)) |
+| 3. Explicit command placement | Partly, host | Each command has `PlacementRibbon`, or `PlacementPanelAction` when only a button of a panel starts it. The window draws no command of an add-in in the ribbon ([ADR-0014](../adr/0014-enter-the-workbench-from-the-menu-of-the-part.md)) |
 | 4. Continuity between documents | Partly, host | One set of command IDs, only for parts, because Flow works on a part. The ribbon does not show them |
 | 5. Parallel environment | Failed, host | Flow registers the environment with **Finish Flow**. The window draws no gallery, no teal bar, and no Finish button. **Finish Flow** is in the header of the inspector. The layout from before comes back (`TestOpenAndFinishWithTheMouse`) |
 | 6. Docking and recovery | Partly, host | One pane at each side: 45 % of the width (351 and 294 of 1440 pixels) and 33 % of the height (300 of 900 pixels). **View ▸ User Interface** lists no panel of an add-in. **Open Flow workbench** shows a closed panel again (`TestOpenShowsAHiddenInspectorAgain`) |
@@ -138,7 +138,7 @@ Two runs drove the workflow with `Oblikovati.AddIns.MCPBridge` 0.4.0 on v2606. T
 | 9. Controls and tree | Partly | Lists, segments, and badges of the host are there. The tree has no eye symbols: **Hide pressure** is a button. A pick starts with a command, and not with a `PanelReferencePicker` |
 | 10. Native 2D views | Passed | The residuals are a `PanelPlot` (picture `running`) |
 | 11. Legends and safe zones | Partly | The result has a legend with `obk.viridis` or `obk.coolwarm` at the upper left, away from the ViewCube and the triad. The arrows have color roles of the host and not fixed colors. They are at the part, so they can go behind the navigation bar or across the triad (picture `stale`) |
-| 12. Icons and clean runtime | Partly, host | The icons are SVG 1.1 without text. Host calls run on workers. The studies are in an interest record, because the desktop does not save attributes ([ADR-0013](../adr/0013-studies-in-a-document-interest-record.md), `TestAttributesAreStillNotSaved`) |
+| 12. Icons and clean runtime | Partly, host | The icons are SVG 1.1 without text, with a body layer and an accent layer (`TestIconsHaveTheTwoLayers`). Host calls run on workers. The studies are in an interest record, because the desktop does not save attributes ([ADR-0013](../adr/0013-studies-in-a-document-interest-record.md), `TestAttributesAreStillNotSaved`) |
 
 ## Defects of the Desktop
 

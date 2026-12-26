@@ -1,7 +1,7 @@
 {
  "id": "flow.monitor",
  "title": "Flow run",
- "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\"><rect class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\" x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/><path class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></svg>",
+ "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Flow</title><desc>A part with the flow through it.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></g></svg>",
  "dock": 3,
  "placement": {
   "slot": 3,

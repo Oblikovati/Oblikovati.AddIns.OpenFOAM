@@ -266,7 +266,7 @@ func TestIconFollowsTheDesignSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for text, want := range map[string]bool{`viewBox="0 0 32 32"`: true, `version="1.1"`: true, "<text": false, "<image": false, "href": false} {
+	for text, want := range map[string]bool{`viewBox="0 0 32 32"`: true, `version="1.1"`: true, `role="img"`: true, "<text": false, "<image": false, "href": false} {
 		if got := bytes.Contains(icon, []byte(text)); got != want {
 			t.Errorf("the icon has %q: %v, want %v", text, got, want)
 		}
