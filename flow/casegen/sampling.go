@@ -20,11 +20,14 @@ import (
 )
 
 // PlaneSample is a section through the fluid. Origin is a point of the plane in
-// metres. Only the direction of Normal counts, and not its length. A plane must cut
-// the fluid. One that lies in an opening, or less than one cell from it, is refused.
+// metres. Only the direction of Normal counts, and not its length. SizeM is the side
+// of a cube around Origin in metres that limits the section, or 0 for no limit. A
+// plane must cut the fluid. One that lies in an opening, or less than one cell from
+// it, is refused unless its limit cube stays more than one cell away from that opening.
 type PlaneSample struct {
 	Name           string
 	Origin, Normal domain.Point
+	SizeM          float64
 }
 
 // StreamlineSample is a set of streamlines from Count points on an opening. Each
@@ -189,13 +192,18 @@ func surfaces(req SampleRequest, mesh SampledMesh) foamdict.Dict {
 }
 
 func section(p PlaneSample) foamdict.Dict {
-	return entryType("cuttingPlane").
+	d := entryType("cuttingPlane").
 		With("planeType", foamdict.Word("pointAndNormal")).
 		With("pointAndNormalDict", foamdict.Dict{}.
 			With("point", foamdict.Vector(withoutNegativeZero(p.Origin))).
 			With("normal", foamdict.Vector(direction(p.Normal)))).
 		With("interpolate", foamdict.Switch(true)).
 		With("regularise", foamdict.Switch(false))
+	if p.SizeM > 0 {
+		low, high := planeBox(p)
+		d = d.With("bounds", foamdict.Sequence{foamdict.Vector(low), foamdict.Vector(high)})
+	}
+	return d
 }
 
 // direction gives a normal whose largest component is 1. OpenFOAM refuses a very

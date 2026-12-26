@@ -18,11 +18,11 @@ type planeFlag struct{ planes []casegen.PlaneSample }
 // String is empty, because the flag has no standard value.
 func (f *planeFlag) String() string { return "" }
 
-// Set adds a plane: mid:0.05,0,0:1,0,0
+// Set adds a plane: mid:0.05,0,0:1,0,0 or mid:0.05,0,0:1,0,0:0.04
 func (f *planeFlag) Set(value string) error {
 	parts := strings.Split(value, ":")
-	if len(parts) != 3 {
-		return fmt.Errorf("plane %q: expected NAME:X,Y,Z:NX,NY,NZ", value)
+	if len(parts) != 3 && len(parts) != 4 {
+		return fmt.Errorf("plane %q: expected NAME:X,Y,Z:NX,NY,NZ[:SIZE]", value)
 	}
 	origin, err := parsePoint(parts[1])
 	if err != nil {
@@ -32,8 +32,23 @@ func (f *planeFlag) Set(value string) error {
 	if err != nil {
 		return err
 	}
-	f.planes = append(f.planes, casegen.PlaneSample{Name: parts[0], Origin: origin, Normal: normal})
+	sizeM, err := parseOptionalSize(value, parts)
+	if err != nil {
+		return err
+	}
+	f.planes = append(f.planes, casegen.PlaneSample{Name: parts[0], Origin: origin, Normal: normal, SizeM: sizeM})
 	return nil
+}
+
+func parseOptionalSize(value string, parts []string) (float64, error) {
+	if len(parts) < 4 {
+		return 0, nil
+	}
+	size, err := strconv.ParseFloat(parts[3], 64)
+	if err != nil {
+		return 0, fmt.Errorf("plane %q: the limit is %q, expected a length in m such as 0.04", value, parts[3])
+	}
+	return size, nil
 }
 
 func parsePoint(text string) (domain.Point, error) {

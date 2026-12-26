@@ -22,12 +22,15 @@ func checkPlaneNearOpenings(p PlaneSample, mesh SampledMesh) error {
 	if !(mesh.SurfaceCellM > 0) || math.IsInf(mesh.SurfaceCellM, 0) {
 		return fmt.Errorf("the solved case has a surface cell of %g m, expected a length above 0: run the study again", mesh.SurfaceCellM)
 	}
+	if err := checkPlaneBounds(p, mesh); err != nil {
+		return err
+	}
 	for _, id := range mesh.openingIDs() {
 		corners := mesh.Openings[id].Corners
 		if len(corners) == 0 {
 			return fmt.Errorf("the opening %s has 0 corners, expected those of its surface", id)
 		}
-		if farthest(corners, p) < mesh.SurfaceCellM {
+		if farthest(corners, p) < mesh.SurfaceCellM && planeTouchesOpening(p, corners, mesh.SurfaceCellM) {
 			return fmt.Errorf("plane %q with the origin %v m and the normal %v is in the opening %s or less than one cell (%.3g m) from it, expected a plane that is farther inside the fluid",
 				p.Name, p.Origin, p.Normal, id, mesh.SurfaceCellM)
 		}

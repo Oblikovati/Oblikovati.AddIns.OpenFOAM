@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"oblikovati.org/flow/flow/casegen"
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/study"
 )
 
 func TestDividedPipeFacetsAreClosedAndPointOutward(t *testing.T) {
@@ -38,5 +40,32 @@ func TestPipeStudyFitsTheOtherShapes(t *testing.T) {
 	}
 	if _, err := casegen.NewInput(flowtest.PipeStudy(elbow), elbow, 1); err != nil {
 		t.Errorf("elbow: %v", err)
+	}
+}
+
+func TestTeeIsClosed(t *testing.T) {
+	snap := flowtest.TeeSnapshot(0.010, 0.014, 0.100, 0.030, 64)
+	var solid domain.Face
+	for _, f := range snap.Faces {
+		solid = joined(solid, f)
+	}
+	if loops, err := domain.BoundaryLoops(solid); err != nil || len(loops) != 0 {
+		t.Fatalf("got %d loops, %v; want a closed solid", len(loops), err)
+	}
+	if vol := signedVolume(solid); !(vol > 0) {
+		t.Fatalf("got volume %g, want a positive volume", vol)
+	}
+	s := flowtest.PipeStudy(snap)
+	branch := s.AddOpening("end-2", 1)
+	s.Conditions = append(s.Conditions, study.Condition{
+		ID: "branch", Kind: study.ConditionPressureOutlet, Patch: branch,
+		Value: study.Quantity{Value: 0, Unit: "Pa"},
+	})
+	in, err := casegen.NewInput(s, snap, 1)
+	if err != nil {
+		t.Fatalf("tee input refused: %v", err)
+	}
+	if len(in.Surface.Regions) != len(snap.Faces)+3 {
+		t.Errorf("got %d regions, want %d (faces plus 3 openings)", len(in.Surface.Regions), len(snap.Faces)+3)
 	}
 }

@@ -68,7 +68,12 @@ func (t viewTarget) request() casegen.SampleRequest {
 	}
 	switch t.kind {
 	case viewSection:
-		p := casegen.PlaneSample{Name: t.id, Origin: domain.Point(t.section.AtM), Normal: domain.Point(t.section.Normal)}
+		p := casegen.PlaneSample{
+			Name:   t.id,
+			Origin: domain.Point(t.section.AtM),
+			Normal: domain.Point(t.section.Normal),
+			SizeM:  t.section.SizeM,
+		}
 		return casegen.SampleRequest{Planes: []casegen.PlaneSample{p}, Fields: fields}
 	case viewStream:
 		l := casegen.StreamlineSample{Name: t.id, FromPatch: t.stream.Opening, Count: t.stream.Count}

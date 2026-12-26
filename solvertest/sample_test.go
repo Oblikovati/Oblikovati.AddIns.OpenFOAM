@@ -5,11 +5,16 @@
 package solvertest
 
 import (
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
+	"oblikovati.org/flow/flow/flowtest"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/vtp"
 )
 
@@ -86,4 +91,34 @@ func between(shape vtp.PolyData, from, to float64) vtp.PolyData {
 		}
 	}
 	return shape
+}
+
+func TestSectionBesideAnOpeningOfADifferentBranch(t *testing.T) {
+	snap := flowtest.TeeSnapshot(0.010, 0.014, 0.100, 0.030, usualFacets)
+	s := flowtest.PipeStudy(snap)
+	s.ID = "tee-branch"
+	branch := s.AddOpening("end-2", 1)
+	s.Conditions = append(s.Conditions, study.Condition{
+		ID: "branch", Kind: study.ConditionPressureOutlet, Patch: branch,
+		Value: study.Quantity{Value: 0, Unit: "Pa"},
+	})
+	run := flowCase{study: s, snap: snap, ranks: ranksUpTo(4)}.run(t)
+	run.mustBe(t, pipeline.Complete)
+
+	ctx, cancel := testContext(t)
+	defer cancel()
+	req := casegen.SampleRequest{
+		Planes: []casegen.PlaneSample{{Name: "main", Origin: domain.Point{0.070, 0, 0}, Normal: domain.Point{1, 0, 0}}},
+		Fields: []string{casegen.FieldPressure, casegen.FieldVelocity},
+	}
+	var notReady pipeline.NotReadyError
+	if _, err := run.engine.TakeSamples(ctx, run.study, req); !errors.As(err, &notReady) || !strings.Contains(err.Error(), "opening "+string(branch)) {
+		t.Fatalf("got %v without a limit, want NotReadyError naming opening %s", err, branch)
+	}
+	req.Planes[0].SizeM = 0.020
+	samples, err := run.engine.TakeSamples(ctx, run.study, req)
+	if err != nil {
+		t.Fatalf("limited plane failed: %v", err)
+	}
+	checkNear(t, "area of the limited section in the main pipe in m2", samples.Shapes["main"].Area(), wantAreaM2, 0.02)
 }

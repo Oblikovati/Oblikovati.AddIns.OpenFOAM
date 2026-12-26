@@ -4,6 +4,8 @@ package session_test
 
 import (
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -21,8 +23,8 @@ import (
 )
 
 // sampleWithNames configures postProcess and simpleFoam -postProcess to write named views.
-func (b solverBench) sampleWithNames(planes, streams, patches []string) {
-	b.runner.Scripts["postProcess"] = flowtest.SampleScript(planes, streams, patches)
+func (b solverBench) sampleWithNames(planes, patches []string) {
+	b.runner.Scripts["postProcess"] = flowtest.SampleScript(planes, nil, patches)
 }
 
 // entryWithSection has walls and one section at the middle of the pipe.
@@ -72,7 +74,7 @@ func TestViewValuesDoNotOfferDiskResultAgain(t *testing.T) {
 
 func TestChangeToVelocityStartsNoProgram(t *testing.T) {
 	solving(t, func(b solverBench) {
-		b.sampleWithNames([]string{"V0001"}, nil, []string{"walls"})
+		b.sampleWithNames([]string{"V0001"}, []string{"walls"})
 		b.press("Flow.Solve")
 		b.expectTitle("Pressure, Pipe")
 		before := b.samples()
@@ -94,7 +96,7 @@ func TestChangeToVelocityStartsNoProgram(t *testing.T) {
 
 func TestShearHidesTheSections(t *testing.T) {
 	solving(t, func(b solverBench) {
-		b.sampleWithNames([]string{"V0001"}, nil, []string{"walls"})
+		b.sampleWithNames([]string{"V0001"}, []string{"walls"})
 		b.press("Flow.Solve")
 		b.expectTitle("Pressure, Pipe")
 		before, _ := b.desk.Graphics("flow.result")
@@ -122,7 +124,7 @@ func TestShearHidesTheSections(t *testing.T) {
 
 func TestNewRunReplacesAllViewsTogether(t *testing.T) {
 	solving(t, func(b solverBench) {
-		b.sampleWithNames([]string{"V0001"}, nil, []string{"walls"})
+		b.sampleWithNames([]string{"V0001"}, []string{"walls"})
 		b.press("Flow.Solve")
 		b.expectTitle("Pressure, Pipe")
 		firstLegend := b.legend()
@@ -182,6 +184,32 @@ func TestViewOfARemovedOpeningIsMissing(t *testing.T) {
 		}
 		if idx := slices.IndexFunc(b.inspector(), func(c wire.PanelControlSpec) bool { return c.ID == "state" }); idx < 0 || b.inspector()[idx].Title != "Ready" {
 			t.Errorf("study state is not Ready with a missing view")
+		}
+		b.expectQuietLog()
+	}, entry)
+}
+
+func TestLimitedSectionForwardsBounds(t *testing.T) {
+	entry := entryWithSection()
+	entry.Views.Sections[0].AtM = [3]float64{0.04, 0, 0}
+	entry.Views.Sections[0].SizeM = 0.04
+	solving(t, func(b solverBench) {
+		b.sampleWithNames([]string{"V0001"}, []string{"walls"})
+		b.press("Flow.Solve")
+		b.expectTitle("Pressure, Pipe")
+		files, err := filepath.Glob(filepath.Join(b.computer.root, "S1", "system", "flowSample_*"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("got sample files %q, err %v", files, err)
+		}
+		found := false
+		for _, f := range files {
+			raw, readErr := os.ReadFile(f)
+			if readErr == nil && strings.Contains(string(raw), "bounds (0.02 -0.02 -0.02) (0.06 0.02 0.02);") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no sample dictionary contained the bounds for the 40 mm section limit")
 		}
 		b.expectQuietLog()
 	}, entry)
