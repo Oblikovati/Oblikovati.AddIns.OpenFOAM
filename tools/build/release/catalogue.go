@@ -5,6 +5,7 @@ package release
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -59,11 +60,19 @@ func (p Pipeline) Catalogue(ctx context.Context, to Catalogue, dist string) (str
 	return to.sendAll(ctx, address, m.ID, dist)
 }
 
+// upload is one bundle on its way to the catalogue.
+type upload struct {
+	address string
+	name    string // the ID of the add-in
+	target  platform.Platform
+	dist    string // the folder with the bundles
+}
+
 // sendAll tries each platform: one refused bundle must not keep the others from their users.
 func (c Catalogue) sendAll(ctx context.Context, address, name, dist string) (string, error) {
 	var faults []error
 	for _, target := range platform.All() {
-		if err := c.send(ctx, address, name, target, dist); err != nil {
+		if err := c.send(ctx, upload{address, name, target, dist}); err != nil {
 			faults = append(faults, fmt.Errorf("bundle of %s: %w", target.Name, err))
 		}
 	}
@@ -91,8 +100,13 @@ func (p Pipeline) checkPublic(ctx context.Context) error {
 	var answer struct {
 		Private *bool `json:"private"`
 	}
-	if err := p.ask(ctx, &answer, "repos/"+repository); err != nil {
+	address := "repos/" + repository
+	raw, err := p.ask(ctx, address)
+	if err != nil {
 		return err
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return notTheAnswer(address, err)
 	}
 	if answer.Private == nil || *answer.Private {
 		return fmt.Errorf("the repository %s is not public, expected a public one: the GPL gives each user a right to the source", repository)
@@ -100,10 +114,10 @@ func (p Pipeline) checkPublic(ctx context.Context) error {
 	return nil
 }
 
-func (c Catalogue) send(ctx context.Context, address, name string, target platform.Platform, dist string) error {
+func (c Catalogue) send(ctx context.Context, u upload) error {
 	ctx, cancel := context.WithTimeout(ctx, c.Limit)
 	defer cancel()
-	request, err := bundleForm(ctx, address, name, target, dist)
+	request, err := u.request(ctx)
 	if err != nil {
 		return err
 	}
@@ -132,17 +146,17 @@ func (c Catalogue) reason(body io.Reader) string {
 	return strings.ToValidUTF8(text[:min(len(text), reasonLimit)], "")
 }
 
-func bundleForm(ctx context.Context, address, name string, target platform.Platform, dist string) (*http.Request, error) {
-	bundle, err := os.ReadFile(filepath.Join(dist, addin.BundleFile(target)))
+func (u upload) request(ctx context.Context) (*http.Request, error) {
+	bundle, err := os.ReadFile(filepath.Join(u.dist, addin.BundleFile(u.target)))
 	if err != nil {
 		return nil, err
 	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	if err := writeForm(form, bundle, name, target); err != nil {
+	if err := u.writeForm(form, bundle); err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, &body)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, u.address, &body)
 	if err != nil {
 		return nil, err
 	}
@@ -150,10 +164,10 @@ func bundleForm(ctx context.Context, address, name string, target platform.Platf
 	return request, nil
 }
 
-func writeForm(form *multipart.Writer, bundle []byte, name string, target platform.Platform) error {
-	file, err := form.CreateFormFile("bundle", addin.BundleFile(target))
+func (u upload) writeForm(form *multipart.Writer, bundle []byte) error {
+	file, err := form.CreateFormFile("bundle", addin.BundleFile(u.target))
 	if err == nil {
 		_, err = file.Write(bundle)
 	}
-	return errors.Join(err, form.WriteField("name", name), form.WriteField("platform", target.Name), form.Close())
+	return errors.Join(err, form.WriteField("name", u.name), form.WriteField("platform", u.target.Name), form.Close())
 }

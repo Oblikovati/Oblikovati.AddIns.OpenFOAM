@@ -12,16 +12,15 @@ import (
 
 const apiRepository = "Oblikovati/Oblikovati.API"
 
-// ask reads one address of the GitHub API as JSON.
-func (p Pipeline) ask(ctx context.Context, answer any, arguments ...string) error { //nolint:forbidigo // json.Unmarshal takes each type
-	text, err := p.output(ctx, append([]string{"gh", "api"}, arguments...)...)
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal([]byte(text), answer); err != nil {
-		return fmt.Errorf("answer of gh api %s: %w", arguments, err)
-	}
-	return nil
+// ask reads one address of the GitHub API. The caller decodes the JSON into its type.
+func (p Pipeline) ask(ctx context.Context, address string) ([]byte, error) {
+	text, err := p.output(ctx, "gh", "api", address)
+	return []byte(text), err
+}
+
+// notTheAnswer is for an answer that is not the JSON of its type.
+func notTheAnswer(address string, err error) error {
+	return fmt.Errorf("answer of gh api %s: expected the JSON of the GitHub API: %w", address, err)
 }
 
 // apiRelease is a published stable release of the API.
@@ -38,8 +37,13 @@ func (p Pipeline) publishedAPI(ctx context.Context, which string) (apiRelease, e
 		Prerelease  bool      `json:"prerelease"`
 		PublishedAt time.Time `json:"published_at"`
 	}
-	if err := p.ask(ctx, &answer, "repos/"+apiRepository+"/releases/"+which); err != nil {
+	address := "repos/" + apiRepository + "/releases/" + which
+	raw, err := p.ask(ctx, address)
+	if err != nil {
 		return apiRelease{}, fmt.Errorf("release %s of %s: %w", which, apiRepository, err)
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return apiRelease{}, notTheAnswer(address, err)
 	}
 	if answer.Draft || answer.Prerelease {
 		return apiRelease{}, fmt.Errorf("release %s of %s: draft %v, pre-release %v, expected a published stable release",
@@ -61,7 +65,7 @@ func (p Pipeline) ownRelease(ctx context.Context, repository, tag string) (exist
 		IsDraft bool
 	}
 	if err := json.Unmarshal([]byte(text), &releases); err != nil {
-		return false, false, fmt.Errorf("releases of %s: %w", repository, err)
+		return false, false, fmt.Errorf("releases of %s: expected a JSON list: %w", repository, err)
 	}
 	for _, r := range releases {
 		if r.TagName == tag {
@@ -78,8 +82,13 @@ func (p Pipeline) commitOf(ctx context.Context, repository, reference string) (s
 		Ref    string
 		Object struct{ SHA string }
 	}
-	if err := p.ask(ctx, &found, "repos/"+repository+"/git/matching-refs/"+reference); err != nil {
+	address := "repos/" + repository + "/git/matching-refs/" + reference
+	raw, err := p.ask(ctx, address)
+	if err != nil {
 		return "", err
+	}
+	if err := json.Unmarshal(raw, &found); err != nil {
+		return "", notTheAnswer(address, err)
 	}
 	for _, r := range found {
 		if r.Ref == "refs/"+reference {

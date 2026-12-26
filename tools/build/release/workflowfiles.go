@@ -4,6 +4,7 @@ package release
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -54,8 +55,13 @@ func (p Pipeline) workflowsOnMain(ctx context.Context, repository string) (map[s
 		Truncated bool
 		Tree      []struct{ Path, Type, SHA string }
 	}
-	if err := p.ask(ctx, &answer, "repos/"+repository+"/git/trees/main?recursive=1"); err != nil {
+	address := "repos/" + repository + "/git/trees/main?recursive=1"
+	raw, err := p.ask(ctx, address)
+	if err != nil {
 		return nil, err
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return nil, notTheAnswer(address, err)
 	}
 	if answer.Truncated {
 		return nil, fmt.Errorf("GitHub cut the list of the %d files on main, expected the complete one", len(answer.Tree))
