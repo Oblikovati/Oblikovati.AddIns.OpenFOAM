@@ -118,7 +118,8 @@ func warningCount(count int) string {
 // valueRows has the pressure drop first, because the user asks for it first. The reference
 // pressure is only for a person who reads the files of the case.
 func valueRows(e studybook.Entry, f studybook.Freshness, names map[study.PatchID]string) []wire.TableRow {
-	shown := slices.DeleteFunc(slices.Clone(e.Run.Values), func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
+	combined := slices.Concat(e.Run.Values, e.Run.ViewValues)
+	shown := slices.DeleteFunc(combined, func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
 	slices.SortStableFunc(shown, func(a, b pipeline.ReportedValue) int { return cmp.Compare(rankOf(a), rankOf(b)) })
 	rows, unit := make([]wire.TableRow, len(shown)), pressureUnit(e)
 	for i, v := range shown {
@@ -127,7 +128,7 @@ func valueRows(e studybook.Entry, f studybook.Freshness, names map[study.PatchID
 	return rows
 }
 
-// stateOf has the word about the part first, because the host cuts a long text.
+// stateOf matches outcomeCallout: outcome first, then freshness when doubtful.
 func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
 	doubt := FreshnessText(f)
 	if doubt == "" {
@@ -136,7 +137,7 @@ func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
 	if o == pipeline.Complete {
 		return doubt
 	}
-	return doubt + ", " + OutcomeText(o)
+	return OutcomeText(o) + ", " + doubt
 }
 
 func rankOf(v pipeline.ReportedValue) int {

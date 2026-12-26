@@ -248,15 +248,17 @@ func (b *openBook) offer(e studybook.Entry) *studybook.RunSummary {
 }
 
 // isSaved tells if the document has the result. A run of an older book has no unit for the
-// display, and this does not make it a different result.
+// display, and ViewValues are added after the solve; neither makes it a different result.
 func isSaved(saved *studybook.RunSummary, found studybook.RunSummary) bool {
 	if saved == nil {
 		return false
 	}
-	if saved.PressureUnit == "" {
+	clean := *saved
+	clean.ViewValues, found.ViewValues = nil, nil
+	if clean.PressureUnit == "" {
 		found.PressureUnit = ""
 	}
-	return reflect.DeepEqual(*saved, found)
+	return reflect.DeepEqual(clean, found)
 }
 
 // useFound is the button below the offer.

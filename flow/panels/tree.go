@@ -166,13 +166,16 @@ func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 	openings.Expanded, openings.Children = true, openingNodes(v, s, counts)
 	walls := part(wallsPart, iconWalls, missing(counts[wallsPart]))
 	walls.Tooltip = textWalls
+	results := part(resultsPart, iconResults, runMark(s))
+	results.Children = viewNodes(v, s)
+	results.Expanded = len(results.Children) > 0
 	return []wire.BrowserNodeSpec{
 		part(fluidPart, iconFluid, missing(counts[fluidPart])),
 		openings,
 		walls,
 		part(meshPart, iconMesh, missing(counts[meshPart])),
 		part(solvePart, iconSolve, missing(counts[solvePart])),
-		part(resultsPart, iconResults, runMark(s)),
+		results,
 	}
 }
 

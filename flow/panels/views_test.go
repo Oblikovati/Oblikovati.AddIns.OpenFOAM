@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package panels_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"oblikovati.org/api/types"
+
+	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
+	"oblikovati.org/flow/flow/studybook"
+)
+
+func studyWithViews() panels.StudyView {
+	s := solvedPipe(pipeline.Complete)
+	s.Entry.Views = studybook.Views{
+		Quantity: studybook.Pressure,
+		Next:     4,
+		Sections: []studybook.Section{{ID: "V0001", Name: "Mid"}},
+		Streams:  []studybook.Stream{{ID: "V0002", Name: "From Inlet 1", Opening: "L0001", Count: 20}},
+		Probes:   []studybook.Probe{{ID: "V0003", Name: "Axis"}},
+		Forces:   []studybook.ForceGroup{{ID: "V0004", Name: "Bore", Walls: []study.PatchID{"F0001"}}},
+	}
+	return s
+}
+
+func TestViewRowAndParse(t *testing.T) {
+	row := panels.ViewRow("S1", "V0002")
+	if row != "study/S1/results/V0002" {
+		t.Fatalf("got %q, want study/S1/results/V0002", row)
+	}
+	studyID, viewID, ok := panels.ParseViewRow(row)
+	if !ok || studyID != "S1" || viewID != "V0002" {
+		t.Errorf("got %q, %q, %v; want S1, V0002, true", studyID, viewID, ok)
+	}
+	if _, _, ok := panels.ParseViewRow("study/S1/results"); ok {
+		t.Error("results parent row parsed as a view row")
+	}
+}
+
+func TestTreeListsViewsAndMissingBadge(t *testing.T) {
+	s := studyWithViews()
+	s.MissingViews = map[string]string{"V0002": "The opening was removed."}
+	nodes := panels.Tree(viewOf(s)).Nodes
+	resultsNode := rowOf(t, nodes, "study/S1/results")
+	if !resultsNode.Expanded || len(resultsNode.Children) != 4 {
+		t.Fatalf("got results node expanded=%v with %d children, want expanded with 4", resultsNode.Expanded, len(resultsNode.Children))
+	}
+	streamRow := rowOf(t, nodes, panels.ViewRow("S1", "V0002"))
+	if streamRow.BadgeText != "Missing" || streamRow.Status != types.BrowserStatusWarning || !strings.Contains(streamRow.Tooltip, "removed") {
+		t.Errorf("got stream row %+v, want Missing warning with tooltip", streamRow)
+	}
+	sectionRow := rowOf(t, nodes, panels.ViewRow("S1", "V0001"))
+	if sectionRow.Label != "Mid" || sectionRow.BadgeText != "" {
+		t.Errorf("got section row %+v, want Mid without badge", sectionRow)
+	}
+}
+
+func TestResultsPanelHasQuantityWallsAndViews(t *testing.T) {
+	s := studyWithViews()
+	s.Entry.Views.Quantity = studybook.Shear
+	controls := panels.Inspector(viewOf(s)).Controls
+	qty := controlOf(t, controls, panels.ControlQuantity)
+	if qty.Value != "Wall shear stress" || !slices.Equal(qty.Options, []string{"Pressure", "Velocity", "Wall shear stress"}) {
+		t.Errorf("got quantity control %+v", qty)
+	}
+	walls := controlOf(t, controls, panels.ControlShowWalls)
+	if walls.Kind != types.PanelCheckBox || walls.Text != "Walls" || walls.Value != "true" {
+		t.Errorf("got walls control %+v", walls)
+	}
+	if note := controlOf(t, controls, "shearOnlyWalls"); !strings.Contains(note.Text, "only on walls") {
+		t.Errorf("got shear note %+v", note)
+	}
+	if line := controlOf(t, controls, "view.V0001"); !strings.Contains(line.Text, "Mid") {
+		t.Errorf("got view line %+v", line)
+	}
+	if show := controlOf(t, controls, "showPressure"); show.Text != "Show results" || show.CommandID != panels.CommandShow {
+		t.Errorf("got show button %+v", show)
+	}
+}
+
+func TestApplyViewControls(t *testing.T) {
+	entry := studyWithViews().Entry
+	changed := applied(t, entry, panels.ControlQuantity, "Velocity")
+	if changed.Views.Quantity != studybook.Speed {
+		t.Errorf("got quantity %q, want speed", changed.Views.Quantity)
+	}
+	changed = applied(t, changed, panels.ControlShowWalls, "false")
+	if !changed.Views.NoWalls {
+		t.Error("got NoWalls=false, want true")
+	}
+	for _, bad := range [][2]string{{panels.ControlQuantity, "Temperature"}, {panels.ControlShowWalls, "maybe"}} {
+		if _, err := panels.Apply(panels.Edit{Control: bad[0], Text: bad[1]}, entry, twoBodies); err == nil || !strings.Contains(err.Error(), bad[1]) {
+			t.Errorf("%s=%q: got %v, want error naming offending value", bad[0], bad[1], err)
+		}
+	}
+}

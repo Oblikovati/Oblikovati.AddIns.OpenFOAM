@@ -154,6 +154,7 @@ func (s *studio) view() panels.View {
 	v.Run, v.Pressure = s.runView(), s.pressureState()
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
+		shown.MissingViews = s.missingViews(b, e)
 		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
 			shown.Found = b.offer(e)
 		}

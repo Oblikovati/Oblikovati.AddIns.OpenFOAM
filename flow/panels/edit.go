@@ -29,15 +29,17 @@ type Edit struct{ StudyID, Control, Text string }
 
 // editFields changes one entry for each control that names no condition.
 var editFields = map[string]func(entry *studybook.Entry, text string) error{
-	"name":        editName,
-	"domain":      editDomain,
-	"fluid":       editFluid,
-	"temperature": editTemperature,
-	"density":     editDensity,
-	"viscosity":   editViscosity,
-	"cells":       editCells,
-	"layers":      editLayers,
-	"iterations":  editIterations,
+	"name":           editName,
+	"domain":         editDomain,
+	"fluid":          editFluid,
+	"temperature":    editTemperature,
+	"density":        editDensity,
+	"viscosity":      editViscosity,
+	"cells":          editCells,
+	"layers":         editLayers,
+	"iterations":     editIterations,
+	ControlQuantity:  editQuantity,
+	ControlShowWalls: editShowWalls,
 }
 
 // conditionEdits changes one condition for each first part of a control ID.

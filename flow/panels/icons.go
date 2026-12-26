@@ -28,6 +28,14 @@ var (
 		`<circle cx="16" cy="16" r="13"/>`, `<path d="M13 10 L22 16 L13 22 Z"/>`)
 	iconResults = treeIcon("Results", "A curve in a frame.",
 		`<rect x="3" y="3" width="26" height="26" rx="2"/>`, `<path d="M8 23 L14 15 L18 19 L24 9"/>`)
+	iconSection = treeIcon("Section", "A plane cutting a box.",
+		`<rect x="4" y="6" width="24" height="20" rx="2"/>`, `<path d="M16 4 V28"/>`)
+	iconStreams = treeIcon("Streamlines", "Curved flow paths.",
+		`<rect x="3" y="4" width="26" height="24" rx="3"/>`, `<path d="M7 11 Q16 7 25 11 M7 21 Q16 17 25 21"/>`)
+	iconProbe = treeIcon("Probe", "A point on a crosshair.",
+		`<circle cx="16" cy="16" r="11"/>`, `<path d="M16 7 V25 M7 16 H25"/>`)
+	iconForce = treeIcon("Force", "An arrow pushing a surface.",
+		`<path d="M23 5 H28 V27 H23 Z"/>`, `<path d="M5 16 H20 M15 11 L20 16 L15 21"/>`)
 )
 
 // treeIcon has the body and the accent in the order of the icon guide of the host. The third layer

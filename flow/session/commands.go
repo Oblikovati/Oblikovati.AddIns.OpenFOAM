@@ -40,8 +40,8 @@ var flowCommands = []flowCommand{
 	{panels.CommandStopOther, "Stop the other run", "Stop the run of a closed document and keep its results", "", false, failedStop, (*studio).stopOther},
 	{panels.CommandShowCause, "Show the cause", "Select what the last run names as its cause", "", false, failedShow, (*studio).showCause},
 	{panels.CommandUseFound, "Use the found result", "Put the result on this computer into the study", "", false, failedResult, (*studio).useFound},
-	{panels.CommandShow, "Show pressure", "Show the pressure on the walls of the fluid", "Results & Probes", false, failedPressure, (*studio).showPressure},
-	{panels.CommandHide, "Hide pressure", "Remove the pressure and its legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
+	{panels.CommandShow, "Show results", "Show the results of the last run", "Results & Probes", false, failedPressure, (*studio).showPressure},
+	{panels.CommandHide, "Hide results", "Remove the results and their legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
 }
 

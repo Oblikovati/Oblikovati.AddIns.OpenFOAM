@@ -99,6 +99,7 @@ type StudyView struct {
 	EstimatedCells int               // 0 when it is not known
 	Drafts         map[string]string // control ID to the text that is not valid
 	Typed          map[string]string // control ID to the valid text as the user wrote it, for example "2."
+	MissingViews   map[string]string // view ID to the reason why it cannot be sampled
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and

@@ -17,26 +17,51 @@ const (
 	referenceDigits = 10
 )
 
-// Legible gives differences from the reference when the values change only a little on the way
-// through a large pressure, for example by 1 Pa at 101325 Pa. The title then names the
-// reference. All other values stay as they are.
+// Legible shifts all layers by the reference when the combined range across all layers is
+// below 1 % of the largest magnitude, for example 1 Pa at 101325 Pa. The title then names the
+// reference. Inputs are not mutated.
 //
-//	graphics, legend, err := picture.ResultSurface(walls, picture.Legible(shown), picture.Budget)
-func Legible(s Shown) Shown {
-	if s.Reference == 0 || len(s.Values) == 0 {
-		return s
+//	shifted, shown := picture.Legible(layers, shown)
+func Legible(layers []Layer, s Shown) ([]Layer, Shown) {
+	if s.Reference == 0 {
+		return layers, s
 	}
-	low, high := slices.Min(s.Values), slices.Max(s.Values)
-	if high-low >= leastRange*max(math.Abs(low), math.Abs(high)) {
-		return s
+	low, high, ok := combinedRange(layers)
+	if !ok || high-low >= leastRange*max(math.Abs(low), math.Abs(high)) {
+		return layers, s
 	}
-	differences := make([]float64, len(s.Values))
-	for i, v := range s.Values {
-		differences[i] = v - s.Reference
-	}
+	shifted := shiftLayers(layers, s.Reference)
 	s.Title += " minus " + referenceText(s.Reference) + " " + s.Unit
-	s.Values, s.Reference = differences, 0
-	return s
+	s.Reference = 0
+	return shifted, s
+}
+
+func combinedRange(layers []Layer) (low, high float64, ok bool) {
+	for _, layer := range layers {
+		if len(layer.Values) == 0 {
+			continue
+		}
+		lo, hi := slices.Min(layer.Values), slices.Max(layer.Values)
+		if !ok {
+			low, high, ok = lo, hi, true
+			continue
+		}
+		low, high = min(low, lo), max(high, hi)
+	}
+	return low, high, ok
+}
+
+func shiftLayers(layers []Layer, reference float64) []Layer {
+	shifted := make([]Layer, len(layers))
+	for i, layer := range layers {
+		diff := make([]float64, len(layer.Values))
+		for j, v := range layer.Values {
+			diff[j] = v - reference
+		}
+		layer.Values = diff
+		shifted[i] = layer
+	}
+	return shifted
 }
 
 func referenceText(value float64) string {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 
 	"oblikovati.org/flow/flow/foamrun"
@@ -25,13 +26,18 @@ const (
 	sayNothingToSee = "The last run has no pressure to show, because its state is %s. Solve again."
 )
 
-// display is the picture of the pressure that the user wants to see. It belongs to one study,
-// and it ends when the user looks at something else. A new result replaces an old picture only
-// when its own picture is there (ADR-0010).
+// display is the result picture that the user wants to see. It belongs to one study,
+// caches samples of one run by view ID, and ends when the user looks at something else.
+// A new result replaces an old picture only when all its views are sampled (ADR-0010).
 type display struct {
-	key     runKey
-	sample  *wallSample  // goes on, or nil
-	picture *wallPicture // is in the view, or nil
+	key      runKey
+	sample   *viewJob // goes on, or nil
+	picture  *resultPicture
+	cache    map[sampleKey]cachedSample
+	cacheRun studybook.RunSummary
+	runStudy study.Study
+	views    studybook.Views
+	missing  map[string]string
 }
 
 // showPressure is the command of the user. A picture that is on its way comes only one time.
@@ -49,8 +55,7 @@ func (s *studio) showPressure() error {
 		d.sample.asked = true // the user waits for an answer now, also when a run started it
 		return nil
 	}
-	w := &wallSample{key: key, run: *b.lastRun(*entry), program: program, asked: true}
-	return errors.Join(s.startSample(w, entry.Study), s.show())
+	return errors.Join(s.planAndStart(key, *b.lastRun(*entry), entry.Study, entry.Views, program, true), s.show())
 }
 
 // toSample gives the program for the picture, or the reason why there can be none.
@@ -89,10 +94,11 @@ func (b *openBook) lastRun(e studybook.Entry) *studybook.RunSummary {
 // openPressure shows the result of a run that ended, when the user looks at its study. It uses
 // the study of the run, because the user can have changed the one of the document.
 func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
-	if s.entryInFront(r.key) == nil || !report.Outcome.CanSample() {
+	entry := s.entryInFront(r.key)
+	if entry == nil || !report.Outcome.CanSample() {
 		return nil
 	}
-	return s.startSample(&wallSample{key: r.key, run: studybook.Summarize(report, r.entry.Study), program: r.program}, r.entry.Study)
+	return s.planAndStart(r.key, studybook.Summarize(report, r.entry.Study), r.entry.Study, entry.Views, r.program, false)
 }
 
 // entryInFront gives the entry of a study that the user looks at, or nil.
@@ -105,44 +111,94 @@ func (s *studio) entryInFront(key runKey) *studybook.Entry {
 	return entry
 }
 
-// startSample returns at once. The sample ends also when the session ends, and the shutdown
-// waits for it. The worker gets a copy of the study: the book also has the faces of the study of
-// a run.
-func (s *studio) startSample(w *wallSample, of study.Study) (err error) {
-	if w.study, err = ownCopy(of); err != nil {
+// planAndStart reuses cached samples for the same run and samples only what is missing.
+func (s *studio) planAndStart(key runKey, run studybook.RunSummary, of study.Study, views studybook.Views, program foamrun.Runtime, asked bool) error {
+	if s.display == nil || s.display.key != key {
+		s.endDisplay()
+		s.display = &display{key: key}
+	}
+	d := s.display
+	carry := d.carryFor(run)
+	targets, missing := planTargets(views, of)
+	toSample := uncachedTargets(targets, carry)
+	if len(toSample) == 0 {
+		return s.applyFromCache(d, run, of, views, targets, carry, missing)
+	}
+	job := &viewJob{
+		key: key, run: run, views: cloneViews(views), targets: targets,
+		toSample: toSample, carry: carry, missing: missing, program: program, asked: asked,
+	}
+	return s.startSample(job, of)
+}
+
+func (d *display) carryFor(run studybook.RunSummary) map[sampleKey]cachedSample {
+	if d.cache == nil || !sameRun(d.cacheRun, run) {
+		return nil
+	}
+	return maps.Clone(d.cache)
+}
+
+func uncachedTargets(targets []viewTarget, cache map[sampleKey]cachedSample) []viewTarget {
+	var needed []viewTarget
+	for _, t := range targets {
+		if cached, ok := cache[t.key()]; !ok || !cached.target.sameRequest(t) {
+			needed = append(needed, t)
+		}
+	}
+	return needed
+}
+
+func (s *studio) applyFromCache(d *display, run studybook.RunSummary, of study.Study, views studybook.Views, targets []viewTarget, cache map[sampleKey]cachedSample, missing map[string]string) error {
+	d.endSample()
+	pic, err := buildPicture(run, of, views.EffectiveQuantity(), targets, cache)
+	if err != nil {
 		return err
 	}
-	if s.display == nil || s.display.key != w.key {
-		s.endDisplay()
-		s.display = &display{key: w.key}
+	d.picture, d.views, d.missing = pic, cloneViews(views), missing
+	if d.cache == nil {
+		d.cache, d.cacheRun, d.runStudy = cache, run, of
+	}
+	return nil
+}
+
+// startSample returns at once. The sample ends also when the session ends, and the shutdown
+// waits for it. The worker gets a copy of the study.
+func (s *studio) startSample(j *viewJob, of study.Study) (err error) {
+	if j.study, err = ownCopy(of); err != nil {
+		return err
 	}
 	s.display.endSample()
 	ctx, cancel := context.WithCancel(s.running)
-	w.cancel, s.display.sample = cancel, w
+	j.cancel, s.display.sample = cancel, j
 	deps := s.deps
-	s.guard.Go("the pressure on the walls", func() {
+	s.guard.Go("the results in the view", func() {
 		defer cancel()
-		made, err := w.take(ctx, deps)
-		s.mail.post(s.request(failedPressure, func() error { return s.sampled(w, made, err) }))
+		made, err := j.take(ctx, deps)
+		s.mail.post(s.request(failedPressure, func() error { return s.sampled(j, made, err) }))
 	})
 	return nil
 }
 
 // sampled drops the answer of a sample that nobody waits for any more.
-func (s *studio) sampled(w *wallSample, made *wallPicture, err error) error {
-	if s.display == nil || s.display.sample != w {
+func (s *studio) sampled(j *viewJob, made jobResult, err error) error {
+	if s.display == nil || s.display.sample != j {
 		return nil
 	}
 	s.display.sample = nil
 	if err == nil {
-		s.display.picture = made
+		s.display.picture = made.picture
+		s.display.cache = made.cache
+		s.display.cacheRun = j.run
+		s.display.runStudy = j.study
+		s.display.views = j.views
+		s.display.missing = made.missing
 	}
 	s.request(failedShow, s.show)() // its fault is not one of the pressure
 	refusal, refused := errors.AsType[pipeline.NotReadyError](err)
 	if !refused {
 		return err
 	}
-	if !w.asked && w.run.Outcome == pipeline.Stopped { // stopped early, it has no fields, and that is no news
+	if !j.asked && j.run.Outcome == pipeline.Stopped { // stopped early, it has no fields, and that is no news
 		return nil
 	}
 	s.deps.Log.Info("the last run has no pressure to show", "error", refusal)
@@ -176,8 +232,8 @@ func (s *studio) hideResult() error {
 	return s.show()
 }
 
-// reviewDisplay ends a display that is not about the thing that the user looks at. A picture of
-// an earlier run stays only while the picture of the last one is on its way.
+// reviewDisplay ends a display that is not about the thing that the user looks at, and
+// refreshes it when the study's views changed.
 func (s *studio) reviewDisplay() {
 	d := s.display
 	if d == nil {
@@ -186,11 +242,53 @@ func (s *studio) reviewDisplay() {
 	entry := s.entryInFront(d.key)
 	if entry == nil || d.sample == nil && (d.picture == nil || !d.picture.isOf(s.front.lastRun(*entry))) {
 		s.endDisplay()
+		return
+	}
+	if d.sample == nil && d.picture != nil && !reflect.DeepEqual(d.views, entry.Views) {
+		s.refreshDisplay(s.front, *entry)
 	}
 }
 
-func (p *wallPicture) isOf(run *studybook.RunSummary) bool {
-	return run != nil && reflect.DeepEqual(p.run, *run)
+func (s *studio) refreshDisplay(b *openBook, entry studybook.Entry) {
+	if err := s.tryRefreshDisplay(b, entry); err != nil {
+		s.request(failedPressure, func() error { return err })()
+	}
+}
+
+func (s *studio) tryRefreshDisplay(b *openBook, entry studybook.Entry) error {
+	d, last := s.display, b.lastRun(entry)
+	if d == nil || last == nil {
+		return nil
+	}
+	of := d.studyFor(entry)
+	targets, missing := planTargets(entry.Views, of)
+	carry := d.carryFor(*last)
+	if len(uncachedTargets(targets, carry)) == 0 {
+		return s.applyFromCache(d, *last, of, entry.Views, targets, carry, missing)
+	}
+	program, reason := s.programs.toRun()
+	if reason != "" {
+		return s.bench.say(reason)
+	}
+	return s.planAndStart(d.key, *last, of, entry.Views, program, true)
+}
+
+func (d *display) studyFor(entry studybook.Entry) study.Study {
+	if d.runStudy.ID != "" {
+		return d.runStudy
+	}
+	return entry.Study
+}
+
+func (s *studio) missingViews(b *openBook, e studybook.Entry) map[string]string {
+	missing := staticMissingViews(e.Views, e.Study)
+	if s.display != nil && s.display.key == b.keyOf(e.Study.ID) && len(s.display.missing) > 0 {
+		if missing == nil {
+			missing = map[string]string{}
+		}
+		maps.Copy(missing, s.display.missing)
+	}
+	return missing
 }
 
 func (s *studio) pressureState() panels.PressureState {

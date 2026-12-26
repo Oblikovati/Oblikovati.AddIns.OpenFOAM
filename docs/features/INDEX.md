@@ -25,6 +25,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 - [0015 — Results in the Overlay Lane, with a Budget of 100,000 Triangles](../adr/0015-results-in-the-overlay-lane.md)
 - [0016 — A Budget of 50,000 Triangles for Results](../adr/0016-budget-of-50000-triangles.md)
 - [0017 — A Release for Each API Version, Made by a Tool in Go](../adr/0017-a-release-for-each-api-version-from-a-tool-in-go.md)
+- [0018 — Views in the Book, and Samples by Stock Programs](../adr/0018-views-in-the-book-and-samples-by-stock-programs.md)
 
 ---
 

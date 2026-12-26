@@ -143,12 +143,12 @@ func TestEachDoubtfulNumberSaysSo(t *testing.T) {
 		freshness studybook.Freshness
 	}{
 		"Stale":                {pipeline.Complete, studybook.Stale},
-		"Stale, Stopped":       {pipeline.Stopped, studybook.Stale},
-		"Stale, Not converged": {pipeline.NotConverged, studybook.Stale},
+		"Stopped, Stale":       {pipeline.Stopped, studybook.Stale},
+		"Not converged, Stale": {pipeline.NotConverged, studybook.Stale},
 		"Checking":             {pipeline.Complete, studybook.Checking},
-		"Checking, Stopped":    {pipeline.Stopped, studybook.Checking},
+		"Stopped, Checking":    {pipeline.Stopped, studybook.Checking},
 		"Not checked":          {pipeline.Complete, studybook.Unknown},
-		"Not checked, Stopped": {pipeline.Stopped, studybook.Unknown},
+		"Stopped, Not checked": {pipeline.Stopped, studybook.Unknown},
 	} {
 		s := solvedPipe(c.outcome)
 		s.Freshness = c.freshness

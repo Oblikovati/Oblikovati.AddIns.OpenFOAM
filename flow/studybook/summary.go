@@ -25,6 +25,7 @@ type RunSummary struct {
 	Reason       string                   `json:"reason"`
 	Source       *study.Source            `json:"source,omitempty"`
 	Values       []pipeline.ReportedValue `json:"values,omitempty"`
+	ViewValues   []pipeline.ReportedValue `json:"viewValues,omitempty"`
 	Warnings     []string                 `json:"warnings,omitempty"`
 }
 

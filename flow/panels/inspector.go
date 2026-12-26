@@ -100,19 +100,22 @@ func (f form) results() []wire.PanelControlSpec {
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
 }
 
-// pressure has the button for the picture of the last run.
+// pressure has the display button and view controls for the last run.
 func (f form) pressure() []wire.PanelControlSpec {
 	if !f.study.Entry.Run.Outcome.CanSample() {
 		return nil
 	}
-	hide := client.PanelButton("hidePressure", "Hide pressure", CommandHide)
+	hide := client.PanelButton("hidePressure", "Hide results", CommandHide)
+	var controls []wire.PanelControlSpec
 	switch f.view.Pressure {
 	case PressureShown:
-		return []wire.PanelControlSpec{hide}
+		controls = []wire.PanelControlSpec{hide}
 	case PressureComes:
-		return []wire.PanelControlSpec{client.PanelLabel("pressureComes", textPressureComes), hide}
+		controls = []wire.PanelControlSpec{client.PanelLabel("pressureComes", textPressureComes), hide}
+	default:
+		controls = []wire.PanelControlSpec{client.PanelButton("showPressure", "Show results", CommandShow)}
 	}
-	return []wire.PanelControlSpec{client.PanelButton("showPressure", "Show pressure", CommandShow)}
+	return append(controls, viewControls(f)...)
 }
 
 // state is the first thing of the window: the run that goes on, what is missing, or that the

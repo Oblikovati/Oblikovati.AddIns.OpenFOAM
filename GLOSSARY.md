@@ -114,6 +114,26 @@ _Avoid_: Result, output parameter
 A triangulated surface with field values: a **Flow Patch**, a section plane, or an iso-surface.
 _Avoid_: Plot, slice data
 
+**View**:
+One display or reading of the last result of a **Flow Study** (a **Section**, a **Streamline Set**, a **Probe**, or a **Force Group**). It is kept beside the study in the document, so a change to a **View** never makes a result **Stale**.
+_Avoid_: Plot, post-processing item, visualization
+
+**Section**:
+A planar **View** that cuts through the fluid volume to show a field on a slice without a new solve.
+_Avoid_: Slice, cut plane, clip
+
+**Streamline Set**:
+A **View** of tracks that follow the velocity field from seed points on an **Opening**, a line, or a point.
+_Avoid_: Pathlines, ribbons, traces
+
+**Probe**:
+A **View** that reads the exact field values at the nearest point of the complete sample, without interpolation.
+_Avoid_: Monitor, sensor, sample point
+
+**Force Group**:
+A **View** of fluid walls whose total, pressure, and viscous force and moment are calculated along an axis.
+_Avoid_: Load set, wall force report
+
 **Hand-off**:
 A typed study or load set that goes from one add-in to a different add-in without a new selection by the user.
 _Avoid_: Export, share
