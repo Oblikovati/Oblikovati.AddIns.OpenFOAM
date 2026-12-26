@@ -29,6 +29,9 @@ type Samples struct {
 // SampleError is a request whose program or files have a fault, or that was stopped.
 type SampleError struct{ Report StageReport }
 
+// Error names the stage, its outcome, and its reason.
+//
+//	text := pipeline.SampleError{Report: report}.Error() // "sample: Failed: the program ..."
 func (e SampleError) Error() string {
 	return fmt.Sprintf("%s: %s: %s", e.Report.Stage, e.Report.Outcome, e.Report.Text())
 }

@@ -43,6 +43,8 @@ func guarded(task string, work func()) C.int {
 
 // ObkAddInId names the add-in.
 //
+//	const char *id = ObkAddInId(); // "com.oblikovati.flow"
+//
 //export ObkAddInId
 func ObkAddInId() (id *C.char) {
 	guarded("id", func() { id = idText })
@@ -50,6 +52,8 @@ func ObkAddInId() (id *C.char) {
 }
 
 // ObkAddInManifest gives the text of manifest.json.
+//
+//	const char *json = ObkAddInManifest();
 //
 //export ObkAddInManifest
 func ObkAddInManifest() (manifest *C.char) {
@@ -59,6 +63,8 @@ func ObkAddInManifest() (manifest *C.char) {
 
 // ObkAddInApiMajor is the first number of the API version of this build.
 //
+//	if (ObkAddInApiMajor() != host_major) return; // not compatible
+//
 //export ObkAddInApiMajor
 func ObkAddInApiMajor() (major C.int) {
 	guarded("API major version", func() { major = C.int(api.Major()) })
@@ -67,6 +73,8 @@ func ObkAddInApiMajor() (major C.int) {
 
 // ObkAddInApiMinor is the second number of the API version of this build.
 //
+//	if (ObkAddInApiMinor() > host_minor) return; // it needs a newer host
+//
 //export ObkAddInApiMinor
 func ObkAddInApiMinor() (minor C.int) {
 	guarded("API minor version", func() { minor = C.int(api.Minor()) })
@@ -74,6 +82,8 @@ func ObkAddInApiMinor() (minor C.int) {
 }
 
 // ObkAddInActivate starts the session and returns at once.
+//
+//	int status = ObkAddInActivate(host_call, host_free);
 //
 //export ObkAddInActivate
 func ObkAddInActivate(call C.ObkHostCall, free C.ObkHostFree) C.int {
@@ -85,12 +95,16 @@ func ObkAddInActivate(call C.ObkHostCall, free C.ObkHostFree) C.int {
 
 // ObkAddInDeactivate returns after the end of the session.
 //
+//	int status = ObkAddInDeactivate(); // waits, at most some minutes
+//
 //export ObkAddInDeactivate
 func ObkAddInDeactivate() C.int {
 	return guarded("deactivate", library.deactivate)
 }
 
 // ObkAddInNotify copies the event, because its memory belongs to the host, and returns at once.
+//
+//	int status = ObkAddInNotify(event, length);
 //
 //export ObkAddInNotify
 func ObkAddInNotify(event *C.uint8_t, length C.int) C.int {
@@ -99,6 +113,8 @@ func ObkAddInNotify(event *C.uint8_t, length C.int) C.int {
 
 // ObkAddInAutomation answers a different add-in. The text of an error is also a reply. Without a
 // place for the reply, the method does not run.
+//
+//	int status = ObkAddInAutomation("automation.describe", NULL, 0, &reply, &length);
 //
 //export ObkAddInAutomation
 func ObkAddInAutomation(method *C.char, req *C.uint8_t, reqLen C.int, resp **C.uint8_t, respLen *C.int) (status C.int) {
@@ -140,6 +156,8 @@ func ownedByHost(reply []byte) *C.uint8_t {
 }
 
 // ObkFree frees a reply of ObkAddInAutomation.
+//
+//	ObkFree(reply);
 //
 //export ObkFree
 func ObkFree(reply *C.uint8_t) {

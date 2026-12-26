@@ -44,6 +44,9 @@ const (
 // no program started.
 type NotReadyError struct{ Cause error }
 
+// Error is the reason of the refusal, which names the value and what the run expects.
+//
+//	fmt.Fprintln(os.Stderr, pipeline.NotReadyError{Cause: err}.Error())
 func (e NotReadyError) Error() string { return e.Cause.Error() }
 
 // Unwrap gives the reason of the refusal.

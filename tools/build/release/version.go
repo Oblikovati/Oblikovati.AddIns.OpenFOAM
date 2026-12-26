@@ -31,15 +31,23 @@ func ParseAPIVersion(text string) (APIVersion, error) {
 }
 
 // String is the version as the go tool writes it: "v0.172.0".
+//
+//	requirement := "oblikovati.org/api@" + api.String()
 func (v APIVersion) String() string { return fmt.Sprintf("v%d.%d.%d", v.Major, v.Minor, v.Patch) }
 
 // Compat is the value of apiCompat in the manifest: "0.172".
+//
+//	same := manifest.APICompat == api.Compat()
 func (v APIVersion) Compat() string { return fmt.Sprintf("%d.%d", v.Major, v.Minor) }
 
 // Tag is the tag of the release of Flow for this API: "api-v0.172.0".
+//
+//	commit, err := p.commitOf(ctx, repository, "tags/"+api.Tag())
 func (v APIVersion) Tag() string { return "api-" + v.String() }
 
 // Branch is the branch with the bump to this API: "automation/api-v0.172.0".
+//
+//	commit, err := p.commitOf(ctx, repository, "heads/"+api.Branch())
 func (v APIVersion) Branch() string { return "automation/api-" + v.String() }
 
 // OlderThan compares the numbers, because v0.9 is older than v0.10.

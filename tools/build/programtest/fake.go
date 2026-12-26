@@ -33,6 +33,8 @@ type FakeRunner struct {
 }
 
 // Output implements program.Runner.
+//
+//	text, err := fake.Output(ctx, program.Command{Argv: []string{"git", "status"}})
 func (f *FakeRunner) Output(_ context.Context, command program.Command) (string, error) {
 	f.Commands = append(f.Commands, command)
 	line := command.String()
@@ -65,6 +67,8 @@ func WriteOutput(command program.Command, content []byte) error {
 }
 
 // Show implements program.Runner.
+//
+//	err := fake.Show(ctx, program.Command{Argv: []string{"git", "push"}})
 func (f *FakeRunner) Show(ctx context.Context, command program.Command) error {
 	_, err := f.Output(ctx, command)
 	return err

@@ -25,6 +25,8 @@ type Request struct {
 }
 
 // Outputs are the lines for the file GITHUB_OUTPUT.
+//
+//	_, err := output.WriteString(request.Outputs()) // "proceed=true\napi=v0.172.0\n..."
 func (r Request) Outputs() string {
 	return fmt.Sprintf("proceed=%v\napi=%s\ntag=%s\nbump=%v\n", r.Proceed, r.API, r.API.Tag(), r.Bump)
 }

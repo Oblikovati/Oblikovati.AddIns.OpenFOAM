@@ -26,6 +26,8 @@ type Command struct {
 }
 
 // String is the command for a message. It has no variables, because they can be secret.
+//
+//	line := program.Command{Argv: []string{"git", "status"}}.String() // "git status"
 func (c Command) String() string { return strings.Join(c.Argv, " ") }
 
 // Runner starts programs and waits for their end.
@@ -43,6 +45,8 @@ type Runner interface {
 type System struct{ Shown io.Writer }
 
 // Output implements Runner.
+//
+//	revision, err := system.Output(ctx, program.Command{Argv: []string{"git", "rev-parse", "HEAD"}})
 func (s System) Output(ctx context.Context, command Command) (string, error) {
 	started, err := prepare(ctx, command)
 	if err != nil {
@@ -57,6 +61,8 @@ func (s System) Output(ctx context.Context, command Command) (string, error) {
 }
 
 // Show implements Runner.
+//
+//	err := system.Show(ctx, program.Command{Argv: []string{"go", "test", "./..."}})
 func (s System) Show(ctx context.Context, command Command) error {
 	started, err := prepare(ctx, command)
 	if err != nil {
