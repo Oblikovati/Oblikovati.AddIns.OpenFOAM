@@ -51,6 +51,9 @@ type observation struct {
 	iteration, maximum int
 	names              []string // of the columns of the residual file
 	rows               []foamlog.Row
+	pressures          map[study.PatchID][]foamlog.Row
+	flows              map[study.PatchID][]foamlog.Row
+	surface            *liveSurfaceSample
 	lines              []string // of the logs
 }
 
@@ -58,7 +61,7 @@ type observation struct {
 func (w *runWorker) watch(folder string, ended <-chan struct{}) {
 	ticks, stop := w.deps.Every(monitorPause)
 	defer stop()
-	eyes := newCaseEyes(folder, w.continueRun)
+	eyes := newCaseEyes(folder, w.run.Study, w.continueRun)
 	for goesOn := true; goesOn; {
 		select {
 		case <-ended:
@@ -98,20 +101,55 @@ func (w *runWorker) tell(o observation) {
 	}
 }
 
+// monitorTail tails one OpenFOAM monitor across sorted start-time folders without reloading
+// previously read files.
+type monitorTail struct {
+	folder, monitor, fileName string
+	path                      string
+	tail                      *foamlog.Tail
+}
+
+func newMonitorTail(folder, monitor, fileName string) *monitorTail {
+	return &monitorTail{folder: folder, monitor: monitor, fileName: fileName}
+}
+
+func (m *monitorTail) next() (rows []foamlog.Row, switched bool) {
+	if m.tail != nil {
+		rows, _ = m.tail.Next()
+	}
+	files := pipeline.MonitorFiles(m.folder, m.monitor, m.fileName)
+	start := slices.Index(files, m.path) + 1
+	for _, path := range files[start:] {
+		m.path, m.tail, switched = path, foamlog.NewTail(path), true
+		more, _ := m.tail.Next()
+		rows = append(rows, more...)
+	}
+	return rows, switched
+}
+
 // caseEyes reads the files that the programs of a run write.
 type caseEyes struct {
-	folder       string
-	residualPath string
-	residuals    *foamlog.Tail
-	names        []string
-	logs         []*foamlog.LogTail // in the order of the programs
+	residuals *monitorTail
+	names     []string
+	pressures map[study.PatchID]*monitorTail
+	flows     map[study.PatchID]*monitorTail
+	surfaces  surfaceWatcher
+	logs      []*foamlog.LogTail // in the order of the programs
 }
 
 // newCaseEyes also looks for the logs of a run on many ranks: the engine decides the number after
 // the mesh. A log that does not come gives no lines.
-func newCaseEyes(folder string, continueRun bool) *caseEyes {
-	path := filepath.Join(folder, filepath.FromSlash(casegen.ResidualFile))
-	eyes := &caseEyes{folder: folder, residualPath: path, residuals: foamlog.NewTail(path)}
+func newCaseEyes(folder string, of study.Study, continueRun bool) *caseEyes {
+	eyes := &caseEyes{
+		residuals: newMonitorTail(folder, casegen.ResidualMonitor, casegen.ResidualFileName),
+		pressures: make(map[study.PatchID]*monitorTail, len(of.Openings)),
+		flows:     make(map[study.PatchID]*monitorTail, len(of.Openings)),
+		surfaces:  surfaceWatcher{folder: folder},
+	}
+	for _, o := range of.Openings {
+		eyes.pressures[o.Patch] = newMonitorTail(folder, casegen.PressureMonitor(o.Patch), casegen.SurfaceValueFile)
+		eyes.flows[o.Patch] = newMonitorTail(folder, casegen.FlowMonitor(o.Patch), casegen.SurfaceValueFile)
+	}
 	steps := casegen.LoggedSteps()
 	if continueRun {
 		steps = []casegen.Step{casegen.DecomposeLatest, casegen.SimpleFoam, casegen.ReconstructPar}
@@ -122,14 +160,13 @@ func newCaseEyes(folder string, continueRun bool) *caseEyes {
 	return eyes
 }
 
-// look adds the new rows and lines. A file that cannot be read changes only the monitor: the
-// outcome comes from the evidence of the engine. The rows before a bad line are correct.
+// look adds the new rows, live surface, and lines. A file that cannot be read changes only the
+// monitor: the outcome comes from the evidence of the engine. The rows before a bad line are correct.
 func (e *caseEyes) look(o observation) observation {
-	o.rows = e.nextResidualRows()
-	if len(o.rows) != 0 && e.names == nil {
-		e.names, _ = foamlog.Columns(e.residualPath)
-	}
-	o.names = e.names
+	o.rows, o.names = e.nextResiduals()
+	o.pressures = readOpeningTails(e.pressures)
+	o.flows = readOpeningTails(e.flows)
+	o.surface = e.surfaces.next()
 	for _, log := range e.logs {
 		lines, _ := log.Next()
 		o.lines = append(o.lines, lines...)
@@ -137,19 +174,27 @@ func (e *caseEyes) look(o observation) observation {
 	return o
 }
 
-func (e *caseEyes) nextResidualRows() []foamlog.Row {
-	rows, _ := e.residuals.Next()
-	files := pipeline.MonitorFiles(e.folder, casegen.ResidualMonitor, casegen.ResidualFileName)
-	if len(files) == 0 || files[len(files)-1] == e.residualPath {
-		return rows
+func (e *caseEyes) nextResiduals() ([]foamlog.Row, []string) {
+	rows, switched := e.residuals.next()
+	if (switched || e.names == nil) && e.residuals.path != "" {
+		if names, err := foamlog.Columns(e.residuals.path); err == nil {
+			e.names = names
+		}
 	}
-	e.residualPath = files[len(files)-1]
-	e.residuals = foamlog.NewTail(e.residualPath)
-	if names, err := foamlog.Columns(e.residualPath); err == nil {
-		e.names = names
+	return rows, e.names
+}
+
+func readOpeningTails(tails map[study.PatchID]*monitorTail) map[study.PatchID][]foamlog.Row {
+	found := map[study.PatchID][]foamlog.Row{}
+	for patch, tail := range tails {
+		if rows, _ := tail.next(); len(rows) > 0 {
+			found[patch] = rows
+		}
 	}
-	more, _ := e.residuals.Next()
-	return append(rows, more...)
+	if len(found) == 0 {
+		return nil
+	}
+	return found
 }
 
 // progress is what the session knows about a run for the monitor.
@@ -157,15 +202,19 @@ type progress struct {
 	stage              string
 	iteration, maximum int
 	residuals          []panels.Series
+	values             liveValues
 	log                []string
 }
 
 func (s *studio) observed(r *flowRun, o observation) {
-	r.add(o)
+	r.add(r.entry.Study, o)
+	if o.surface != nil {
+		s.updateLiveSurface(r, *o.surface)
+	}
 	s.request(failedShow, s.showRun)()
 }
 
-func (p *progress) add(o observation) {
+func (p *progress) add(of study.Study, o observation) {
 	p.stage, p.iteration, p.maximum = o.stage, max(p.iteration, o.iteration), o.maximum
 	if len(o.rows) != 0 { // the engine looks at the same file, but not at the same time
 		p.iteration = max(p.iteration, int(o.rows[len(o.rows)-1].Time))
@@ -174,6 +223,7 @@ func (p *progress) add(o observation) {
 	for _, column := range residualColumns(o.names) {
 		p.addPoints(column, o.rows)
 	}
+	p.values.add(of, o.pressures, o.flows)
 }
 
 func (p *progress) addLines(lines []string) {
@@ -272,7 +322,8 @@ func (s *studio) showMonitor() error {
 		return s.bench.removeMonitor()
 	}
 	v := panels.MonitorView{
-		Study: r.entry.Study.Name, Stage: r.stageText(), Iteration: r.iteration, Maximum: r.maximum, Residuals: r.residuals, Log: r.log,
+		Study: r.entry.Study.Name, Stage: r.stageText(), Iteration: r.iteration, Maximum: r.maximum,
+		Residuals: r.residuals, Values: r.values.series, Log: r.log,
 		Running: r.phase == runGoes || r.phase == runStops, Waiting: r.phase == runWaits,
 	}
 	if entry, found := s.front.book.Find(r.key.study); found {

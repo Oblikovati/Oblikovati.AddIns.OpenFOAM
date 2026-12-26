@@ -37,6 +37,7 @@ type Shown struct {
 	Study       string              // its name
 	Reference   float64
 	BadMesh     bool
+	Running     bool // true for a live surface shown during a run
 }
 
 // Result gives the colors of all visible layers and their shared legend. The two belong
@@ -164,14 +165,13 @@ func layerNode(l Layer, budget int, mapper string) wire.GraphicsNode {
 }
 
 func coloredTriangles(p vtp.PolyData, values []float64, colors string) wire.GraphicsPrimitive {
-	surface := wire.GraphicsPrimitive{Kind: "triangles", Scalars: shortened(values), MapperName: colors}
-	for _, point := range p.Points {
-		surface.Coordinates = append(surface.Coordinates, shortened(centimetres(point))...)
+	return wire.GraphicsPrimitive{
+		Kind:        "triangles",
+		Coordinates: surfaceCoords(p.Points),
+		Indices:     surfaceIndices(p.Triangles),
+		Scalars:     shortened(values),
+		MapperName:  colors,
 	}
-	for _, corners := range p.Triangles {
-		surface.Indices = append(surface.Indices, corners[:]...)
-	}
-	return surface
 }
 
 func coloredLines(p vtp.PolyData, values []float64, colors string, budget int) wire.GraphicsPrimitive {

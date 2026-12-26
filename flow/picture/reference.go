@@ -51,14 +51,32 @@ func combinedRange(layers []Layer) (low, high float64, ok bool) {
 	return low, high, ok
 }
 
+func shiftValues(values []float64, reference float64) []float64 {
+	diff := make([]float64, len(values))
+	for i, v := range values {
+		diff[i] = v - reference
+	}
+	return diff
+}
+
+func legibleValues(values []float64, s Shown) ([]float64, Shown) {
+	if s.Reference == 0 || len(values) == 0 {
+		return values, s
+	}
+	lo, hi := slices.Min(values), slices.Max(values)
+	if hi-lo >= leastRange*max(math.Abs(lo), math.Abs(hi)) {
+		return values, s
+	}
+	ref := s.Reference
+	s.Title += " minus " + referenceText(ref) + " " + s.Unit
+	s.Reference = 0
+	return shiftValues(values, ref), s
+}
+
 func shiftLayers(layers []Layer, reference float64) []Layer {
 	shifted := make([]Layer, len(layers))
 	for i, layer := range layers {
-		diff := make([]float64, len(layer.Values))
-		for j, v := range layer.Values {
-			diff[j] = v - reference
-		}
-		layer.Values = diff
+		layer.Values = shiftValues(layer.Values, reference)
 		shifted[i] = layer
 	}
 	return shifted

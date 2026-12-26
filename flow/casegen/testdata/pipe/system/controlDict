@@ -120,14 +120,7 @@ functions
         writeControl writeTime;
         fields (p U);
         interpolationScheme cellPoint;
-        surfaceFormat vtk;
-        formatOptions
-        {
-            vtk
-            {
-                format ascii;
-            }
-        }
+        surfaceFormat vtp;
         surfaces
         {
             walls

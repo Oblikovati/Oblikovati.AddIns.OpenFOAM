@@ -256,3 +256,49 @@ func TestStopShowsThatTheRunStops(t *testing.T) {
 		b.expectStatus("stops now")
 	})
 }
+
+func surfaceValueRows(first, last int, value float64) string {
+	var rows strings.Builder
+	for i := first; i <= last; i++ {
+		fmt.Fprintf(&rows, "%d\t%.10e\n", i, value)
+	}
+	return rows.String()
+}
+
+func writeOpeningBatch(b solverBench, startTime string, first, last int, pIn, flowOut float64) {
+	b.Helper()
+	b.writeInCase(casegen.MonitorPath(casegen.PressureMonitor("L0001"), startTime, casegen.SurfaceValueFile), "# Time\tvalue\n"+surfaceValueRows(first, last, pIn))
+	b.writeInCase(casegen.MonitorPath(casegen.PressureMonitor("L0002"), startTime, casegen.SurfaceValueFile), "# Time\tvalue\n"+surfaceValueRows(first, last, 0))
+	b.writeInCase(casegen.MonitorPath(casegen.FlowMonitor("L0001"), startTime, casegen.SurfaceValueFile), "# Time\tvalue\n"+surfaceValueRows(first, last, -1e-6))
+	b.writeInCase(casegen.MonitorPath(casegen.FlowMonitor("L0002"), startTime, casegen.SurfaceValueFile), "# Time\tvalue\n"+surfaceValueRows(first, last, flowOut))
+}
+
+func TestCaseEyesFollowsContinuedStartTimeFolder(t *testing.T) {
+	watching(t, func(b solverBench) {
+		b.writeInCase(casegen.ResidualFile, residualRows(1, 3))
+		writeOpeningBatch(b, "0", 1, 3, 1e-3, 0.99e-6)
+		b.pause(2 * time.Second)
+		b.writeInCase(casegen.ResidualFileAt("30"), residualHeader+residualRows(31, 32))
+		writeOpeningBatch(b, "30", 31, 32, 2e-3, 1e-6)
+		b.pause(2 * time.Second)
+
+		res := b.monitored("residuals").Plot.Series
+		if len(res) != 2 || len(res[0].X) != 5 || res[0].X[4] != 32 {
+			t.Fatalf("got residuals %+v, want 5 points ending at iteration 32", res)
+		}
+		assertContinuedReportedValues(t, b.monitored("reportedValues").Plot.Series)
+	})
+}
+
+func assertContinuedReportedValues(t *testing.T, vals []wire.PlotSeriesSpec) {
+	t.Helper()
+	if len(vals) != 2 || vals[0].Label != "Pressure drop (Pa)" || vals[1].Label != "Flow error (%)" {
+		t.Fatalf("got reported values %+v, want pressure drop and flow error", vals)
+	}
+	if len(vals[0].X) != 5 || vals[0].X[4] != 32 || vals[0].Y[4] <= vals[0].Y[0] {
+		t.Errorf("got pressure drop X=%v Y=%v, want 5 points rising to iteration 32", vals[0].X, vals[0].Y)
+	}
+	if len(vals[1].Y) != 5 || vals[1].Y[0] < 0.9 || vals[1].Y[4] > 1e-6 {
+		t.Errorf("got flow error Y=%v, want ~1%% then 0%%", vals[1].Y)
+	}
+}

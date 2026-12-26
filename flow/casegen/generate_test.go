@@ -138,7 +138,7 @@ func TestControlDictionaryHasTheLiveChannel(t *testing.T) {
 		"openingFlow_L0002":      {"name L0002;"},
 		"openingGrossFlow_L0002": {"type surfaceFieldValue;", "regionType patch;", "name L0002;", "operation sumMag;", "fields (phi);"},
 		"wallForce":              {"type forces;", "rho rhoInf;", "rhoInf 998.2;", `patches ("F.*");`},
-		"surfaces":               {"type surfaces;", "surfaceFormat vtk;", "format ascii;", `patches ("F.*");`, "fields (p U);"},
+		"surfaces":               {"type surfaces;", "surfaceFormat vtp;", `patches ("F.*");`, "fields (p U);"},
 		"stop":                   {"type abort;", "file \"" + casegen.StopFile + "\";", "action writeNow;"},
 	} {
 		wantText(t, block(t, functions, name), want...)

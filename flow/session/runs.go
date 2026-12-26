@@ -124,7 +124,7 @@ func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended c
 // ended takes the report of a run. A cancel before the first program has no stage, and the
 // result of the run before it stays.
 func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
-	r.phase, s.runs.current = runEnded, nil
+	r.phase, r.live, s.runs.current = runEnded, nil, nil
 	r.close(r.entry.Study, report, err)
 	s.startNext()
 	var told error
@@ -166,6 +166,9 @@ func (s *studio) deliver(key runKey, result runResult) error {
 // text, so it also changes while the user types.
 func (s *studio) showRun() error {
 	if s.typing != nil {
+		if s.bench.inside && s.front != nil {
+			return errors.Join(s.showMonitor(), s.showPicture())
+		}
 		return s.showMonitor()
 	}
 	return s.show()

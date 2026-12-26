@@ -101,6 +101,20 @@
      }
     },
     {
+     "kind": 19,
+     "id": "reportedValues",
+     "plot": {
+      "xAxis": {
+       "label": "Iteration"
+      },
+      "yAxis": {
+       "label": "Value",
+       "scale": "linear"
+      },
+      "heightPx": 190
+     }
+    },
+    {
      "kind": 21,
      "id": "log",
      "logLines": [
@@ -115,6 +129,10 @@
     }
    ],
    "columns": [
+    {
+     "kind": 2,
+     "value": 1
+    },
     {
      "kind": 2,
      "value": 1

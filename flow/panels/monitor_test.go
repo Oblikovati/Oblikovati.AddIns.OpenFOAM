@@ -5,6 +5,7 @@ package panels_test
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,5 +150,28 @@ func TestPatchCannotClearAValue(t *testing.T) {
 	empty.Log = nil
 	if _, possible := panels.PatchOf(panels.Monitor(solvingRun()), panels.Monitor(empty)); possible {
 		t.Error("got a patch that removes the log, want none")
+	}
+}
+
+func TestMonitorShowsReportedValueCurves(t *testing.T) {
+	v := solvingRun()
+	v.Values = []panels.Series{
+		{Name: "Pressure drop (Pa)", X: []float64{1, 2, 3, 4, 5}, Y: []float64{-0.5, 0, math.NaN(), math.Inf(1), 1.25}},
+		{Name: "Flow error (%)", X: []float64{1, 2}, Y: []float64{12.5, 0.2}},
+	}
+	window := panels.Monitor(v)
+	if _, err := json.Marshal(window); err != nil {
+		t.Fatal(err)
+	}
+	plot := controlOf(t, window.Controls, "reportedValues").Plot
+	if plot.YAxis.Scale != types.PlotScaleLinear || len(plot.Series) != 2 {
+		t.Fatalf("got reportedValues plot %+v, want linear Y axis with 2 series", plot)
+	}
+	if !slices.Equal(plot.Series[0].X, []float64{1, 2, 5}) || !slices.Equal(plot.Series[0].Y, []float64{-0.5, 0, 1.25}) {
+		t.Errorf("got curve %+v, want finite negative/zero values kept and NaN/Inf dropped", plot.Series[0])
+	}
+	patch, possible := panels.PatchOf(panels.Monitor(solvingRun()), window)
+	if !possible || len(patch) != 1 || patch[0].ID != "reportedValues" {
+		t.Errorf("got patch %+v (%v), want only reportedValues", patch, possible)
 	}
 }

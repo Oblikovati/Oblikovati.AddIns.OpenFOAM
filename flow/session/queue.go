@@ -61,6 +61,7 @@ type flowRun struct {
 	confirmedMemory bool
 	continueRun     bool
 	cancel          context.CancelFunc // nil before the start
+	live            *liveSurface
 	progress
 }
 

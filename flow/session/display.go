@@ -383,8 +383,8 @@ func (s *studio) pressureState() panels.PressureState {
 
 // showPicture is for the document in front.
 func (s *studio) showPicture() error {
-	var content drawing
-	if s.display != nil && s.display.picture != nil {
+	content := s.liveDrawing()
+	if len(content.graphics.Nodes) == 0 && s.display != nil && s.display.picture != nil {
 		p, entry := s.display.picture, s.entryInFront(s.display.key)
 		freshness := s.front.freshness(*entry)
 		if !p.isOf(s.front.lastRun(*entry)) {

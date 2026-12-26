@@ -29,14 +29,22 @@ func Reduce(p vtp.PolyData, values []float64, budget int) (vtp.PolyData, []float
 	if len(p.Triangles) <= budget {
 		return p, values
 	}
+	less, numbers := reduceGeometry(p, budget)
+	if len(less.Points) == 0 {
+		return vtp.PolyData{}, nil
+	}
+	return less, averageByCube(values, numbers, len(less.Points))
+}
+
+func reduceGeometry(p vtp.PolyData, budget int) (vtp.PolyData, []int) {
 	low, size := bounds(p.Points)
 	if budget < 1 || size == 0 {
 		return vtp.PolyData{}, nil
 	}
 	cell := max(firstCell*math.Sqrt(trianglesPerCell*p.Area()/float64(budget)), smallestCell*size)
 	for ; ; cell *= cellGrowth {
-		if less, means := merged(p, values, grid{low, cell}); len(less.Triangles) <= budget {
-			return less, means
+		if less, numbers := mergedGeometry(p, grid{low, cell}); len(less.Triangles) <= budget {
+			return less, numbers
 		}
 	}
 }
@@ -68,9 +76,9 @@ func (g grid) cube(p [3]float64) (place [3]int) {
 // cubes are the parts of a grid that have points in them, in the order of their first point. The
 // result thus does not depend on the order of a map.
 type cubes struct {
-	numbers        map[[3]int]int
-	places         [][3]float64 // the means of the points
-	means, members []float64
+	numbers map[[3]int]int
+	places  [][3]float64 // the means of the points
+	members []float64
 }
 
 func (c *cubes) number(place [3]int) int {
@@ -78,28 +86,37 @@ func (c *cubes) number(place [3]int) int {
 	if !known {
 		number = len(c.numbers)
 		c.numbers[place] = number
-		c.places, c.means, c.members = append(c.places, [3]float64{}), append(c.means, 0), append(c.members, 0)
+		c.places, c.members = append(c.places, [3]float64{}), append(c.members, 0)
 	}
 	return number
 }
 
-// add changes the means of a cube to those with one more point.
-func (c *cubes) add(number int, point [3]float64, value float64) {
+// addPoint changes the mean coordinates of a cube to include one more point.
+func (c *cubes) addPoint(number int, point [3]float64) {
 	c.members[number]++
 	for axis, v := range point {
 		c.places[number][axis] += (v - c.places[number][axis]) / c.members[number]
 	}
-	c.means[number] += (value - c.means[number]) / c.members[number]
 }
 
-func merged(p vtp.PolyData, values []float64, g grid) (vtp.PolyData, []float64) {
+func mergedGeometry(p vtp.PolyData, g grid) (vtp.PolyData, []int) {
 	found := cubes{numbers: map[[3]int]int{}}
 	numbers := make([]int, len(p.Points))
 	for i, point := range p.Points {
 		numbers[i] = found.number(g.cube(point))
-		found.add(numbers[i], point, values[i])
+		found.addPoint(numbers[i], point)
 	}
-	return vtp.PolyData{Points: found.places, Triangles: betweenCubes(p.Triangles, numbers)}, found.means
+	return vtp.PolyData{Points: found.places, Triangles: betweenCubes(p.Triangles, numbers)}, numbers
+}
+
+func averageByCube(values []float64, pointCube []int, count int) []float64 {
+	means, members := make([]float64, count), make([]float64, count)
+	for i, v := range values {
+		c := pointCube[i]
+		members[c]++
+		means[c] += (v - means[c]) / members[c]
+	}
+	return means
 }
 
 // betweenCubes has the triangles whose corners are in three different cubes.

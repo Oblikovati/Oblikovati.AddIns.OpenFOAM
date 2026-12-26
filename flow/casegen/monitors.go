@@ -26,6 +26,16 @@ const (
 	grossMonitor    = "openingGrossFlow_"
 )
 
+// LiveSurfaceFolder is the folder under a case where OpenFOAM writes live wall surfaces.
+const LiveSurfaceFolder = "postProcessing/surfaces"
+
+// LiveSurfaceFile returns the relative path of the live wall surface VTP file for a write time.
+//
+//	p := casegen.LiveSurfaceFile("100") // "postProcessing/surfaces/100/walls.vtp"
+func LiveSurfaceFile(time string) string {
+	return path.Join(LiveSurfaceFolder, time, "walls.vtp")
+}
+
 // ResidualFile is the monitor file with one row for each iteration, relative to
 // the case folder. The folder 0 is the start time: each run starts a new case.
 //
@@ -148,7 +158,6 @@ func wallSurfaces() foamdict.Dict {
 		With("writeControl", foamdict.Word("writeTime")).
 		With("fields", solvedFields()).
 		With("interpolationScheme", foamdict.Word("cellPoint")).
-		With("surfaceFormat", foamdict.Word("vtk")).
-		With("formatOptions", foamdict.Dict{}.With("vtk", foamdict.Dict{}.With("format", foamdict.Word("ascii")))).
+		With("surfaceFormat", foamdict.Word("vtp")).
 		With("surfaces", foamdict.Dict{}.With("walls", walls))
 }
