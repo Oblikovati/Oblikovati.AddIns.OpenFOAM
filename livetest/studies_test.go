@@ -263,11 +263,35 @@ func TestQuestionBeforeADelete(t *testing.T) {
 
 func (d *Desktop) badge(row string) string {
 	d.t.Helper()
+	return badgeIn(d.nodes(), row)
+}
+
+// nodes are the rows of the tree of Flow, and none while the tree is closed.
+func (d *Desktop) nodes() []wire.BrowserNodeSpec {
+	d.t.Helper()
 	listed, err := d.Client().Browser().ListPanes()
 	d.check("read the tree", err)
 	for _, p := range listed.Panes {
 		if p.ID == panels.TreePane {
-			return badgeIn(p.Nodes, row)
+			return p.Nodes
+		}
+	}
+	return nil
+}
+
+// selectedRow is the ID of the row that the tree of Flow shows as selected, or "".
+func (d *Desktop) selectedRow() string {
+	d.t.Helper()
+	return selectedIn(d.nodes())
+}
+
+func selectedIn(nodes []wire.BrowserNodeSpec) string {
+	for _, node := range nodes {
+		if node.Selected {
+			return node.ID
+		}
+		if found := selectedIn(node.Children); found != "" {
+			return found
 		}
 	}
 	return ""

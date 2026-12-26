@@ -17,6 +17,8 @@ import (
 
 	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/picture"
+	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
 )
 
 // legend is that of Flow in the active document, and false without one.
@@ -155,6 +157,67 @@ func TestPressureWithALargeReference(t *testing.T) {
 	if want := []string{"101326 Pa", "101325 Pa"}; !slices.Equal(pressures, want) {
 		t.Errorf("got the pressures %q in the table, want %q", pressures, want)
 	}
+}
+
+// A person who works in bar reads the same unit in the table and in the legend, and the two ends of
+// the pipe do not have one number.
+func TestPressuresInBar(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	entry.Study.Conditions[1].Value = study.Quantity{Value: 1.01325, Unit: "bar"}
+	d.store(entry)
+	d.solveInView("Pressure minus 1.01325 bar, Water at 0.1 l/min")
+	d.Picture("bar")
+	shown := map[string]string{}
+	for _, row := range d.tableRows() {
+		shown[row.Key] = row.Cells[1]
+	}
+	if shown["meanPressure.L0001"] != "1.01326 bar" || shown["meanPressure.L0002"] != "1.01325 bar" || !strings.HasSuffix(shown["pressureDrop"], "e-6 bar") {
+		t.Errorf("got the values %q, want 1.01326 bar, 1.01325 bar, and a drop of approximately 1e-5 bar", shown)
+	}
+	if legend, _ := d.legend(); legend.Unit != "bar" {
+		t.Errorf("got the unit %q in the legend, want bar", legend.Unit)
+	}
+	d.expectRanksOfTheMesh()
+}
+
+// expectRanksOfTheMesh compares the ranks of the solver with the cells that the mesher made.
+func (d *Desktop) expectRanksOfTheMesh() {
+	d.t.Helper()
+	report, found, err := pipeline.LastReport(d.path("data", "oblikovati-flow", "cases"), "SLIVE")
+	d.check("read the report of the case", err)
+	if want := pipeline.DefaultRanks(pipeline.PhysicalCores(), report.Mesh.Cells); !found || report.Ranks != want {
+		d.t.Errorf("got %d ranks for %d cells, found: %v, want %d", report.Ranks, report.Mesh.Cells, found, want)
+	}
+	d.t.Logf("%d ranks for %d cells", report.Ranks, report.Mesh.Cells)
+}
+
+// The solver finds the flow of a pressure inlet, so only its result can show that the flow is not
+// laminar. The user knows the opening by the name in the tree, and no ID of it.
+func TestFlowAboveTheLimitNamesTheOpening(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	entry.Study.Name = "Water at 100 Pa"
+	entry.Study.Conditions[0].Kind, entry.Study.Conditions[0].Value = study.ConditionTotalPressureInlet, study.Quantity{Value: 100, Unit: "Pa"}
+	d.store(entry)
+	d.openInView()
+	d.press(panels.CommandSolve)
+	d.WaitFor("the end of the run", solveLimit, func() bool { _, shown := d.control("cause"); return shown })
+	time.Sleep(viewPause)
+	d.Picture("turbulent")
+	outcome, _ := d.control("outcome")
+	t.Logf("%s: %s", outcome.Title, outcome.Text)
+	if !strings.Contains(outcome.Text, "Inlet 1") || strings.Contains(outcome.Text, "condition") || strings.Contains(outcome.Text, "L0001") {
+		t.Errorf("got the text %q, want the name of the opening and no ID", outcome.Text)
+	}
+	if cause, _ := d.control("cause"); cause.Text != "Select Inlet 1" {
+		t.Errorf("got the button %q, want the one that selects the inlet", cause.Text)
+	}
+	d.Mouse(1197, 337, LeftButton) // the button "Select Inlet 1" below the reason
+	d.WaitFor("the selected inlet", answerLimit, func() bool { return d.selectedRow() == panels.OpeningRow("SLIVE", "L0001") })
+	time.Sleep(viewPause)
+	d.Picture("cause")
+	d.expectNoContainer()
 }
 
 // solveInView solves the study of the document in front, and waits for the pressure with this
