@@ -89,23 +89,40 @@ func marked(t *testing.T, test func(b bench)) {
 
 func TestArrowsOfTheOpenings(t *testing.T) {
 	marked(t, func(b bench) {
-		shapes := b.marks("triangles")
-		if len(shapes) != 4 {
-			t.Fatalf("got %d shapes, want 2 lids and 2 arrows", len(shapes))
-		}
-		for _, p := range shapes {
-			low, high := math.Inf(1), math.Inf(-1)
-			for i := 0; i < len(p.Coordinates); i += 3 {
-				low, high = min(low, p.Coordinates[i]), max(high, p.Coordinates[i])
-			}
-			if p.ColorRole == types.OverlayRoleSupport && (math.Abs(high) > 0.01 || math.Abs(low+1.47) > 0.01) {
-				t.Errorf("got the arrow of the inlet from %g to %g cm, want its tip at the opening", low, high)
-			}
-			if p.ColorRole == types.OverlayRoleDomain && (math.Abs(low-10) > 0.01 || math.Abs(high-11.47) > 0.01) {
-				t.Errorf("got the arrow of the outlet from %g to %g cm, want its begin at the opening", low, high)
-			}
-		}
+		expectPipeArrows(t, b)
 	})
+}
+
+func TestArrowsOfMassAndOutflowOpenings(t *testing.T) {
+	picking(t, hexPipe(), func(b bench) {
+		entry := openPipe()
+		entry.Study.Conditions[0].Kind, entry.Study.Conditions[0].Value = study.ConditionMassFlowInlet, study.Quantity{Value: 1, Unit: "g/s"}
+		entry.Study.Conditions[1].Kind, entry.Study.Conditions[1].Value = study.ConditionMassFlowOutlet, study.Quantity{Value: 1, Unit: "g/s"}
+		b.store(encoded(t, entry))
+		b.pause(time.Second)
+		b.expectLabels("1 g/s, 1 g/s")
+		expectPipeArrows(t, b)
+	})
+}
+
+func expectPipeArrows(t *testing.T, b bench) {
+	t.Helper()
+	shapes := b.marks("triangles")
+	if len(shapes) != 4 {
+		t.Fatalf("got %d shapes, want 2 lids and 2 arrows", len(shapes))
+	}
+	for _, p := range shapes {
+		low, high := math.Inf(1), math.Inf(-1)
+		for i := 0; i < len(p.Coordinates); i += 3 {
+			low, high = min(low, p.Coordinates[i]), max(high, p.Coordinates[i])
+		}
+		if p.ColorRole == types.OverlayRoleSupport && (math.Abs(high) > 0.01 || math.Abs(low+1.47) > 0.01) {
+			t.Errorf("got the arrow of the inlet from %g to %g cm, want its tip at the opening", low, high)
+		}
+		if p.ColorRole == types.OverlayRoleDomain && (math.Abs(low-10) > 0.01 || math.Abs(high-11.47) > 0.01) {
+			t.Errorf("got the arrow of the outlet from %g to %g cm, want its begin at the opening", low, high)
+		}
+	}
 }
 
 func TestMarksFollowTheStudy(t *testing.T) {

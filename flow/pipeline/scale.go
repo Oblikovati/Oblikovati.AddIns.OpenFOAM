@@ -32,26 +32,38 @@ func studyScale(s study.Study, sizes casegen.OpeningSizes, surface domain.Surfac
 }
 
 func largestSpeed(s study.Study, sizes casegen.OpeningSizes) (float64, error) {
-	inflow, wall := 0.0, 0.0
+	inflow, outflow, wall := 0.0, 0.0, 0.0
 	lowest, highest := math.Inf(1), math.Inf(-1)
 	for _, c := range s.Conditions {
 		si, err := c.SI()
 		if err != nil {
 			return 0, err
 		}
-		switch c.Kind {
-		case study.ConditionFlowRateInlet:
-			inflow += math.Abs(si)
-		case study.ConditionVelocityInlet:
-			inflow += math.Abs(si) * sizes.AreaM2[c.Patch]
-		case study.ConditionMovingWall:
-			wall = max(wall, math.Abs(si))
-		case study.ConditionTotalPressureInlet, study.ConditionPressureOutlet:
+		inflow, outflow, wall = addConditionFlow(c, si, s.Fluid.DensityKgM3, sizes.AreaM2[c.Patch], inflow, outflow, wall)
+		if c.Kind.IsPressure() {
 			lowest, highest = min(lowest, si), max(highest, si)
 		}
 	}
 	driven := math.Sqrt(2 * casegen.KinematicPressure(max(0, highest-lowest), s.Fluid.DensityKgM3))
-	return max(inflow/smallest(sizes.AreaM2), wall, driven), nil
+	return max(max(inflow, outflow)/smallest(sizes.AreaM2), wall, driven), nil
+}
+
+func addConditionFlow(c study.Condition, si, densityKgM3, areaM2, inflow, outflow, wall float64) (float64, float64, float64) {
+	switch c.Kind {
+	case study.ConditionFlowRateInlet:
+		return inflow + math.Abs(si), outflow, wall
+	case study.ConditionMassFlowInlet:
+		return inflow + math.Abs(si)/densityKgM3, outflow, wall
+	case study.ConditionVelocityInlet:
+		return inflow + math.Abs(si)*areaM2, outflow, wall
+	case study.ConditionFlowRateOutlet:
+		return inflow, outflow + math.Abs(si), wall
+	case study.ConditionMassFlowOutlet:
+		return inflow, outflow + math.Abs(si)/densityKgM3, wall
+	case study.ConditionMovingWall:
+		return inflow, outflow, max(wall, math.Abs(si))
+	}
+	return inflow, outflow, wall
 }
 
 func smallest(sizes map[study.PatchID]float64) float64 {

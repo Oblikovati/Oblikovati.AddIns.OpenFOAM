@@ -51,6 +51,7 @@ var findingTexts = map[string]string{
 	study.CodeConditionUnit:       "The unit does not agree with the condition. Select a unit from the list.",
 	study.CodeConditionNotAbove0:  "Give a value above 0.",
 	study.CodePressureNoReference: "One opening needs a pressure. Make one opening an outlet with a pressure.",
+	study.CodeFlowImbalance:       "The flow into the openings does not equal the flow out. Match the flows, or use a pressure on one opening.",
 	study.CodeConditionPatchKind:  "This condition is not possible at this place. Select a different one.",
 	study.CodeConditionDirection:  "The moving wall needs a direction.",
 	study.CodeDomainUnknown:       "Select where the fluid is.",
@@ -113,9 +114,12 @@ type kindName struct {
 
 var flowKinds = []kindName{
 	{study.ConditionFlowRateInlet, "Inlet, volume flow"},
+	{study.ConditionMassFlowInlet, "Inlet, mass flow"},
 	{study.ConditionVelocityInlet, "Inlet, speed"},
 	{study.ConditionTotalPressureInlet, "Inlet, total pressure"},
 	{study.ConditionPressureOutlet, "Outlet, pressure"},
+	{study.ConditionFlowRateOutlet, "Outlet, volume flow"},
+	{study.ConditionMassFlowOutlet, "Outlet, mass flow"},
 }
 
 func flowKindNames() []string {

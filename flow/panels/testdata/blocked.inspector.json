@@ -181,9 +181,12 @@
          "value": "Inlet, volume flow",
          "options": [
           "Inlet, volume flow",
+          "Inlet, mass flow",
           "Inlet, speed",
           "Inlet, total pressure",
-          "Outlet, pressure"
+          "Outlet, pressure",
+          "Outlet, volume flow",
+          "Outlet, mass flow"
          ]
         },
         {
@@ -269,9 +272,12 @@
          "value": "Outlet, pressure",
          "options": [
           "Inlet, volume flow",
+          "Inlet, mass flow",
           "Inlet, speed",
           "Inlet, total pressure",
-          "Outlet, pressure"
+          "Outlet, pressure",
+          "Outlet, volume flow",
+          "Outlet, mass flow"
          ]
         },
         {

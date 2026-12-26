@@ -5,7 +5,6 @@ package study
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 )
@@ -36,6 +35,7 @@ const (
 	CodeConditionUnit       = "condition.unit"
 	CodeConditionNotAbove0  = "condition.notPositive"
 	CodePressureNoReference = "pressure.noReference"
+	CodeFlowImbalance       = "flow.imbalance"
 	CodeConditionPatchKind  = "condition.wrongPatchKind"
 	CodeConditionDirection  = "condition.direction"
 	CodeDomainUnknown       = "domain.unknown"
@@ -52,17 +52,21 @@ const maxLaminarReynolds = 2000
 var (
 	domainKinds    = []DomainKind{DomainInternal, DomainFluidBody}
 	conditionKinds = []ConditionKind{
-		ConditionFlowRateInlet, ConditionVelocityInlet, ConditionTotalPressureInlet,
-		ConditionPressureOutlet, ConditionSlipWall, ConditionMovingWall,
+		ConditionFlowRateInlet, ConditionMassFlowInlet, ConditionVelocityInlet, ConditionTotalPressureInlet,
+		ConditionPressureOutlet, ConditionFlowRateOutlet, ConditionMassFlowOutlet,
+		ConditionSlipWall, ConditionMovingWall,
 	}
 )
 
 // conditionDimensions gives the dimension of the value of each kind.
 var conditionDimensions = map[ConditionKind]Dimension{
 	ConditionFlowRateInlet:      VolumeFlow,
+	ConditionMassFlowInlet:      MassFlow,
 	ConditionVelocityInlet:      Velocity,
 	ConditionTotalPressureInlet: Pressure,
 	ConditionPressureOutlet:     Pressure,
+	ConditionFlowRateOutlet:     VolumeFlow,
+	ConditionMassFlowOutlet:     MassFlow,
 	ConditionMovingWall:         Velocity,
 }
 
@@ -77,6 +81,7 @@ func Check(s Study) []Finding {
 		checkFaceRoles(s),
 		checkConditions(s),
 		checkPressureReference(s),
+		checkFlowBalance(s),
 		checkMesh(s.Mesh),
 		checkStop(s.Stop),
 	))
@@ -161,8 +166,8 @@ func checkOpeningCount(s Study) []Finding {
 	if len(s.Openings) == 1 && !s.hasFlow(s.Openings[0].Patch) {
 		return []Finding{{CodeOpeningTooFew, "openings", "the study has 1 opening: expected 2 or more"}}
 	}
-	hasInlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isInlet(c.Kind) })
-	hasOutlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isFlow(c.Kind) && !isInlet(c.Kind) })
+	hasInlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && c.Kind.IsInlet() })
+	hasOutlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && c.Kind.IsOutlet() })
 	var findings []Finding
 	if !hasInlet {
 		findings = append(findings, Finding{CodeOpeningNoInlet, "openings", "no opening is an inlet: expected one where fluid enters"})
@@ -175,19 +180,7 @@ func checkOpeningCount(s Study) []Finding {
 
 // hasFlow tells if an opening has a condition for fluid that enters or leaves.
 func (s Study) hasFlow(patch PatchID) bool {
-	return slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && isFlow(c.Kind) })
-}
-
-// isFlow tells if fluid can pass through a patch with this condition.
-func isFlow(kind ConditionKind) bool {
-	return kind == ConditionFlowRateInlet || kind == ConditionVelocityInlet || isPressure(kind)
-}
-
-// isInlet tells if fluid enters through a patch with this condition.
-func isInlet(kind ConditionKind) bool { return isFlow(kind) && kind != ConditionPressureOutlet }
-
-func isPressure(kind ConditionKind) bool {
-	return kind == ConditionTotalPressureInlet || kind == ConditionPressureOutlet
+	return slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && c.Kind.IsFlow() })
 }
 
 func checkConditions(s Study) []Finding {
@@ -231,10 +224,10 @@ func checkPatch(s Study, c Condition) []Finding {
 		return []Finding{{CodeConditionPatch, c.ID, message}}
 	}
 	expected := ""
-	if isFlow(c.Kind) && !isOpening {
+	if c.Kind.IsFlow() && !isOpening {
 		expected = "an opening patch"
 	}
-	if isWall(c.Kind) && !isFace {
+	if c.Kind.IsWall() && !isFace {
 		expected = "a face patch"
 	}
 	if expected == "" {
@@ -244,24 +237,24 @@ func checkPatch(s Study, c Condition) []Finding {
 	return []Finding{{CodeConditionPatchKind, c.ID, message}}
 }
 
-func isWall(kind ConditionKind) bool {
-	return kind == ConditionSlipWall || kind == ConditionMovingWall
-}
-
-// checkValue finds a value that does not fit the kind. An inlet with a flow of 0 or less
-// is a wall or an outlet, and its entries would be wrong. A pressure can be below 0,
-// because it is relative. A moving wall with a speed below 0 moves against its direction,
-// and with 0 it is a wall without slip.
+// checkValue finds a value that does not fit the kind. A flow-rate or velocity opening with
+// a value of 0 or less is a wall or reversed, and its entries would be wrong. A pressure can
+// be below 0, because it is relative. A moving wall with a speed below 0 moves against its
+// direction, and with 0 it is a wall without slip.
 func checkValue(c Condition) []Finding {
 	si, err := c.SI()
 	if err != nil {
 		return []Finding{{CodeConditionUnit, c.ID, err.Error()}}
 	}
-	if si > 0 || (c.Kind != ConditionFlowRateInlet && c.Kind != ConditionVelocityInlet) {
+	if si > 0 || !givesSpeed(c.Kind) {
 		return nil
 	}
-	message := fmt.Sprintf("condition %q of kind %s has the value %v %s: expected a value above 0 for fluid that enters",
-		c.ID, c.Kind, c.Value.Value, c.Value.Unit)
+	direction := "enters"
+	if c.Kind.IsOutlet() {
+		direction = "leaves"
+	}
+	message := fmt.Sprintf("condition %q of kind %s has the value %v %s: expected a value above 0 for fluid that %s",
+		c.ID, c.Kind, c.Value.Value, c.Value.Unit, direction)
 	return []Finding{{CodeConditionNotAbove0, c.ID, message}}
 }
 
@@ -305,7 +298,7 @@ func checkPressureReference(s Study) []Finding {
 		return nil
 	}
 	for _, c := range s.Conditions {
-		if s.hasOpening(c.Patch) && isPressure(c.Kind) {
+		if s.hasOpening(c.Patch) && c.Kind.IsPressure() {
 			return nil
 		}
 	}
@@ -374,7 +367,7 @@ func CheckRegime(s Study, hydraulicDiameterM map[PatchID]float64, areaM2 map[Pat
 			continue
 		}
 		diameter, area := hydraulicDiameterM[c.Patch], areaM2[c.Patch]
-		if !isPositive(diameter) || (c.Kind == ConditionFlowRateInlet && !isPositive(area)) {
+		if !isPositive(diameter) || (needsArea(c.Kind) && !isPositive(area)) {
 			findings = append(findings, noGeometry(c, diameter, area))
 			continue
 		}
@@ -410,14 +403,9 @@ func (s Study) OpeningReynolds(patch PatchID, hydraulicDiameterM, areaM2 float64
 	return conditionReynolds(s.Conditions[i], hydraulicDiameterM, areaM2, s.Fluid)
 }
 
-// givesSpeed tells if the value of the condition fixes the mean speed in an opening.
-func givesSpeed(kind ConditionKind) bool {
-	return kind == ConditionVelocityInlet || kind == ConditionFlowRateInlet
-}
-
 // conditionReynolds is false, with the number 0, when the values give no finite number.
 func conditionReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) (float64, bool) {
-	speed, ok := inletSpeed(c, areaM2)
+	speed, ok := openingSpeed(c, areaM2, fluid.DensityKgM3)
 	reynolds := Reynolds(speed, diameterM, fluid.KinematicViscosityM2S)
 	if !ok || !isPositive(fluid.KinematicViscosityM2S) || !isFinite(reynolds) {
 		return 0, false
@@ -433,14 +421,4 @@ func checkReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) []Findin
 	message := fmt.Sprintf("condition %q gives Reynolds number %.0f: expected %d or less for laminar flow",
 		c.ID, reynolds, maxLaminarReynolds)
 	return []Finding{{CodeRegimeTurbulent, c.ID, message}}
-}
-
-// inletSpeed returns the mean speed in m/s of a velocity or flow-rate inlet.
-func inletSpeed(c Condition, areaM2 float64) (float64, bool) {
-	if c.Kind == ConditionVelocityInlet {
-		speed, err := c.Value.In(Velocity)
-		return math.Abs(speed), err == nil
-	}
-	flow, err := c.Value.In(VolumeFlow)
-	return math.Abs(flow) / areaM2, err == nil
 }

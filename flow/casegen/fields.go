@@ -83,21 +83,33 @@ func fieldsOf(s study.Study, patch study.PatchID, base pressureBase) (patchField
 // conditionFields gives a set of entries that agree with each other: one of the
 // two fields has a value, and the other one follows from the flow.
 func conditionFields(c study.Condition, si float64, base pressureBase) (patchFields, error) {
+	if c.Kind.IsWall() {
+		return wallFields(c, si), nil
+	}
 	switch c.Kind {
 	case study.ConditionFlowRateInlet:
 		return patchFields{flowRateVelocity(si), entryType("zeroGradient")}, nil
+	case study.ConditionMassFlowInlet:
+		return patchFields{massFlowVelocity("flowRateInletVelocity", "rhoInlet", si, base.densityKgM3), entryType("zeroGradient")}, nil
 	case study.ConditionVelocityInlet:
 		return patchFields{normalVelocity(si), entryType("zeroGradient")}, nil
 	case study.ConditionTotalPressureInlet:
 		return patchFields{withZeroValue(entryType("pressureInletOutletVelocity")), totalPressure(base.relative(si))}, nil
 	case study.ConditionPressureOutlet:
 		return patchFields{outletVelocity(), fixedValue(foamdict.Scalar(base.relative(si)))}, nil
-	case study.ConditionSlipWall:
-		return patchFields{entryType("slip"), entryType("slip")}, nil
-	case study.ConditionMovingWall:
-		return patchFields{fixedValue(alongDirection(si, c.Direction)), entryType("zeroGradient")}, nil
+	case study.ConditionFlowRateOutlet:
+		return patchFields{flowRateOutletVelocity(si), entryType("zeroGradient")}, nil
+	case study.ConditionMassFlowOutlet:
+		return patchFields{massFlowVelocity("flowRateOutletVelocity", "rhoOutlet", si, base.densityKgM3), entryType("zeroGradient")}, nil
 	}
 	return patchFields{}, fmt.Errorf("condition %q has kind %q, expected a kind with field entries", c.ID, c.Kind)
+}
+
+func wallFields(c study.Condition, si float64) patchFields {
+	if c.Kind == study.ConditionSlipWall {
+		return patchFields{entryType("slip"), entryType("slip")}
+	}
+	return patchFields{fixedValue(alongDirection(si, c.Direction)), entryType("zeroGradient")}
 }
 
 func entryType(name foamdict.Word) foamdict.Dict { return foamdict.Dict{}.With("type", name) }
@@ -113,6 +125,18 @@ func withZeroValue(entries foamdict.Dict) foamdict.Dict {
 
 func flowRateVelocity(flowM3S float64) foamdict.Dict {
 	return withZeroValue(entryType("flowRateInletVelocity").With("volumetricFlowRate", foamdict.Scalar(flowM3S)))
+}
+
+func flowRateOutletVelocity(flowM3S float64) foamdict.Dict {
+	return withZeroValue(entryType("flowRateOutletVelocity").With("volumetricFlowRate", foamdict.Scalar(flowM3S)))
+}
+
+// massFlowVelocity writes a mass-flow boundary condition for an incompressible solver.
+// OpenFOAM requires rhoInlet for flowRateInletVelocity and rhoOutlet for flowRateOutletVelocity.
+func massFlowVelocity(bcType foamdict.Word, rhoKey string, massFlowKgS, densityKgM3 float64) foamdict.Dict {
+	return withZeroValue(entryType(bcType).
+		With("massFlowRate", foamdict.Scalar(massFlowKgS)).
+		With(rhoKey, foamdict.Scalar(densityKgM3)))
 }
 
 // normalVelocity changes the sign, because the normal of a patch points out of the

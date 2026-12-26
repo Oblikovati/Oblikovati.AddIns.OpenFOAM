@@ -89,7 +89,7 @@ func (b *openBook) marksOf(e studybook.Entry) (arrows []picture.Arrow, lids []do
 		}
 		lids = append(lids, lid)
 		if c, found := e.Study.ConditionOn(o.Patch); found {
-			arrows = append(arrows, picture.ArrowAt(lid, c.Kind != study.ConditionPressureOutlet, panels.ValueText(c.Value)))
+			arrows = append(arrows, picture.ArrowAt(lid, c.Kind.IsInlet(), panels.ValueText(c.Value)))
 		}
 	}
 	return arrows, lids

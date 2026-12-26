@@ -292,10 +292,10 @@ func openingLabel(openings []panels.OpeningView, patch study.PatchID) string {
 }
 
 func openingSort(kind study.ConditionKind) string {
-	switch kind {
-	case study.ConditionFlowRateInlet, study.ConditionVelocityInlet, study.ConditionTotalPressureInlet:
+	switch {
+	case kind.IsInlet():
 		return "Inlet"
-	case study.ConditionPressureOutlet:
+	case kind.IsOutlet():
 		return "Outlet"
 	default:
 		return "Opening"

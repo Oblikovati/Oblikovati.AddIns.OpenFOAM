@@ -212,3 +212,69 @@ func TestMovedPressuresGiveTheSameCase(t *testing.T) {
 		}
 	}
 }
+
+func TestMassFlowInletDictionary(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Conditions[0] = study.Condition{
+		ID: "inlet", Kind: study.ConditionMassFlowInlet, Patch: "L0001",
+		Value: study.Quantity{Value: 1, Unit: "g/s"},
+	}
+	_, files := generated(t, in)
+	wantU := "type flowRateInletVelocity; massFlowRate 0.001; rhoInlet 998.2; value uniform (0 0 0);"
+	if got := patchEntries(t, files[velocityPath], "L0001"); got != wantU {
+		t.Errorf("U has %q, want %q", got, wantU)
+	}
+	if got := patchEntries(t, files[pressurePath], "L0001"); got != "type zeroGradient;" {
+		t.Errorf("p has %q, want zeroGradient", got)
+	}
+}
+
+func TestFlowRateOutletDictionary(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Conditions[0] = study.Condition{
+		ID: "inlet", Kind: study.ConditionTotalPressureInlet, Patch: "L0001",
+		Value: study.Quantity{Value: 100, Unit: "Pa"},
+	}
+	in.Study.Conditions[1] = study.Condition{
+		ID: "outlet", Kind: study.ConditionFlowRateOutlet, Patch: "L0002",
+		Value: study.Quantity{Value: 1e-7, Unit: "m3/s"},
+	}
+	made, files := generated(t, in)
+	if made.ReferencePressurePa != 100 {
+		t.Errorf("reference pressure is %g, want 100 Pa from totalPressureInlet", made.ReferencePressurePa)
+	}
+	wantU := "type flowRateOutletVelocity; volumetricFlowRate 1e-07; value uniform (0 0 0);"
+	if got := patchEntries(t, files[velocityPath], "L0002"); got != wantU {
+		t.Errorf("U has %q, want %q", got, wantU)
+	}
+	if got := patchEntries(t, files[pressurePath], "L0002"); got != "type zeroGradient;" {
+		t.Errorf("p has %q, want zeroGradient", got)
+	}
+	if got := patchEntries(t, files[pressurePath], "L0001"); got != "type totalPressure; p0 uniform 0;" {
+		t.Errorf("inlet p has %q, want relative totalPressure 0", got)
+	}
+}
+
+func TestMassFlowOutletUsesRhoOutlet(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Conditions[0] = study.Condition{
+		ID: "inlet", Kind: study.ConditionTotalPressureInlet, Patch: "L0001",
+		Value: study.Quantity{Value: 0, Unit: "Pa"},
+	}
+	in.Study.Conditions[1] = study.Condition{
+		ID: "outlet", Kind: study.ConditionMassFlowOutlet, Patch: "L0002",
+		Value: study.Quantity{Value: 0.5, Unit: "g/s"},
+	}
+	_, files := generated(t, in)
+	gotU := patchEntries(t, files[velocityPath], "L0002")
+	wantU := "type flowRateOutletVelocity; massFlowRate 0.0005; rhoOutlet 998.2; value uniform (0 0 0);"
+	if gotU != wantU {
+		t.Errorf("U has %q, want %q", gotU, wantU)
+	}
+	if strings.Contains(gotU, "rhoInlet") {
+		t.Errorf("U must use rhoOutlet, not rhoInlet: %q", gotU)
+	}
+	if got := patchEntries(t, files[pressurePath], "L0002"); got != "type zeroGradient;" {
+		t.Errorf("p has %q, want zeroGradient", got)
+	}
+}

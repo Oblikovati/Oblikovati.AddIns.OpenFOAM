@@ -224,8 +224,8 @@ func TestCheckMessagesNameTheExpectedForm(t *testing.T) {
 	for _, f := range study.Check(s) {
 		messages.WriteString(f.Message + "\n")
 	}
-	for _, part := range []string{"internal, fluidBody", "flowRateInlet, velocityInlet, totalPressureInlet",
-		"pressureOutlet, slipWall, movingWall", "L0001", "slipWall", "expected a face patch"} {
+	for _, part := range []string{"internal, fluidBody", "flowRateInlet, massFlowInlet, velocityInlet, totalPressureInlet",
+		"pressureOutlet, flowRateOutlet, massFlowOutlet, slipWall, movingWall", "L0001", "slipWall", "expected a face patch"} {
 		if !strings.Contains(messages.String(), part) {
 			t.Errorf("messages %q: want %q", messages.String(), part)
 		}

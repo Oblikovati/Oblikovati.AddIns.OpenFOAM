@@ -52,9 +52,12 @@ type ConditionKind string
 // The condition kinds.
 const (
 	ConditionFlowRateInlet      ConditionKind = "flowRateInlet"
+	ConditionMassFlowInlet      ConditionKind = "massFlowInlet"
 	ConditionVelocityInlet      ConditionKind = "velocityInlet"
 	ConditionTotalPressureInlet ConditionKind = "totalPressureInlet"
 	ConditionPressureOutlet     ConditionKind = "pressureOutlet"
+	ConditionFlowRateOutlet     ConditionKind = "flowRateOutlet"
+	ConditionMassFlowOutlet     ConditionKind = "massFlowOutlet"
 	ConditionSlipWall           ConditionKind = "slipWall"
 	ConditionMovingWall         ConditionKind = "movingWall"
 )

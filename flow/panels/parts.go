@@ -147,10 +147,6 @@ func conditionIndex(s study.Study, id string) int {
 	return slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.ID == id })
 }
 
-func isInlet(kind study.ConditionKind) bool {
-	return kind == study.ConditionFlowRateInlet || kind == study.ConditionVelocityInlet || kind == study.ConditionTotalPressureInlet
-}
-
 // openingNames numbers the inlets, the outlets, and the other openings in the order of the
 // study, for example "Inlet 1". The user never sees a patch ID.
 func openingNames(s StudyView) map[study.PatchID]string {
@@ -158,9 +154,9 @@ func openingNames(s StudyView) map[study.PatchID]string {
 	for _, o := range s.Openings {
 		sort := "Opening"
 		switch {
-		case isInlet(o.Condition.Kind):
+		case o.Condition.Kind.IsInlet():
 			sort = "Inlet"
-		case o.Condition.Kind == study.ConditionPressureOutlet:
+		case o.Condition.Kind.IsOutlet():
 			sort = "Outlet"
 		}
 		counts[sort]++
@@ -170,7 +166,7 @@ func openingNames(s StudyView) map[study.PatchID]string {
 }
 
 func openingIcon(kind study.ConditionKind) string {
-	if isInlet(kind) {
+	if kind.IsInlet() {
 		return iconInlet
 	}
 	return iconOutlet

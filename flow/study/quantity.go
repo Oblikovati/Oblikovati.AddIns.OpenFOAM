@@ -22,6 +22,7 @@ type Dimension int
 const (
 	Velocity Dimension = iota
 	VolumeFlow
+	MassFlow
 	Pressure
 	Length
 )
@@ -39,6 +40,7 @@ type unitTable struct {
 var unitTables = map[Dimension]unitTable{
 	Velocity:   {"velocity", []unit{{"m/s", 1}, {"mm/s", 1e-3}, {"km/h", 1 / 3.6}}},
 	VolumeFlow: {"volume flow", []unit{{"l/min", 1e-3 / 60}, {"l/s", 1e-3}, {"m3/h", 1.0 / 3600}, {"m3/s", 1}}},
+	MassFlow:   {"mass flow", []unit{{"kg/s", 1}, {"g/s", 1e-3}, {"kg/h", 1.0 / 3600}}},
 	Pressure:   {"pressure", []unit{{"Pa", 1}, {"kPa", 1e3}, {"bar", 1e5}, {"psi", 6894.757293168}}},
 	Length:     {"length", []unit{{"mm", 1e-3}, {"cm", 1e-2}, {"m", 1}, {"in", 0.0254}}},
 }
@@ -89,7 +91,7 @@ func PascalsOf(unit string) (float64, error) {
 func (q Quantity) In(dimension Dimension) (float64, error) {
 	table, ok := unitTables[dimension]
 	if !ok {
-		return 0, fmt.Errorf("dimension %d is unknown: expected Velocity, VolumeFlow, Pressure, or Length", dimension)
+		return 0, fmt.Errorf("dimension %d is unknown: expected Velocity, VolumeFlow, MassFlow, Pressure, or Length", dimension)
 	}
 	i := slices.IndexFunc(table.units, func(u unit) bool { return u.name == q.Unit })
 	if i < 0 {

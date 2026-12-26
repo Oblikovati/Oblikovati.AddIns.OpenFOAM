@@ -163,3 +163,31 @@ func TestLocalReverseFlowNeedsNoNetFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestOutflowRateOutletReportsPressureDropAndDetectsReversal(t *testing.T) {
+	for _, kind := range []study.ConditionKind{study.ConditionFlowRateOutlet, study.ConditionMassFlowOutlet} {
+		t.Run(string(kind), func(t *testing.T) {
+			pipe := newScriptedPipe(t, 1)
+			pipe.study.Conditions[0] = study.Condition{ID: "inlet", Kind: study.ConditionTotalPressureInlet, Patch: "L0001", Value: study.Quantity{Unit: "Pa"}}
+			unit := "m3/s"
+			val := flowtest.PipeFlow
+			if kind == study.ConditionMassFlowOutlet {
+				unit = "kg/s"
+				val = flowtest.PipeFlow * pipe.study.Fluid.DensityKgM3
+			}
+			pipe.study.Conditions[1] = study.Condition{ID: "outlet", Kind: kind, Patch: "L0002", Value: study.Quantity{Value: val, Unit: unit}}
+			report := pipe.run(t, context.Background(), 1)
+			if report.Outcome != pipeline.Complete {
+				t.Fatalf("got %s (%+v), want Complete", report.Outcome, report.Stages)
+			}
+			if got := valueOf(t, report, "pressureDrop"); got.Value <= 0 {
+				t.Errorf("pressureDrop = %+v, want positive drop", got)
+			}
+
+			// Reversed flow (entering through outflow-rate outlet) must fail with flow.reversed.
+			changeSolverFiles(pipe, flowtest.OpeningFiles("L0001", 0, flowtest.PipeFlow))
+			changeSolverFiles(pipe, flowtest.OpeningFiles("L0002", 0, -flowtest.PipeFlow))
+			expectStage(t, pipe.run(t, context.Background(), 1), pipeline.StageSolve, pipeline.Failed, "flow.reversed: ")
+		})
+	}
+}
