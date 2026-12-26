@@ -80,9 +80,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - `casegen`: `flowRateInletVelocity` with `massFlowRate` + `rhoInlet`, and `flowRateOutletVelocity` with `volumetricFlowRate` or `massFlowRate` + `rhoOutlet` (`p: zeroGradient`).
   - `panels`: `"Inlet, mass flow"`, `"Outlet, volume flow"`, `"Outlet, mass flow"` in opening choices and task panel.
 
-- [ ] **Step 1:** Failing tests: `TestMassFlowUnits`, `TestMassFlowInletDictionary`, `TestFlowRateOutletDictionary`, `TestMassFlowOutletUsesRhoOutlet`, `TestFlowImbalanceIsRefused`, `TestOutflowRateZeroIsRefused`, `TestMassFlowReynoldsNumber`, `TestOpeningPanelOffersMassAndOutflowKinds`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Solver test `TestAllInletOutletPairs` in `solvertest/pairs_test.go` on both v2606 and v2612: tests all 6 valid pairs (`velocityInlet`, `flowRateInlet`, `massFlowInlet` × `pressureOutlet`; `totalPressureInlet` × `pressureOutlet`, `flowRateOutlet`, `massFlowOutlet`). Every pair ends `Complete` with section pressure drop within 5 % of analytic. Commit.
+- [x] **Step 1:** Failing tests: `TestMassFlowUnits`, `TestMassFlowInletDictionary`, `TestFlowRateOutletDictionary`, `TestMassFlowOutletUsesRhoOutlet`, `TestFlowImbalanceIsRefused`, `TestOutflowRateZeroIsRefused`, `TestMassFlowReynoldsNumber`, `TestOpeningPanelOffersMassAndOutflowKinds`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Solver test `TestAllInletOutletPairs` in `solvertest/pairs_test.go` on both v2606 and v2612: tests all 6 valid pairs (`velocityInlet`, `flowRateInlet`, `massFlowInlet` × `pressureOutlet`; `totalPressureInlet` × `pressureOutlet`, `flowRateOutlet`, `massFlowOutlet`). Every pair ends `Complete` with section pressure drop within 5 % of analytic. Commit.
 
 ### Task 2: Rotating Walls and Workbench Wall Condition Controls (F05.2)
 
@@ -97,9 +97,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - Commands `Flow.AddWallCondition` (**Add wall condition**) and removal of wall conditions (`MenuRemove` / **Remove** on wall condition rows under **Walls**).
   - Wall condition pick tool (`accepts: ["face"]`): selects one or more wall faces of the study's body, sets Slip, Moving, or Rotating, speed / angular velocity, and direction / axis (X, Y, Z, and `domain.Face.Axis` of round faces).
 
-- [ ] **Step 1:** Failing tests: `TestAngularVelocityUnits`, `TestRotatingWallDictionary`, `TestRotatingWallNeedsAxis`, `TestAddSlipWallInSession`, `TestAddMovingWallInSession`, `TestAddRotatingWallUsesCylinderAxis`, `TestRemoveWallConditionRestoresDefaultWallCount`, `TestTreeListsWallConditionsUnderWalls`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Solver test `TestRotatingPipeWall` on both v2606 and v2612 (bore rotating at 1.0 rad/s -> interior `mean(u_theta/r)` within 5 % of `1.0 rad/s` and axial section pressure drop within 5 % of analytic). Live test `TestWallConditions` in `livetest/walls_test.go` (picture `walls.png`). Commit.
+- [x] **Step 1:** Failing tests: `TestAngularVelocityUnits`, `TestRotatingWallDictionary`, `TestRotatingWallNeedsAxis`, `TestAddSlipWallInSession`, `TestAddMovingWallInSession`, `TestAddRotatingWallUsesCylinderAxis`, `TestRemoveWallConditionRestoresDefaultWallCount`, `TestTreeListsWallConditionsUnderWalls`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Solver test `TestRotatingPipeWall` on both v2606 and v2612 (bore rotating at 1.0 rad/s -> interior `mean(u_theta/r)` within 5 % of `1.0 rad/s` and axial section pressure drop within 5 % of analytic). Live test `TestWallConditions` in `livetest/walls_test.go` (picture `walls.png`). Commit.
 
 ### Task 3: Outermost-Rim Rule, Domain Preview, and Movable Inside Point (F03.1, F03.2, F03.4)
 
@@ -113,9 +113,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - `picture.PreviewClient = "flow.preview"` and `picture.DomainPreview(surface domain.Surface, inside *domain.Point) wire.SetClientGraphicsArgs`: semi-transparent fluid walls + lids + inside-point marker in centimetres, registered in `drawings` of `marks.go`.
   - Commands `Flow.PreviewDomain` (**Preview domain**) and `Flow.HidePreview` (**Hide preview**), plus `Flow.ResetInsidePoint` (**Reset inside point**). While preview is active, manipulator handle group `flow.insidePoint` lets the user drag the inside point in 3D (reverting with a message if dragged outside the fluid), and the Study panel shows editable X, Y, Z in mm.
 
-- [ ] **Step 1:** Failing tests: `TestAngleInnerOpeningHasNoFrontWarning`, `TestSteppedAndCounterboreStillWarn`, `TestTiltedOuterRimRuleIsInvariant`, `TestCustomInsidePointIsUsedInSnappy`, `TestCustomInsidePointInSolidIsRefused`, `TestDomainPreviewShowsWallsAndInsidePoint`, `TestDragInsidePointUpdatesStudy`, `TestDragInsidePointIntoSolidReverts`, `TestPreviewClearsOnFinishAndDocumentSwitch`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Live test `TestDomainPreviewAndInsidePoint` in `livetest/domain_test.go` (picture `domain-preview.png`) and re-run `TestPortIntoAChamberIsTold` to confirm it still passes. Commit.
+- [x] **Step 1:** Failing tests: `TestAngleInnerOpeningHasNoFrontWarning`, `TestSteppedAndCounterboreStillWarn`, `TestTiltedOuterRimRuleIsInvariant`, `TestCustomInsidePointIsUsedInSnappy`, `TestCustomInsidePointInSolidIsRefused`, `TestDomainPreviewShowsWallsAndInsidePoint`, `TestDragInsidePointUpdatesStudy`, `TestDragInsidePointIntoSolidReverts`, `TestPreviewClearsOnFinishAndDocumentSwitch`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Live test `TestDomainPreviewAndInsidePoint` in `livetest/domain_test.go` (picture `domain-preview.png`) and re-run `TestPortIntoAChamberIsTold` to confirm it still passes. Commit.
 
 ### Task 4: Local Mesh Size, Layer Growth Control, and Memory Estimate (F06.1)
 
@@ -130,9 +130,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - `pipeline.AvailableMemoryBytes() (int64, bool)`: stdlib-only portable available memory (`MemAvailable:` from `/proc/meminfo` on Linux, `GlobalMemoryStatusEx` on Windows, `vm_stat` on macOS, `0, false` on WASM).
   - Mesh panel gains editable **Layer growth**, **Estimated memory** readout, **Add local size** (`Flow.AddLocalMesh`) face-pick tool showing the resulting cell size in mm, and pre-solve confirmation prompt when estimated memory exceeds available memory (injectable memory probe on `session.Deps` for deterministic tests!).
 
-- [ ] **Step 1:** Failing tests: `TestLocalMeshRefinementInSnappyDict`, `TestLocalMeshIncreasesCellEstimate`, `TestEstimateMemoryBytes`, `TestAvailableMemoryLinux`, `TestLayerGrowthEditInPanel`, `TestAddAndRemoveLocalMeshInSession`, `TestHighMemoryAsksConfirmationBeforeSolve`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Solver test `TestLocalMeshRefinesSelectedFace` on both v2606 and v2612: refining the bore face by +1 level produces more cells and more wall faces on that patch than the default mesh and converges `Complete`. Commit.
+- [x] **Step 1:** Failing tests: `TestLocalMeshRefinementInSnappyDict`, `TestLocalMeshIncreasesCellEstimate`, `TestEstimateMemoryBytes`, `TestAvailableMemoryLinux`, `TestLayerGrowthEditInPanel`, `TestAddAndRemoveLocalMeshInSession`, `TestHighMemoryAsksConfirmationBeforeSolve`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Solver test `TestLocalMeshRefinesSelectedFace` on both v2606 and v2612: refining the bore face by +1 level produces more cells and more wall faces on that patch than the default mesh and converges `Complete`. Commit.
 
 ### Task 5: Relaxation Control and Continue from Last Result (F07.3)
 
@@ -149,9 +149,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
     - Rewrites only solver dictionaries (`controlDict`, `fvSolution`, `fvSchemes`, `decomposeParDict`), cleans `postProcessing/*/<lastTime>/` so OpenFOAM does not create `<name>_<lastTime>.dat`, and runs solver (with `DecomposeLatest` + `ReconstructPar` when `ranks > 1`).
   - Command `Flow.Continue` (**Continue**) shown on a `Stopped` or `NotConverged` run whose mesh key matches; **Velocity relaxation** field in the **Solve** panel.
 
-- [ ] **Step 1:** Failing tests: `TestVelocityRelaxationInFvSolution`, `TestVelocityRelaxationRangeCheck`, `TestMonitorRowsJoinsStartTimeFolders`, `TestContinueReusesMeshAndWritesNewSolverDicts`, `TestContinueRefusesChangedMeshKey`, `TestContinueCleansRestartMonitorFolder`, `TestContinueButtonShownOnlyWhenMeshMatches`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Solver test `TestContinueAfterStopAndRelaxationChange` on both v2606 and v2612 (both 1-rank and parallel 2-rank): solve stops at 30 iterations (`NotConverged`), raise `MaxIterations` to 200 and set `VelocityRelaxation = 0.7`, continue without re-meshing -> `Complete` with pressure drop within 5 % of analytic. Commit.
+- [x] **Step 1:** Failing tests: `TestVelocityRelaxationInFvSolution`, `TestVelocityRelaxationRangeCheck`, `TestMonitorRowsJoinsStartTimeFolders`, `TestContinueReusesMeshAndWritesNewSolverDicts`, `TestContinueRefusesChangedMeshKey`, `TestContinueCleansRestartMonitorFolder`, `TestContinueButtonShownOnlyWhenMeshMatches`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Solver test `TestContinueAfterStopAndRelaxationChange` on both v2606 and v2612 (both 1-rank and parallel 2-rank): solve stops at 30 iterations (`NotConverged`), raise `MaxIterations` to 200 and set `VelocityRelaxation = 0.7`, continue without re-meshing -> `Complete` with pressure drop within 5 % of analytic. Commit.
 
 ### Task 6: Live Monitor Reported-Value Curves and Live Surface Updates (F07.2)
 
@@ -165,9 +165,9 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - `session/monitor.go`: `caseEyes` tails opening pressure and flow monitor files incrementally across active start-time folders (never reloading complete files) and watches `postProcessing/surfaces/` for new `<time>/walls.vtp`.
   - `session/livesurface.go`: updates the viewport `flow.result` graphics from the latest live `walls.vtp` at write times (respecting `picture.Budget`, reusing geometry / updating scalars when point and triangle counts match, with `"Running"` in the legend title, and never overwriting a finished result after the run ends).
 
-- [ ] **Step 1:** Failing tests: `TestWallSurfacesUsesVTP`, `TestMonitorShowsReportedValueCurves`, `TestCaseEyesFollowsContinuedStartTimeFolder`, `TestLiveSurfaceUpdatesViewportDuringRun`, `TestLiveSurfaceRespectsTriangleBudget`, `TestLiveSurfaceNeverOverwritesFinishedResult`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
-- [ ] **Step 5:** Live test `TestLiveMonitorCurvesAndSurface` in `livetest/monitor_test.go` (picture `live-surface.png`) verifying live value curves in the monitor and live surface update during a run. Commit.
+- [x] **Step 1:** Failing tests: `TestWallSurfacesUsesVTP`, `TestMonitorShowsReportedValueCurves`, `TestCaseEyesFollowsContinuedStartTimeFolder`, `TestLiveSurfaceUpdatesViewportDuringRun`, `TestLiveSurfaceRespectsTriangleBudget`, `TestLiveSurfaceNeverOverwritesFinishedResult`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS.
+- [x] **Step 5:** Live test `TestLiveMonitorCurvesAndSurface` in `livetest/monitor_test.go` (picture `live-surface.png`) verifying live value curves in the monitor and live surface update during a run. Commit.
 
 ### Task 7: User-Ordered Run Queue (F07.1)
 
@@ -180,14 +180,14 @@ Measured on 2026-12-26 against `reference/OpenFOAM/` (v2612) and real runs of th
   - Commands `Flow.QueueUp` (**Move up**), `Flow.QueueDown` (**Move down**), and `Flow.CancelQueued` (**Remove from queue**) operating on the selected waiting study (or row buttons in the Solve/Monitor panel).
   - `runQueue.moveUp(key)` and `runQueue.moveDown(key)` reorder waiting runs within the queue without affecting the currently running study.
 
-- [ ] **Step 1:** Failing tests: `TestQueueOrderChangesNextRun`, `TestMoveUpAtTopIsNoOp`, `TestCancelQueuedStudyRemovesIt`, `TestRunningStudyCannotMoveInQueue`, `TestMonitorShowsWaitingQueueOrder`.
-- [ ] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS. Commit.
+- [x] **Step 1:** Failing tests: `TestQueueOrderChangesNextRun`, `TestMoveUpAtTopIsNoOp`, `TestCancelQueuedStudyRemovesIt`, `TestRunningStudyCannotMoveInQueue`, `TestMonitorShowsWaitingQueueOrder`.
+- [x] **Step 2:** `make test`. Expected: FAIL. **Step 3:** Implement. **Step 4:** `make gate` and `make test-race` PASS. Commit.
 
 ### Task 8: Live Certification, MCPBridge Run, and Documents (F12.4)
 
 **Files:** Create: `livetest/control_test.go`; Modify: `docs/verification/{workbench,laminar-pipe}.md`, `README.md`, `AGENTS.md`, `GLOSSARY.md`, `docs/features/{INDEX,03-flow-domain-and-patches,05-boundary-conditions,06-meshing,07-solve-and-monitor,12-host-integration-and-verification}.md`, `docs/superpowers/plans/2026-12-24-roadmap.md`, `docs/superpowers/plans/2026-12-26-flow-control.md`.
 
-- [ ] **Step 1:** `TestControlWorkflowEndToEnd` in `livetest/control_test.go`: mass flow inlet + pressure outlet, local mesh refinement + layer growth, domain preview + inside point, Stop -> change relaxation -> Continue -> Complete, plus queue ordering with two studies.
-- [ ] **Step 2:** Run full `make test-solvers` and `make test-live` on both v2606 and v2612. Inspect every generated screenshot in full size against the 12-point Design System list. Do not relax any limit.
-- [ ] **Step 3:** One live run through `Oblikovati.AddIns.MCPBridge` driving a Plan 2c workflow (Stop -> change relaxation -> Continue).
-- [ ] **Step 4:** Update all verification, feature, roadmap, README, and AGENTS documents with story states and measured values. Run `make gate` and `make test-race`. Commit.
+- [x] **Step 1:** `TestControlWorkflowEndToEnd` in `livetest/control_test.go`: mass flow inlet + pressure outlet, local mesh refinement + layer growth, domain preview + inside point, Stop -> change relaxation -> Continue -> Complete, plus queue ordering with two studies.
+- [x] **Step 2:** Run full `make test-solvers` and `make test-live` on both v2606 and v2612. Inspect every generated screenshot in full size against the 12-point Design System list. Do not relax any limit.
+- [x] **Step 3:** One live run through `Oblikovati.AddIns.MCPBridge` driving a Plan 2c workflow (Stop -> change relaxation -> Continue).
+- [x] **Step 4:** Update all verification, feature, roadmap, README, and AGENTS documents with story states and measured values. Run `make gate` and `make test-race`. Commit.

@@ -31,7 +31,7 @@
 - Unit tests run without OpenFOAM and without the network. Solver tests have the build tag `solvers` and run for each version in the window.
 - Each physics model has an analytic case or a published case before a user can select it: laminar pipe (M1), turbulent flat plate and pipe friction (M2), heated channel (M4), rotating cylinder (M5).
 - The documentation shows, for each case: expected value, obtained value, mesh, and version.
-- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-26 after plan 2b, both limits were kept: `make cover` gives 94.5 % of the statements of `./flow/...` and 90.8 % of `./tools/...`, and `make dup` finds 0.66 % duplicated lines in all 480 Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
+- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-26 after plan 2c, both limits were kept: `make cover` gives 93.7 % of the statements of `./flow/...` and 90.8 % of `./tools/...`, and `make dup` finds 0.70 % duplicated lines in all 524 Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
 
 ---
 
@@ -51,7 +51,7 @@ The analysis found no gap in the API contract v0.171.0 for M1 and M2. Flow now u
 |---|---|---|---|
 | `rust` | a4ffb8f23 | 0.171 | yes |
 | `fix/issues-from-4377`, the open pull request Oblikovati #4444 into `rust` | c888ad071 | 0.172 | yes |
-| `next/preview` | b1eabb2b1 | 0.172 | no |
+| `next/preview` | 03b1cc8ad | 0.172 | no |
 | `next/live` | 1347f4f67 | 0.172 | no |
 
 **The merge of #4444 gives `rust` all items of the next table.** We checked this for commit 4c82ec27a of that branch.

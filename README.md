@@ -74,7 +74,8 @@ This study gives the pressure drop of water in a pipe.
 | Not checked | Flow could not read the part, so it does not know if the result is for the present part. Do not rely on the values |
 
 - **A closed panel** comes back when you select **Open Flow workbench** again.
-- **One run at a time.** More runs wait in the order of their start.
+- **One run at a time.** More runs wait in a queue that you can reorder (**Move up**, **Move down**, **Remove from queue**).
+- **Continue without re-meshing:** after **Stop** or **Not converged**, you can adjust **Iterations** or **Velocity relaxation** and click **Continue** when the mesh did not change.
 - **More than one OpenFOAM installation:** the section **Solve** of the inspector has a list. Flow does not keep the choice after the desktop closes.
 
 ## Limits of This Release
@@ -82,17 +83,14 @@ This study gives the pressure drop of water in a pipe.
 ### Physics
 
 - **Laminar, internal, steady** flow of one incompressible fluid. A Reynolds number above 2000 is not laminar. An inlet with a flow rate or a velocity is refused before the run. For a total pressure inlet, the flow is known only after the solve, and the outcome is then Failed. **The check looks at the openings only**: a narrow place inside the part can be turbulent without a message.
-- Each condition kind and the two domain kinds have a solver test, which passes on v2606 and v2612 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, and the domain kind `fluidBody` have a test only in a straight pipe.
+- Each condition kind (including mass flow inlet, outflow rate outlets, and slip, moving, and rotating walls), all six valid inlet-outlet pairs, and the two domain kinds have solver tests, which pass on v2606 and v2612 (see [Versions](#versions)). The velocity inlet, the slip wall, the moving wall, the rotating wall, and the domain kind `fluidBody` have a test only in a straight pipe.
 - The fluid library has water, air, and one typical oil (ISO VG 46). For a different fluid, select **Own values** and give the density and the viscosity.
 
 ### Workbench
 
 - **One part.** Flow does not work on an assembly.
 - **No ParaView launch or case export in the workbench yet.** Use `flowcase export` to export a case, or open the case folder in the [case store](#the-case-store).
-- A slip wall and a moving wall are only in the study file of `flowcase`. The workbench has no control for them.
-- **An opening can be inside the part.** Where a narrow channel goes into a wider chamber, Flow also offers the rim between them as an opening. When you select it, the run has the flow up to this rim only, and it can still be Complete. Flow gives a warning in the panel of the new opening, in the tree, in the inspector, and at the result: "The space in front of this opening is within the outer limits of the part". This means that there is free space in front of the lid, and that the part goes farther in this direction. The position of the part in space has no effect. The warning does not stop a run, and it has two limits:
-  - Flow looks at four points in front of the center of the lid, at most one diameter away. A step that is less deep than approximately 1/8 of the diameter gives no warning.
-  - Flow does not know why the part goes farther. A correct opening thus also gives the warning when it is on an inner side of the part, for example of an L, or beside a feature that goes farther in the same direction.
+- **An opening can be inside the part.** Where a narrow channel goes into a wider chamber, Flow also offers the rim between them as an opening. When you select it, the run has the flow up to this rim only, and it can still be Complete. Flow checks whether the space in front of the lid is laterally enclosed by solid walls ([ADR-0020](docs/adr/0020-outermost-rim-opening-rule.md)). Exterior openings on the inner side of an L or U-channel get no warning. Enclosed internal rims (such as a stepped bore or deep counterbore) get a warning in the panel of the new opening, in the tree, in the inspector, and at the result: "The space in front of this opening is within the outer limits of the part". The warning does not stop a run, and a step less deep than approximately 1/8 of the diameter gives no warning.
 - An opening needs one CAD face that has its complete rim: the face around it, or the wall in it. When both have two or more parts, Flow cannot close the opening.
 - **An exchanged hole can pass without a message.** When you remove the selected hole and add a different one, and the number of holes in the face stays equal, Flow can use the wrong hole. Examine the lids after such a change. The section [The Two Input Files](#the-two-input-files) has all rules of this check.
 - **Wait a moment before you save.** Flow puts a typed value into the document 0.4 s after the last key. A save before that does not have the last value. When you also close the document in this time, the value is lost without a message.
@@ -106,7 +104,7 @@ This study gives the pressure drop of water in a pipe.
 
 ## Versions
 
-The version window is **v2606 and v2612** from openfoam.com. On 2026-12-26, all 33 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 44 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-26, all 37 top-level solver tests (45 including subtests, [laminar pipe](docs/verification/laminar-pipe.md)) and all 48 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
 
 The workbench, `flowcase run`, and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
 
@@ -199,19 +197,21 @@ The samples take `X,Y,Z` and the normal in m. `PATCH` is an opening, such as `L0
 | Field | Content |
 |---|---|
 | `format`, `id`, `name` | `format` is 1. The `id` has ASCII letters, digits, `-`, and `_`; it names the case folder |
-| `domain` | `internal` (the fluid is in the holes of the solid) or `fluidBody` (the solid is the fluid) |
+| `domain` | `internal` (the fluid is in the holes of the solid) or `fluidBody` (the solid is the fluid), with optional `insidePointM` (`[x, y, z]` in m) |
 | `fluid` | `name`, `densityKgM3`, `kinematicViscosityM2S` |
 | `faces` | patch ID (`F0001`) and face key for each CAD face |
 | `openings` | patch ID (`L0001`), face key, and `loop`. Loop 1 and higher are the holes in the face, the largest first. With the domain `internal`, loop 0 is the outline of the face, for example one end of the wall of a bore. With `fluidBody`, loop 0 is the face itself. The optional `witness` has the area center `centerM` and the area `areaM2` of the hole, and the number of `holes` in the face, at the time of the selection |
-| `conditions` | `id`, `kind`, `patch`, `value` with `unit`, `direction` |
-| `mesh` | `cellsAcrossOpening`, `surfaceLevel`, `layers`, `layerGrowth`, `maxCells` |
-| `stop` | `maxIterations`, `stableWindow`, `residualTarget`, `stableTolerance` |
+| `conditions` | `id`, `kind`, `patch`, `value` with `unit`, `direction`, optional `origin` (for `rotatingWall`) |
+| `mesh` | `cellsAcrossOpening`, `surfaceLevel`, `layers`, `layerGrowth`, `maxCells`, optional `localSizes` (`id`, `name`, `patches`, `level`) |
+| `stop` | `maxIterations`, `stableWindow`, `residualTarget`, `stableTolerance`, optional `velocityRelaxation` |
 | `nextFace`, `nextLid` | numbers of the last patch IDs that were given |
 
 | Condition `kind` | Units |
 |---|---|
-| `flowRateInlet` | `m3/s`, `m3/h`, `l/s`, `l/min` |
+| `flowRateInlet`, `flowRateOutlet` | `m3/s`, `m3/h`, `l/s`, `l/min` |
+| `massFlowInlet`, `massFlowOutlet` | `kg/s`, `g/s`, `kg/h` |
 | `velocityInlet`, `movingWall` (with `direction`) | `m/s`, `mm/s`, `km/h` |
+| `rotatingWall` (with `origin` and `direction`) | `rad/s`, `rpm`, `deg/s` |
 | `totalPressureInlet`, `pressureOutlet` | `Pa`, `kPa`, `bar`, `psi` |
 | `slipWall` | no value |
 

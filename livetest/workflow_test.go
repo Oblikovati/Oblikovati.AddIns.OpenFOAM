@@ -81,7 +81,7 @@ func (d *Desktop) addInletAndOutlet() {
 	d.execute(panels.CommandAddOutlet)
 	d.clickEnd(10, 1)
 	d.Picture("outlet")
-	d.Mouse(1105, 268, LeftButton) // the panel of an outlet has one row less
+	d.Mouse(1105, 292, LeftButton) // the button "OK" on the outlet panel
 	d.waitForConditions(2)
 	s := d.book().Entries[0].Study
 	inlet, outlet := study.Quantity{Value: 0.00942478, Unit: "l/min"}, study.Quantity{Unit: "Pa"}

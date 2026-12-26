@@ -15,6 +15,8 @@ On 2026-12-26, with the corrections of the review of pull request 1 (code of com
 
 Later on 2026-12-26, after plan 2b added five more solver tests (wall shear stress, limited section, streamlines from a line and a point, force on the bore, and bad faces with the mesh view), 33 of 33 tests passed on v2606 (503 s) and on v2612 (458 s). The five sections below have the numbers of those runs.
 
+Later on 2026-12-26, after plan 2c added four more solver tests (all six inlet-outlet pairs, rotating pipe wall, local face refinement, and continue from the last time folder on 1 and 2 ranks), 37 of 37 top-level tests (45 including subtests) passed on v2606 (965 s) and on v2612 (543 s). The four plan 2c sections below have the numbers of those runs.
+
 **Run the tests on v2612 again when an official package exists.** The result of our own build is no evidence for the build of a different person.
 
 To run the tests:
@@ -135,6 +137,48 @@ These tests use the pipe of the analytic case, with 4 ranks. The mesh is coarse 
 | | center velocity | 4 mm/s | 3.962 mm/s | -0.94 % |
 
 With the coarse mesh, the pressure drop of the moving wall was 5.23 % too high (measured with v2512), which is outside the limit of 5 %. The limit did not change. The bore of the coarse mesh is 2 % too small, and the inlet has a fixed flow rate. The velocity is thus 2 % higher, and this is 4 % of the difference between the fluid and the wall.
+
+### All Six Inlet-Outlet Pairs
+
+`TestAllInletOutletPairs` solves every supported pair of inlet and outlet kinds on the default mesh (23,124 cells, 4 ranks) for the laminar pipe with water and mean velocity 2 mm/s (`Re = 20`, expected section pressure drop `0.0191654 Pa`, expected center velocity `4 mm/s`, limit 5 %). Every pair ends **Complete**, and the values are equal on v2606 and v2612.
+
+| Inlet and outlet pair | Pressure drop | Difference | Center velocity | Difference |
+|---|---:|---:|---:|---:|
+| Velocity inlet (`2 mm/s`) × pressure outlet (`0 Pa`) | 0.0191775 Pa | +0.06 % | 3.947 mm/s | -1.33 % |
+| Volume flow inlet (`0.00942478 l/min`) × pressure outlet (`0 Pa`) | 0.0193638 Pa | +1.04 % | 3.985 mm/s | -0.37 % |
+| Mass flow inlet (`0.156797 g/s`) × pressure outlet (`0 Pa`) | 0.0193638 Pa | +1.04 % | 3.985 mm/s | -0.37 % |
+| Total pressure inlet (Shah, `0.0691 Pa`) × pressure outlet (`0 Pa`) | 0.0191845 Pa | +0.10 % | 3.948 mm/s | -1.31 % |
+| Total pressure inlet (`100 Pa`) × volume flow outlet (`0.00942478 l/min`) | 0.0193636 Pa | +1.03 % | 3.985 mm/s | -0.38 % |
+| Total pressure inlet (`100 Pa`) × mass flow outlet (`0.156797 g/s`) | 0.0193636 Pa | +1.03 % | 3.985 mm/s | -0.38 % |
+
+### Rotating Pipe Wall
+
+`TestRotatingPipeWall` rotates the bore of the default pipe (23,124 cells, 4 ranks) at `1.0 rad/s` around the X axis while water flows through it at `Re = 20`. In laminar Poiseuille flow, the axial pressure gradient matches the stationary pipe, and the developed interior fluid rotates as a rigid body at `u_theta / r = 1.0 rad/s` (limit 5 %). The values are equal on v2606 and v2612.
+
+| Quantity | Expected | Obtained | Difference |
+|---|---:|---:|---:|
+| Axial section pressure drop from x = 50 mm to x = 80 mm | 0.0191654 Pa | 0.0195203 Pa | +1.85 % |
+| Mean interior rotation rate `u_theta / r` at x = 80 mm (`1,008` points in `1 mm < r < 4.5 mm`) | 1.0 rad/s | 0.994462 rad/s | -0.55 % |
+
+### Local Face Refinement
+
+`TestLocalMeshRefinesSelectedFace` adds a local refinement size (`Level 2`) on the bore face `F0001` of the default pipe (4 ranks). The mesh passes `checkMesh` and ends **Complete**. The values are equal on v2606 and v2612.
+
+| Quantity | Default mesh | Local size Level 2 on bore | Difference from analytic |
+|---|---:|---:|---:|
+| Total cells | 23,124 | 108,968 | |
+| Faces on bore patch `F0001` | 3,720 | 15,665 | |
+| Pressure drop from x = 50 mm to x = 80 mm | 0.0193638 Pa (+1.04 %) | 0.019153 Pa | -0.06 % |
+| Center velocity at x = 50 mm | 3.985 mm/s (-0.37 %) | 3.958 mm/s | -1.04 % |
+
+### Continue from Last Result
+
+`TestContinueAfterStopAndRelaxationChange` runs the default pipe (23,124 cells) to `MaxIterations = 30` (`NotConverged`), verifies that a changed mesh (`CellsAcrossOpening`) is refused with `NotReadyError`, then sets `VelocityRelaxation = 0.7` and `MaxIterations = 200` and continues without re-meshing (`blockMesh`, `snappyHexMesh`, and `checkMesh` do not run, `polyMesh/points` is unchanged, `simpleFoam` resumes at `Time = 31`, and `MonitorRows` joins the monitor history from iteration 1 past 30). Both 1-rank and parallel 2-rank runs (`decomposePar -force -latestTime` → `mpirun -np 2 simpleFoam -parallel` → `reconstructPar -latestTime`) end **Complete** with identical values on v2606 and v2612.
+
+| Ranks | Initial outcome | Continued outcome | Pressure drop | Difference | Center velocity | Difference |
+|---:|---|---|---:|---:|---:|---:|
+| 1 | NotConverged (30 iters) | Complete | 0.0193636 Pa | +1.03 % | 3.985 mm/s | -0.38 % |
+| 2 | NotConverged (30 iters) | Complete | 0.0193636 Pa | +1.03 % | 3.985 mm/s | -0.38 % |
 
 ### Divided End Faces
 

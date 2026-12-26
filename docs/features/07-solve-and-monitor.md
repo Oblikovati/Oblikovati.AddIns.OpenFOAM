@@ -45,7 +45,7 @@
 ### Functional Requirements and Acceptance Criteria
 
 - **Stop** keeps the results: it writes the stop file. The solver writes its fields and ends. If it does not end in the grace time, the add-in ends the process group or the container by name.
-- **Continue** starts from the last time that is complete. It is not available when the mesh changed.
+- **Continue** starts from the last time that is complete without re-meshing, after rewriting solver dictionaries (`controlDict`, `fvSolution`, `fvSchemes`, `decomposeParDict`) for any updated iteration limit or **Velocity relaxation** (`(0, 1]`, or automatic default). It is not available when the mesh key or geometry fingerprint changed, and monitor curves join across sorted start-time folders.
 - When the host closes, the add-in asks a local solver to stop and to write. No process and no container stays without an owner. After a crash of the host, the next **Solve** of the study ends the old solver ([ADR-0011](../adr/0011-study-in-the-document-and-cases-in-a-user-store.md)).
 
 ---
