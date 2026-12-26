@@ -4,6 +4,7 @@ package study_test
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"reflect"
 	"regexp"
@@ -47,6 +48,12 @@ func TestDecodeRefusesANewerFormat(t *testing.T) {
 	_, err := study.Decode([]byte(`{"format":2,"id":"S1"}`))
 	if err == nil || !strings.Contains(err.Error(), "format 2") || !strings.Contains(err.Error(), "1") {
 		t.Fatalf("got %v, want an error that names format 2 and format 1", err)
+	}
+	if newer, isNewer := errors.AsType[study.NewerFormatError](err); !isNewer || newer != (study.NewerFormatError{Found: 2, Supported: 1}) {
+		t.Errorf("got %#v, want a NewerFormatError for 2", err)
+	}
+	if _, err := study.Decode([]byte(`{"format":0}`)); err == nil || errors.As(err, new(study.NewerFormatError)) {
+		t.Errorf("got %v for format 0, want an error that is not about a newer Flow", err)
 	}
 }
 

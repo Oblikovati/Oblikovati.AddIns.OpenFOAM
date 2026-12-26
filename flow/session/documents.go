@@ -99,7 +99,7 @@ func lockReason(err error) string {
 	if err == nil {
 		return ""
 	}
-	if newer, isNewer := errors.AsType[studybook.NewerFormatError](err); isNewer {
+	if newer, isNewer := errors.AsType[study.NewerFormatError](err); isNewer {
 		return fmt.Sprintf("A newer Flow wrote these studies (format %d). This Flow reads format %d. The studies stay without a change.", newer.Found, newer.Supported)
 	}
 	return sayDamaged

@@ -16,6 +16,7 @@ import (
 func TestNewerBookIsNeverWritten(t *testing.T) {
 	for name, c := range map[string]struct{ raw, text string }{
 		"newer":   {`{"format":2,"studies":[]}`, "format 2"},
+		"study":   {`{"format":1,"entries":[{"study":{"format":2,"id":"S1","newField":true},"bodyKey":"pipe"}]}`, "(format 2). This Flow reads format 1."},
 		"damaged": {`{"format":1,"entries":7}`, "cannot read the studies"},
 	} {
 		t.Run(name, func(t *testing.T) {

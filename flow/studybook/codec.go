@@ -15,17 +15,6 @@ import (
 // maxBytes is far above each correct book, and limits the work for a bad text.
 const maxBytes = 16 << 20
 
-// NewerFormatError is for a book that a newer Flow wrote. The caller must not write
-// over it.
-type NewerFormatError struct{ Found, Supported int }
-
-// Error names both formats.
-//
-//	message := studybook.NewerFormatError{Found: 2, Supported: 1}.Error()
-func (e NewerFormatError) Error() string {
-	return fmt.Sprintf("decode study book: format %d: expected format %d or less, a newer Flow wrote this document", e.Found, e.Supported)
-}
-
 type storedBook struct {
 	Format  int           `json:"format"`
 	Entries []storedEntry `json:"entries,omitempty"`
@@ -62,7 +51,8 @@ func Encode(b Book) (string, error) {
 }
 
 // Decode reads the text of a book. An empty text is an empty book. It refuses
-// unknown fields, equal study IDs, content after the book, and newer formats.
+// unknown fields, equal study IDs, content after the book, and newer formats. The error for a
+// newer format of the book, or of a study in it, is a study.NewerFormatError.
 //
 //	book, err := studybook.Decode(raw)
 func Decode(raw string) (Book, error) {
@@ -115,7 +105,7 @@ func checkFormat(raw []byte) error {
 		return fmt.Errorf("decode study book: %w: expected one JSON object", err)
 	}
 	if envelope.Format > Format {
-		return NewerFormatError{Found: envelope.Format, Supported: Format}
+		return fmt.Errorf("decode study book: %w", study.NewerFormatError{Found: envelope.Format, Supported: Format})
 	}
 	if envelope.Format < 1 {
 		return fmt.Errorf("decode study book: format %d: expected format %d", envelope.Format, Format)
@@ -146,14 +136,20 @@ func toStored(b Book) (storedBook, error) {
 	return stored, nil
 }
 
+// fromStored reads each entry also after a fault, because a study of a newer Flow behind a
+// damaged one tells the user more.
 func fromStored(stored storedBook) (Book, error) {
 	b := Book{Format: stored.Format}
+	var faults []error
 	for i, e := range stored.Entries {
 		s, err := study.Decode(e.Study)
 		if err != nil {
-			return Book{}, fmt.Errorf("decode study book: entry %d: %w", i, err)
+			faults = append(faults, fmt.Errorf("decode study book: entry %d: %w", i, err))
 		}
 		b.Entries = append(b.Entries, Entry{Study: s, BodyKey: e.BodyKey, Fluid: e.Fluid, Run: e.Run})
+	}
+	if len(faults) != 0 {
+		return Book{}, errors.Join(faults...)
 	}
 	return b, nil
 }

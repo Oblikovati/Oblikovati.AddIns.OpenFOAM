@@ -56,13 +56,19 @@ func TestEmptyTextIsAnEmptyBook(t *testing.T) {
 }
 
 func TestNewerBookIsRefusedByNumber(t *testing.T) {
-	_, err := studybook.Decode(`{"format":2,"newField":true}`)
-	var newer studybook.NewerFormatError
-	if !errors.As(err, &newer) || newer != (studybook.NewerFormatError{Found: 2, Supported: 1}) {
-		t.Fatalf("got %v, want a NewerFormatError for 2", err)
-	}
-	if !strings.Contains(err.Error(), "format 2") || !strings.Contains(err.Error(), "1") {
-		t.Errorf("got %q, want both numbers", err)
+	for name, raw := range map[string]string{
+		"book":             `{"format":2,"newField":true}`,
+		"study":            `{"format":1,"entries":[{"study":{"format":2,"newField":true}}]}`,
+		"after a bad one":  `{"format":1,"entries":[{"study":{"format":1,"colour":"red"}},{"study":{"format":2}}]}`,
+		"after a good one": `{"format":1,"entries":[{"study":{"format":1,"id":"S1"}},{"study":{"format":2,"id":"S2"}}]}`,
+	} {
+		_, err := studybook.Decode(raw)
+		if newer, isNewer := errors.AsType[study.NewerFormatError](err); !isNewer || newer != (study.NewerFormatError{Found: 2, Supported: 1}) {
+			t.Fatalf("%s: got %v, want a NewerFormatError for 2", name, err)
+		}
+		if !strings.Contains(err.Error(), "format 2") || !strings.Contains(err.Error(), "1") {
+			t.Errorf("%s: got %q, want both numbers", name, err)
+		}
 	}
 }
 

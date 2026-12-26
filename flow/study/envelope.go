@@ -15,6 +15,17 @@ import (
 // EnvelopeFormat is the newest study format that this package reads.
 const EnvelopeFormat = 1
 
+// NewerFormatError is for a study, or for a text with studies, that a newer Flow wrote. The caller
+// must not write over it: this Flow does not know what it would lose.
+type NewerFormatError struct{ Found, Supported int }
+
+// Error names both formats.
+//
+//	message := study.NewerFormatError{Found: 2, Supported: 1}.Error()
+func (e NewerFormatError) Error() string {
+	return fmt.Sprintf("format %d: expected format %d or less, a newer Flow wrote this text", e.Found, e.Supported)
+}
+
 // Encode returns the JSON form of a study. Equal studies give equal bytes.
 //
 //	raw, err := study.Encode(s)
@@ -27,7 +38,7 @@ func Encode(s Study) ([]byte, error) {
 }
 
 // Decode reads the JSON form of a study. It refuses unknown fields and formats
-// that it does not know.
+// that it does not know. The error for a newer format is a NewerFormatError.
 //
 //	s, err := study.Decode(raw)
 func Decode(raw []byte) (Study, error) {
@@ -55,7 +66,10 @@ func checkFormat(raw []byte) error {
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return fmt.Errorf("decode study: %w: expected one JSON object", err)
 	}
-	if envelope.Format < 1 || envelope.Format > EnvelopeFormat {
+	if envelope.Format > EnvelopeFormat {
+		return fmt.Errorf("decode study: %w", NewerFormatError{Found: envelope.Format, Supported: EnvelopeFormat})
+	}
+	if envelope.Format < 1 {
 		return fmt.Errorf("decode study: format %d: expected format %d", envelope.Format, EnvelopeFormat)
 	}
 	return nil
