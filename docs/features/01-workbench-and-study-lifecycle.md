@@ -36,6 +36,7 @@
 - A copy is independent. A change to the copy does not change the original.
 - Deletion of a study with results asks for confirmation and tells the user the size of the case folder that it removes.
 - An envelope from a newer add-in version opens as read-only with a message that names both format numbers. The add-in never writes such an envelope, so no entry gets lost.
+- After the first release, each new field needs a new format number ([ADR-0013](../adr/0013-studies-in-a-document-interest-record.md#consequences)).
 - Mesh and field files are not in the document. The document keeps the reported values. It has no path: the ID of the study names the case folder in the case store of the computer.
 
 ---

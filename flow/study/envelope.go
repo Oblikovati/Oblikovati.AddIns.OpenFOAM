@@ -12,7 +12,8 @@ import (
 	"strconv"
 )
 
-// EnvelopeFormat is the newest study format that this package reads.
+// EnvelopeFormat is the newest study format that this package reads. After the first release, each
+// new field of a study needs a new number, for the reason in the comment of studybook.Format.
 const EnvelopeFormat = 1
 
 // NewerFormatError is for a study, or for a text with studies, that a newer Flow wrote. The caller
