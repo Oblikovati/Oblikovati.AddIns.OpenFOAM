@@ -102,30 +102,33 @@ func TestShutdownEndsTheRun(t *testing.T) {
 	}, pipeEntry(), named(pipeEntry(), "S2", "Second"))
 }
 
-// slowestEnd is the longest time from the kill of a program to the end of its run: 10 s for each of
-// the client of the stop, the command that kills the container and its client, the processes, and
-// the command that removes the container and its client.
-const slowestEnd = 60 * time.Second
+// longestKill is the time that TestKillEndsInAMinute of foamrun permits for the end of a program
+// after its limits. The runner of these tests starts no process, so it cannot measure this part.
+const longestKill = time.Minute
 
 // The host waits in the deactivation, so each part of the end has a limit. In this run no program
-// obeys, and the solver has 2 ranks: 105 s for the solver and 195 s for the last result.
+// obeys, the solver has 2 ranks, and the host does not answer when Flow removes its surfaces. The
+// limits before each kill, the grace of the last result, and the patience for the host are those of
+// the product: 105 s, 195 s, and 20 s. The test fails when one of them changes.
 func TestShutdownEndsAlsoWithoutAnAnswerOfTheSolver(t *testing.T) {
-	solving(t, func(b solverBench) {
-		b.change("simpleFoam", func(s *flowtest.Script) {
-			s.UntilCancel, s.BeforeEnd = true, func(string) { time.Sleep(45*time.Second + slowestEnd) }
-		})
-		b.change("reconstructPar", func(s *flowtest.Script) {
-			s.UntilCancel, s.BeforeEnd = true, func(string) { time.Sleep(15*time.Second + slowestEnd) }
-		})
+	synctest.Test(t, func(t *testing.T) {
+		c, desk, gate := solverComputer(t), deskWithAPart(), make(chan struct{})
+		b := solverBench{startBetween(t, desk, gatedHost{desk, wire.MethodDockableWindowsDelete, gate}, c), c.runner}
+		b.store(encoded(t, pipeEntry()))
+		b.command("Flow.Open")
+		for _, program := range []string{"simpleFoam", "reconstructPar"} {
+			b.change(program, func(s *flowtest.Script) { s.UntilCancel, s.KillTime = true, longestKill })
+		}
 		b.press("Flow.Solve")
 		begin := time.Now()
 		b.flow.Shutdown()
-		if waited := time.Since(begin); waited != 5*time.Minute {
-			t.Errorf("got a shutdown of %v, want 5 minutes as in its comment", waited)
+		if waited := time.Since(begin); waited != 5*time.Minute+20*time.Second {
+			t.Errorf("got a shutdown of %v, want 5m20s as in its comment and in AGENTS.md", waited)
 		}
 		if events := b.runner.Events(); !strings.Contains(events[len(events)-1], "end reconstructPar") {
 			t.Errorf("got the events %q, want the end of the last program", events)
 		}
+		close(gate) // the end of the test needs the end of each goroutine
 	})
 }
 

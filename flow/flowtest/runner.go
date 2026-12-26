@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"oblikovati.org/flow/flow/foamrun"
 )
@@ -18,13 +19,16 @@ import (
 // the files, and gives the exit. The paths of Files are relative to the case folder.
 // With UntilCancel the program goes on until its context is cancelled. It then ends
 // as a real program does: with its results after a trigger, and without results
-// after a signal. AtStart and BeforeEnd get the case folder and can be nil.
+// after a signal. A program with KillTime obeys nothing: it uses each limit of its ladder and
+// then needs this time for its end after the kill. Its files stay, as those of a result that it
+// wrote before. AtStart and BeforeEnd get the case folder and can be nil.
 type Script struct {
 	Log                string
 	Files              map[string]string
 	Exit               foamrun.Exit
 	Err                error
 	UntilCancel        bool
+	KillTime           time.Duration
 	AtStart, BeforeEnd func(caseFolder string)
 }
 
@@ -67,12 +71,25 @@ func (s Script) play(ctx context.Context, caseFolder, logPath string, ladder foa
 	defer callHook(s.BeforeEnd, caseFolder)
 	if s.UntilCancel {
 		<-ctx.Done()
+		if s.KillTime > 0 {
+			time.Sleep(limitsBeforeTheKill(ladder) + s.KillTime)
+			return foamrun.Exit{Code: -1, StoppedBy: "kill"}, s.write(caseFolder, logPath)
+		}
 		if ladder.Trigger == nil {
 			return foamrun.Exit{Code: -1, StoppedBy: "signal"}, os.WriteFile(logPath, []byte("Create time\n"), 0o600)
 		}
 		s.Exit, s.Err = foamrun.Exit{StoppedBy: "trigger"}, ladder.Trigger()
 	}
 	return s.Exit, errors.Join(s.Err, s.write(caseFolder, logPath))
+}
+
+// limitsBeforeTheKill is the wait of the real runner for a program that does not obey. It has no
+// grace without a trigger.
+func limitsBeforeTheKill(ladder foamrun.StopLadder) time.Duration {
+	if ladder.Trigger == nil {
+		return ladder.KillAfter
+	}
+	return ladder.Grace + ladder.KillAfter
 }
 
 func callHook(hook func(string), caseFolder string) {

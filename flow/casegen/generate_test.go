@@ -59,7 +59,6 @@ func TestGenerateOfThePipe(t *testing.T) {
 	}
 }
 
-// The digest of a study does not have its name, so the name must not be in the case.
 // A run replaces this file after it counted the cells, so it must be that of a new case.
 func TestRanksFileIsThatOfTheCase(t *testing.T) {
 	in := flowtest.PipeInput()
@@ -78,6 +77,7 @@ func TestRanksFileIsThatOfTheCase(t *testing.T) {
 	}
 }
 
+// The digest of a study does not have its name, so the name must not be in the case.
 func TestNameOfTheStudyIsNotInTheCase(t *testing.T) {
 	_, want := generated(t, flowtest.PipeInput())
 	renamed := flowtest.PipeInput()
