@@ -44,6 +44,17 @@ func TestSampleFilesHaveTheirConstants(t *testing.T) {
 	}
 }
 
+func TestWallFileHasVelocityAndShear(t *testing.T) {
+	walls := readSample(t, flowtest.WallFile())
+	shear, err := walls.Magnitude("wallShearStress")
+	if err != nil || len(shear.Values) == 0 || shear.Values[0] != flowtest.PipeWallShear {
+		t.Errorf("got wall shear %v and the error %v, want %g", shear.Values, err, flowtest.PipeWallShear)
+	}
+	if _, err := walls.Field("U"); err != nil {
+		t.Errorf("got no U on walls: %v", err)
+	}
+}
+
 func TestSampleScriptWritesEachRequest(t *testing.T) {
 	folder := t.TempDir()
 	if err := os.Mkdir(filepath.Join(folder, "system"), 0o700); err != nil {

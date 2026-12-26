@@ -12,12 +12,6 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
-// The names of the fields that simpleFoam solves.
-const (
-	velocityField = "U"
-	pressureField = "p"
-)
-
 // patchFields are the entries of one patch in the two field files.
 type patchFields struct{ velocity, pressure foamdict.Dict }
 
@@ -45,8 +39,8 @@ func fieldFiles(in Input) ([]File, error) {
 
 func renderFields(velocity, pressure foamdict.Dict, base pressureBase) ([]File, error) {
 	files, err := renderFiles([]dictionaryFile{
-		{"0", "volVectorField", velocityField, fieldRoot(foamdict.Dimensions{0, 1, -1}, foamdict.Vector{}, velocity)},
-		{"0", "volScalarField", pressureField, fieldRoot(foamdict.Dimensions{0, 2, -2}, foamdict.Scalar(0), pressure)},
+		{"0", "volVectorField", FieldVelocity, fieldRoot(foamdict.Dimensions{0, 1, -1}, foamdict.Vector{}, velocity)},
+		{"0", "volScalarField", FieldPressure, fieldRoot(foamdict.Dimensions{0, 2, -2}, foamdict.Scalar(0), pressure)},
 	})
 	if err != nil {
 		return nil, err

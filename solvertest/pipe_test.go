@@ -69,7 +69,9 @@ func (s solved) sample(t *testing.T, req casegen.SampleRequest) map[string]vtp.P
 	t.Helper()
 	ctx, cancel := testContext(t)
 	defer cancel()
-	req.Fields = []string{"p", "U"}
+	if len(req.Fields) == 0 {
+		req.Fields = []string{casegen.FieldPressure, casegen.FieldVelocity}
+	}
 	shapes, err := s.engine.Sample(ctx, s.study.ID, req)
 	if err != nil {
 		t.Fatal(err)

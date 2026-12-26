@@ -38,7 +38,7 @@ type StreamlineSample struct {
 
 // SampleRequest asks for sections, streamlines, and the surfaces of patches of a solved
 // case. A name is the key of a result, so it is different for all of them. Fields
-// has "p", "U", or both.
+// has one or more of FieldPressure, FieldVelocity, and FieldShear.
 type SampleRequest struct {
 	Planes      []PlaneSample
 	Streamlines []StreamlineSample
@@ -135,7 +135,7 @@ func SampleFolders(request File, req SampleRequest) []string {
 //
 //	step := casegen.PostProcess(request)
 func PostProcess(request File) Step {
-	return Step{Program: "postProcess", Args: []string{"-dict", request.Path, "-fields", "(" + pressureField + " " + velocityField + ")", "-latestTime"}}
+	return Step{Program: "postProcess", Args: []string{"-dict", request.Path, "-fields", "(" + FieldPressure + " " + FieldVelocity + ")", "-latestTime"}}
 }
 
 // streamlineFunction is the name of a function object. OpenFOAM gives its name to
@@ -144,6 +144,9 @@ func streamlineFunction(name, set string) string { return name + "_" + set }
 
 func renderSampling(name string, req SampleRequest, mesh SampledMesh) (File, error) {
 	functions := foamdict.Dict{}
+	if needsShear(req.Fields) {
+		functions = functions.With(FieldShear, wallShearStressObject())
+	}
 	if len(req.Planes)+len(req.Patches) > 0 {
 		functions = functions.With(name, surfaces(req, mesh))
 	}
@@ -223,7 +226,7 @@ func streamlines(s StreamlineSample, fields []string, mesh SampledMesh) foamdict
 		With("writeControl", foamdict.Word("writeTime")).
 		With("setFormat", foamdict.Word("vtk")).
 		With("direction", foamdict.Word("bidirectional")).
-		With("U", foamdict.Word(velocityField)).
+		With("U", foamdict.Word(FieldVelocity)).
 		With("fields", sampledFields(fields)).
 		With("lifeTime", foamdict.Integer(StreamlineSteps(mesh))).
 		With("nSubCycle", foamdict.Integer(stepsPerCell)).
@@ -258,7 +261,7 @@ func checkSampleRequest(req SampleRequest, mesh SampledMesh) error {
 		return errors.New("the request has 0 planes, 0 sets of streamlines, and 0 surfaces of patches, expected one or more")
 	}
 	return cmp.Or(
-		errors.Join(checkSampleNames(req), checkSampleFields(req.Fields)),
+		errors.Join(checkSampleNames(req), checkSampleFields(req.Fields), checkShearRequest(req)),
 		firstFault(req.Planes, mesh, checkPlane),
 		firstFault(req.Streamlines, mesh, checkStreamlines),
 		firstFault(req.Patches, mesh, checkPatchSample),
@@ -311,11 +314,11 @@ func refusedInName(r rune) bool {
 
 func checkSampleFields(fields []string) error {
 	if len(fields) == 0 {
-		return fmt.Errorf("the request has 0 fields, expected %s, %s, or both", pressureField, velocityField)
+		return fmt.Errorf("the request has 0 fields, expected one or more of %s, %s, %s", FieldPressure, FieldVelocity, FieldShear)
 	}
 	for i, field := range fields {
-		if field != pressureField && field != velocityField {
-			return fmt.Errorf("field %q: expected %s or %s", field, pressureField, velocityField)
+		if field != FieldPressure && field != FieldVelocity && field != FieldShear {
+			return fmt.Errorf("field %q: expected %s, %s, or %s", field, FieldPressure, FieldVelocity, FieldShear)
 		}
 		if slices.Contains(fields[:i], field) {
 			return fmt.Errorf("field %q is in the request two times, expected one time", field)

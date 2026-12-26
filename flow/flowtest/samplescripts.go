@@ -16,9 +16,10 @@ const (
 	PipePlane       = "mid"
 	PipeStreamlines = "jet"
 	PipeWalls       = "walls"
-	PipePlaneArea   = 5e-5  // m²
-	PipePlaneSpeed  = 0.002 // m/s
-	PipeLineLength  = 0.1   // m, the longest of the two lines
+	PipePlaneArea   = 5e-5   // m²
+	PipePlaneSpeed  = 0.002  // m/s
+	PipeLineLength  = 0.1    // m, the longest of the two lines
+	PipeWallShear   = 1.6e-6 // m²/s², kinematic wall shear stress of the pipe
 )
 
 // SampleScript is a postProcess that writes a result for each of the names, as
@@ -90,10 +91,13 @@ func WallFile() string {
 		fmt.Fprintf(&corners, "%d %d %d %d ", i, next, next+wallSides, i+wallSides)
 		fmt.Fprintf(&ends, "%d ", 4*(i+1))
 	}
-	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfPolys='%d'", wallRings*wallSides, squares),
+	points := wallRings * wallSides
+	return polyDataFile(fmt.Sprintf("NumberOfPoints='%d' NumberOfPolys='%d'", points, squares),
 		"<Points>"+dataArray("Points", 3, places.String())+"</Points>"+
 			"<Polys>"+dataArray("connectivity", 1, corners.String())+dataArray("offsets", 1, ends.String())+"</Polys>"+
-			"<PointData>"+dataArray("p", 1, pressures.String())+"</PointData>")
+			"<PointData>"+dataArray(casegen.FieldPressure, 1, pressures.String())+
+			dataArray(casegen.FieldVelocity, 3, strings.Repeat("0 0 0 ", points))+
+			dataArray(casegen.FieldShear, 3, strings.Repeat(fmt.Sprintf("%g 0 0 ", -PipeWallShear), points))+"</PointData>")
 }
 
 // TracksFile is a VTP file with a line along x of a length in metres, and a line

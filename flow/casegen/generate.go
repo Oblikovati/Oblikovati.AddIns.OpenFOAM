@@ -163,7 +163,7 @@ func addPatchSources(sources SourceMap, s study.Study, patch study.PatchID) {
 	if c, found := s.ConditionOn(patch); found {
 		source = study.Source{Kind: study.SourceCondition, ID: c.ID}
 	}
-	for _, field := range []string{velocityField, pressureField} {
+	for _, field := range []string{FieldVelocity, FieldPressure} {
 		sources["0/"+field+"/boundaryField/"+id] = source
 	}
 	const snappy = "system/snappyHexMeshDict/"

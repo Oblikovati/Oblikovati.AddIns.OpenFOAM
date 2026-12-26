@@ -153,7 +153,8 @@ func (s *sampling) take(ctx context.Context) (Samples, error) {
 		return Samples{}, err
 	}
 	s.run.progress(StageSample, 0, 0)
-	end := s.run.programWithLog(ctx, casegen.PostProcess(s.file), s.logPath())
+	step := casegen.SampleStep(s.file, s.request.Fields)
+	end := s.run.programWithLog(ctx, step, s.logPath(step))
 	if verdict := judgeProgram(end, s.run.folder, casegen.Case{Files: []casegen.File{s.file}}); verdict.Outcome != Complete {
 		return Samples{}, sampleFault(verdict)
 	}
@@ -161,8 +162,8 @@ func (s *sampling) take(ctx context.Context) (Samples, error) {
 }
 
 // logPath is beside the results, because a sample changes no file of the run.
-func (s *sampling) logPath() string {
-	return s.path(casegen.SampleFolders(s.file, s.request)[0] + "/log.postProcess")
+func (s *sampling) logPath(step casegen.Step) string {
+	return s.path(casegen.SampleFolders(s.file, s.request)[0] + "/" + LogFile(step))
 }
 
 func (s *sampling) path(name string) string {

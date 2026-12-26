@@ -5,6 +5,7 @@
 package solvertest
 
 import (
+	"path/filepath"
 	"testing"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -13,9 +14,10 @@ import (
 )
 
 // The analytic values at the wall of the usual pipe. The outlet is at 0 Pa and 50 mm from the
-// middle: 998.2 kg/m3 * 6.4e-4 m/s2 * 0.050 m.
+// middle: 998.2 kg/m3 * 6.4e-4 m/s2 * 0.050 m. The wall shear stress is density * 6.4e-4 m/s2 * D / 4.
 const (
 	wantMiddlePa = 0.0319424
+	wantShearPa  = 1.5971e-3
 	wantBoreM2   = 3.14159e-3
 )
 
@@ -52,6 +54,25 @@ func TestWallPressureOfThePipe(t *testing.T) {
 	}
 	middle := areaMean(t, between(walls, 0.045, 0.055), "p")
 	checkNear(t, "pressure on the wall at 50 mm in Pa", casegen.StudyPressurePa(middle, run.study.Fluid.DensityKgM3, reference), wantMiddlePa, accuracy)
+}
+
+func TestWallShearStressOfThePipe(t *testing.T) {
+	run := usualPipe(t, defaultCells)
+	walls := run.sample(t, casegen.SampleRequest{
+		Patches: []casegen.PatchSample{{Name: "walls"}},
+		Fields:  []string{casegen.FieldShear},
+	})["walls"]
+	band := between(walls, 0.045, 0.055)
+	mag, err := band.Magnitude(casegen.FieldShear)
+	if err != nil {
+		t.Fatal(err)
+	}
+	band.Fields = append(band.Fields, mag)
+	mean := areaMean(t, band, mag.Name)
+	checkNear(t, "wall shear stress at 50 mm in Pa", casegen.ShearStressPa(mean, run.study.Fluid.DensityKgM3), wantShearPa, accuracy)
+	if written, err := filepath.Glob(filepath.Join(run.folder, "[0-9]*", casegen.FieldShear)); err != nil || len(written) != 0 {
+		t.Errorf("got %q and error %v, want no wallShearStress field in any time folder", written, err)
+	}
 }
 
 // between has only the triangles whose center has an x between two values in metres.

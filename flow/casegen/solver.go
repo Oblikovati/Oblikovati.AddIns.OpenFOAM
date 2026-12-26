@@ -126,14 +126,14 @@ func fvSolution(s study.Study) foamdict.Dict {
 	target := foamdict.Scalar(s.Stop.ResidualTarget)
 	return foamdict.Dict{}.
 		With("solvers", foamdict.Dict{}.
-			With(pressureField, linearSolver("GAMG", "GaussSeidel", s.Stop.ResidualTarget, 0.05)).
-			With(velocityField, linearSolver("smoothSolver", "symGaussSeidel", s.Stop.ResidualTarget, 0.1))).
+			With(FieldPressure, linearSolver("GAMG", "GaussSeidel", s.Stop.ResidualTarget, 0.05)).
+			With(FieldVelocity, linearSolver("smoothSolver", "symGaussSeidel", s.Stop.ResidualTarget, 0.1))).
 		With("SIMPLE", foamdict.Dict{}.
 			With("consistent", foamdict.Switch(true)).
 			With("nNonOrthogonalCorrectors", foamdict.Integer(1)). // the mesh has angles up to 65 degrees
-			With("residualControl", foamdict.Dict{}.With(pressureField, target).With(velocityField, target))).
+			With("residualControl", foamdict.Dict{}.With(FieldPressure, target).With(FieldVelocity, target))).
 		With("relaxationFactors", foamdict.Dict{}.
-			With("equations", foamdict.Dict{}.With(velocityField, foamdict.Scalar(velocityRelaxation(s)))))
+			With("equations", foamdict.Dict{}.With(FieldVelocity, foamdict.Scalar(velocityRelaxation(s)))))
 }
 
 func linearSolver(solver, smoother foamdict.Word, residualTarget, relative float64) foamdict.Dict {
