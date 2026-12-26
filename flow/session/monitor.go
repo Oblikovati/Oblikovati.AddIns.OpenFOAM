@@ -15,6 +15,7 @@ import (
 	"oblikovati.org/flow/flow/foamlog"
 	"oblikovati.org/flow/flow/panels"
 	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
 )
 
 const (
@@ -161,8 +162,9 @@ func (p *progress) addLines(lines []string) {
 }
 
 // close adds the reason of a fault. The log of a program that did not start is empty, and the
-// document takes no detail of a fault.
-func (p *progress) close(report pipeline.Report, err error) {
+// document takes no detail of a fault. The reason has the names of the user. The detail is a text
+// of OpenFOAM, whose names are those of the log above it.
+func (p *progress) close(of study.Study, report pipeline.Report, err error) {
 	p.stage = string(report.Outcome)
 	if err != nil {
 		p.stage = string(pipeline.Failed)
@@ -173,11 +175,11 @@ func (p *progress) close(report pipeline.Report, err error) {
 		return
 	}
 	last := report.Stages[len(report.Stages)-1]
-	text := last.Text()
+	last.Reason = panels.EngineText(last.Reason, of)
 	if last.Fatal != nil { // the log has the detail already
-		text = last.Reason
+		last.Detail = ""
 	}
-	p.addLines(strings.Split("Flow: "+text, "\n"))
+	p.addLines(strings.Split("Flow: "+last.Text(), "\n"))
 }
 
 // residualColumn is one column of the residual file that the plot shows.

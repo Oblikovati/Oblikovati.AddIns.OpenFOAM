@@ -49,6 +49,10 @@ func TestTurbulentPressureInletIsNamed(t *testing.T) {
 		if text := b.control("outcome").Text; !strings.HasPrefix(text, "Inlet 1 gives Reynolds number 2") {
 			t.Errorf("got the reason %q, want the name of the opening", text)
 		}
+		lines := b.monitored("log").LogLines
+		if last := lines[len(lines)-1].Text; !strings.HasPrefix(last, "Flow: Inlet 1 gives Reynolds number 2") {
+			t.Errorf("got the last line %q in the monitor, want the name of the opening", last)
+		}
 	}, entry)
 }
 

@@ -118,7 +118,7 @@ func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended c
 // result of the run before it stays.
 func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	r.phase, s.runs.current = runEnded, nil
-	r.close(report, err)
+	r.close(r.entry.Study, report, err)
 	s.startNext()
 	var told error
 	if err == nil && len(report.Stages) != 0 {
