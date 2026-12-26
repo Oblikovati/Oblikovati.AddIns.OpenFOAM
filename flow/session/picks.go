@@ -59,12 +59,20 @@ func (s *studio) endPick(t *openingTool) {
 	s.noteCancel(panels.OpeningTaskPanel)
 }
 
+func (s *studio) beginFacePick(picking *bool, pickID, prompt string) error {
+	return s.beginPickKind(picking, pickID, prompt, "face")
+}
+
 func (s *studio) beginGraphicPick(picking *bool, pickID, prompt string) error {
+	return s.beginPickKind(picking, pickID, prompt, "clientGraphics")
+}
+
+func (s *studio) beginPickKind(picking *bool, pickID, prompt, accepts string) error {
 	if *picking {
 		return nil
 	}
 	_, err := s.bench.link.Client().Interaction().BeginPick(wire.BeginPickArgs{
-		PickID: pickID, Prompt: prompt, Accepts: []string{"clientGraphics"}, Multi: true,
+		PickID: pickID, Prompt: prompt, Accepts: []string{accepts}, Multi: true,
 	})
 	*picking = wasSent(err)
 	if err == nil {

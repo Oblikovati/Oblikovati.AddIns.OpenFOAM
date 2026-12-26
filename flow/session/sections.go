@@ -230,6 +230,9 @@ func (s *studio) removeRow() error {
 		if _, _, isView := panels.ParseViewRow(s.front.row); isView {
 			return s.removeView()
 		}
+		if _, _, isWall := panels.ParseWallRow(s.front.row); isWall {
+			return s.removeWallCondition()
+		}
 	}
 	return s.removeOpening()
 }

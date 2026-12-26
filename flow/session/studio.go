@@ -43,6 +43,7 @@ type studio struct {
 	questions    map[string]promptAction         // the open questions to the user
 
 	opening    *openingTool   // nil when the user adds no opening
+	wall       *wallTool      // nil when the user adds no wall condition
 	stream     *streamTool    // nil when the user places no streamline start
 	probe      *probeTool     // nil when the user reads no probe value
 	force      *forceTool     // nil when the user picks no force faces
@@ -93,7 +94,7 @@ func (s *studio) leave() error {
 	s.endDisplay()
 	s.endMeshView()
 	s.endLeakView()
-	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	return errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -117,7 +118,7 @@ func (s *studio) show() error {
 	s.reviewDisplay()
 	s.reviewMeshView()
 	s.reviewLeakView()
-	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.showWallTool(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -182,6 +183,8 @@ func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
 	shown.FaceAxes = b.faceAxesFor(e)
 	if r, known := b.readingFor(e); known {
 		shown.EstimatedCells = r.cells(e.Study)
+		shown.DefaultWalls = len(r.defaultWalls(e.Study))
+		shown.DefaultWallsKnown = true
 	}
 	return shown
 }

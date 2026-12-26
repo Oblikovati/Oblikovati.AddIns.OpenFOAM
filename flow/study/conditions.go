@@ -50,7 +50,7 @@ func (k ConditionKind) IsPressure() bool {
 //
 //	if c.Kind.IsWall() { /* patch must be a face */ }
 func (k ConditionKind) IsWall() bool {
-	return k == ConditionSlipWall || k == ConditionMovingWall
+	return k == ConditionSlipWall || k == ConditionMovingWall || k == ConditionRotatingWall
 }
 
 // givesSpeed tells if the value of the condition fixes the mean speed in an opening.

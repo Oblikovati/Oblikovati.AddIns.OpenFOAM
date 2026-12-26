@@ -106,10 +106,21 @@ func conditionFields(c study.Condition, si float64, base pressureBase) (patchFie
 }
 
 func wallFields(c study.Condition, si float64) patchFields {
-	if c.Kind == study.ConditionSlipWall {
+	switch c.Kind {
+	case study.ConditionSlipWall:
 		return patchFields{entryType("slip"), entryType("slip")}
+	case study.ConditionRotatingWall:
+		return patchFields{rotatingWallVelocity(c.Origin, c.Direction, si), entryType("zeroGradient")}
+	default:
+		return patchFields{fixedValue(alongDirection(si, c.Direction)), entryType("zeroGradient")}
 	}
-	return patchFields{fixedValue(alongDirection(si, c.Direction)), entryType("zeroGradient")}
+}
+
+func rotatingWallVelocity(origin, direction [3]float64, omegaRadS float64) foamdict.Dict {
+	return entryType("rotatingWallVelocity").
+		With("origin", foamdict.Vector(withoutNegativeZero(domain.Point(origin)))).
+		With("axis", foamdict.Vector(withoutNegativeZero(domain.Point(unitDirection(direction))))).
+		With("omega", foamdict.Scalar(0+omegaRadS))
 }
 
 func entryType(name foamdict.Word) foamdict.Dict { return foamdict.Dict{}.With("type", name) }

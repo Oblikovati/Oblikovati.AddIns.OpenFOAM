@@ -465,10 +465,24 @@
       }
      ],
      "columnGap": 6
-    },
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.walls",
+   "title": "Walls",
+   "children": [
     {
      "id": "walls",
      "text": "Each face without an inlet or an outlet is a wall."
+    },
+    {
+     "kind": 1,
+     "id": "addWallCondition",
+     "text": "Add wall condition",
+     "commandId": "Flow.AddWallCondition",
+     "enabled": false
     }
    ]
   },

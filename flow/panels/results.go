@@ -231,5 +231,8 @@ func rowName(row string, names map[study.PatchID]string) string {
 	if _, patch := ParseRow(row); patch != "" {
 		return names[patch]
 	}
+	if _, patch, isWall := ParseWallRow(row); isWall {
+		return wallConditionTitle(patch)
+	}
 	return cmp.Or(partLabels[row[strings.LastIndex(row, "/")+1:]], "the study")
 }

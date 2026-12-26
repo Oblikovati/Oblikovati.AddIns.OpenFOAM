@@ -118,13 +118,25 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if handled, err := editView(entry, e); handled {
 		return err
 	}
+	if handled, err := editCondition(entry, e); handled {
+		return err
+	}
+	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+}
+
+func editCondition(entry *studybook.Entry, e Edit) (bool, error) {
+	if id, isAxis := strings.CutPrefix(e.Control, controlAxis); isAxis {
+		if i := conditionIndex(entry.Study, id); i >= 0 {
+			return true, editWallAxis(&entry.Study.Conditions[i], e.Text, e.FaceAxes)
+		}
+	}
 	for prefix, edit := range conditionEdits {
 		id, matches := strings.CutPrefix(e.Control, prefix)
 		if i := conditionIndex(entry.Study, id); matches && i >= 0 {
-			return edit(&entry.Study.Conditions[i], e.Text)
+			return true, edit(&entry.Study.Conditions[i], e.Text)
 		}
 	}
-	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+	return false, nil
 }
 
 func editView(entry *studybook.Entry, e Edit) (bool, error) {
@@ -277,6 +289,9 @@ func editUnit(c *study.Condition, text string) error {
 // editKind keeps the value while the new kind can have its unit. A volume flow is no speed,
 // so a different sort of value starts at 0, and study.Check asks for a value of an inlet.
 func editKind(c *study.Condition, text string) error {
+	if c.Kind.IsWall() {
+		return editWallKind(c, text)
+	}
 	i := slices.IndexFunc(flowKinds, func(k kindName) bool { return k.name == text })
 	if i < 0 {
 		return fmt.Errorf("%q: expected one of %s", text, strings.Join(flowKindNames(), "; "))

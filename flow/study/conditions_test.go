@@ -184,6 +184,7 @@ func TestConditionKindPredicates(t *testing.T) {
 		{study.ConditionMassFlowOutlet, false, true, true, false, false},
 		{study.ConditionSlipWall, false, false, false, false, true},
 		{study.ConditionMovingWall, false, false, false, false, true},
+		{study.ConditionRotatingWall, false, false, false, false, true},
 	}
 	for _, c := range cases {
 		got := [5]bool{c.kind.IsInlet(), c.kind.IsOutlet(), c.kind.IsFlow(), c.kind.IsPressure(), c.kind.IsWall()}
@@ -191,5 +192,58 @@ func TestConditionKindPredicates(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: got %v, want %v", c.kind, got, want)
 		}
+	}
+}
+
+func TestAngularVelocityUnits(t *testing.T) {
+	cases := []struct {
+		q    study.Quantity
+		want float64
+	}{
+		{study.Quantity{Value: 2.5, Unit: "rad/s"}, 2.5},
+		{study.Quantity{Value: 60, Unit: "rpm"}, 2 * math.Pi},
+		{study.Quantity{Value: 180, Unit: "deg/s"}, math.Pi},
+		{study.Quantity{Value: -30, Unit: "rpm"}, -math.Pi},
+	}
+	for _, c := range cases {
+		got, err := c.q.In(study.AngularVelocity)
+		if err != nil || math.Abs(got-c.want) > 1e-12*max(1, math.Abs(c.want)) {
+			t.Errorf("%v: got %v, %v; want %v", c.q, got, err, c.want)
+		}
+	}
+	wantUnits := []string{"rad/s", "rpm", "deg/s"}
+	if got := study.Units(study.ConditionRotatingWall); !slices.Equal(got, wantUnits) {
+		t.Errorf("rotatingWall units: got %q, want %q", got, wantUnits)
+	}
+	if _, err := (study.Quantity{Value: 1, Unit: "m/s"}).In(study.AngularVelocity); err == nil || !strings.Contains(err.Error(), "rad/s") {
+		t.Errorf("got %v, want error naming rad/s", err)
+	}
+}
+
+func TestRotatingWallNeedsAxis(t *testing.T) {
+	cases := []struct {
+		name   string
+		origin [3]float64
+		dir    [3]float64
+		want   []string
+	}{
+		{"valid axis", [3]float64{0, 0.01, 0}, [3]float64{1, 0, 0}, nil},
+		{"zero direction", [3]float64{}, [3]float64{}, []string{"condition.direction spin"}},
+		{"nan direction", [3]float64{}, [3]float64{math.NaN(), 0, 0}, []string{"condition.direction spin"}},
+		{"inf origin", [3]float64{math.Inf(1), 0, 0}, [3]float64{1, 0, 0}, []string{"condition.direction spin"}},
+		{"nan origin", [3]float64{0, math.NaN(), 0}, [3]float64{0, 1, 0}, []string{"condition.direction spin"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := pipeStudy()
+			patch := s.BindFace("bore")
+			s.Conditions = append(s.Conditions, study.Condition{
+				ID: "spin", Kind: study.ConditionRotatingWall, Patch: patch,
+				Value: study.Quantity{Value: 10, Unit: "rpm"}, Origin: c.origin, Direction: c.dir,
+			})
+			if got := summaries(study.Check(s)); !slices.Equal(got, c.want) {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
 	}
 }

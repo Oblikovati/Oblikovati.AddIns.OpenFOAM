@@ -119,6 +119,9 @@ func (s *studio) selectedFaces() []string {
 	if t := s.force; t != nil && t.book == s.front && t.study == s.front.selected && len(t.faces) > 0 {
 		return faceReferences(t.faces)
 	}
+	if t := s.wall; t != nil && t.book == s.front && t.study == s.front.selected && len(t.faces) > 0 {
+		return faceReferences(t.faces)
+	}
 	entry, found := s.front.book.Find(s.front.selected)
 	if !found {
 		return nil
@@ -152,6 +155,9 @@ func (r reading) facesOfRow(row string, e studybook.Entry) []string {
 		if row == panels.OpeningRow(s.ID, o.Patch) && r.faces[o.FaceKey] {
 			return []string{o.FaceKey}
 		}
+	}
+	if studyID, patch, isWall := panels.ParseWallRow(row); isWall && studyID == s.ID {
+		return r.forceFaces(s, []study.PatchID{patch})
 	}
 	if studyID, viewID, isView := panels.ParseViewRow(row); isView && studyID == s.ID {
 		if fg, ok := e.Views.FindForce(viewID); ok {

@@ -176,10 +176,7 @@ func formatAxisComponent(v float64) string {
 	return fmt.Sprintf("%.3g", v)
 }
 
-func forceFaceKeys(e studybook.Entry) []string {
-	if len(e.Views.Forces) == 0 {
-		return nil
-	}
+func axisFaceKeys(e studybook.Entry) []string {
 	patchToKey := make(map[study.PatchID]string, len(e.Study.Faces))
 	for _, f := range e.Study.Faces {
 		patchToKey[f.Patch] = f.FaceKey
@@ -190,6 +187,11 @@ func forceFaceKeys(e studybook.Entry) []string {
 			if key := patchToKey[w]; key != "" {
 				keys = append(keys, key)
 			}
+		}
+	}
+	for _, c := range e.Study.Conditions {
+		if c.Kind == study.ConditionRotatingWall && patchToKey[c.Patch] != "" {
+			keys = append(keys, patchToKey[c.Patch])
 		}
 	}
 	return slices.Compact(slices.Sorted(slices.Values(keys)))

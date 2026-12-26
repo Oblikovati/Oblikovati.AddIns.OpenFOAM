@@ -21,7 +21,7 @@ func (f form) openings() wire.PanelControlSpec {
 	for _, o := range f.study.Openings {
 		groups = append(groups, f.opening(o, names[o.Patch]))
 	}
-	return section("openings", "Openings", nil, append(groups, f.addButtons(), client.PanelLabel("walls", textWalls))...)
+	return section("openings", "Openings", nil, append(groups, f.addButtons())...)
 }
 
 func (f form) addButtons() wire.PanelControlSpec {

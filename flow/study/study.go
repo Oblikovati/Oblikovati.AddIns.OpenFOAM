@@ -60,6 +60,7 @@ const (
 	ConditionMassFlowOutlet     ConditionKind = "massFlowOutlet"
 	ConditionSlipWall           ConditionKind = "slipWall"
 	ConditionMovingWall         ConditionKind = "movingWall"
+	ConditionRotatingWall       ConditionKind = "rotatingWall"
 )
 
 // Fluid is an incompressible fluid with constant properties.
@@ -102,6 +103,7 @@ type Condition struct {
 	Patch     PatchID       `json:"patch"`
 	Value     Quantity      `json:"value"`
 	Direction [3]float64    `json:"direction"`
+	Origin    [3]float64    `json:"origin,omitzero"`
 }
 
 // MeshRequest is the mesh that the user asks for.

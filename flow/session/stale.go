@@ -28,10 +28,10 @@ const (
 // basis is all that a reading of the part depends on. A reading with an equal basis is still
 // correct.
 type basis struct {
-	change     int // the number of the change of the part
-	bodyKey    string
-	shape      study.Study // only its domain, faces, and openings
-	forceFaces []string    // sorted face keys whose CAD axes are needed by ForceGroups
+	change    int // the number of the change of the part
+	bodyKey   string
+	shape     study.Study // only its domain, faces, and openings
+	axisFaces []string    // sorted face keys whose CAD axes are needed by ForceGroups or wall conditions
 }
 
 // reading is what Flow knows about the geometry of one study. After a reading that failed, it
@@ -54,7 +54,7 @@ func (b *openBook) basisOf(e studybook.Entry) basis {
 	return basis{change: b.change, bodyKey: e.BodyKey, shape: study.Study{
 		Domain: e.Study.Domain, Faces: slices.Clone(e.Study.Faces), NextFace: e.Study.NextFace,
 		Openings: slices.Clone(e.Study.Openings), NextLid: e.Study.NextLid,
-	}, forceFaces: forceFaceKeys(e)}
+	}, axisFaces: axisFaceKeys(e)}
 }
 
 // partChanged starts the pause again.
@@ -147,8 +147,8 @@ func (b *openBook) isFor(id string, of basis) bool {
 func readGeometry(link hostlink.Link, document uint64, of basis) (got reading, inFront bool, err error) {
 	snap, readErr := readShape(link, of)
 	var axes map[string]domain.Axis
-	if readErr == nil && len(snap.Faces) > 0 && len(of.forceFaces) > 0 {
-		axes, readErr = link.ReadFaceAxes(of.bodyKey, of.forceFaces)
+	if readErr == nil && len(snap.Faces) > 0 && len(of.axisFaces) > 0 {
+		axes, readErr = link.ReadFaceAxes(of.bodyKey, of.axisFaces)
 	}
 	if inFront, err = isInFront(link, document); err != nil || !inFront {
 		return reading{of: of}, false, err

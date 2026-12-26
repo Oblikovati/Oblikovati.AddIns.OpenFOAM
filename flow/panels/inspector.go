@@ -45,7 +45,7 @@ func Inspector(v View) wire.DockableWindowSpec {
 	f := form{view: v, study: s}
 	window.Controls = append(window.Controls, f.state()...)
 	window.Controls = append(window.Controls, f.results()...)
-	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
+	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.walls(), f.mesh(), f.solve())
 	return window
 }
 

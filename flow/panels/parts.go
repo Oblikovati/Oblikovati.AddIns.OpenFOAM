@@ -54,6 +54,9 @@ func shortcomingText(part, field, text string, names map[study.PatchID]string) s
 	if patch, isOpening := strings.CutPrefix(part, openingPrefix); isOpening {
 		field = names[study.PatchID(patch)]
 	}
+	if patch, isWall := strings.CutPrefix(part, wallPrefix); isWall {
+		field = wallConditionTitle(study.PatchID(patch))
+	}
 	if field != "" {
 		return field + ": " + text
 	}
@@ -80,6 +83,9 @@ func missingByPart(s StudyView) map[string]int {
 		counts[one.part]++
 		if strings.HasPrefix(one.part, openingPrefix) {
 			counts[openingsPart]++
+		}
+		if strings.HasPrefix(one.part, wallPrefix) {
+			counts[wallsPart]++
 		}
 	}
 	return counts
@@ -135,6 +141,9 @@ func ConditionOf(control string) (id string, isOfOne bool) {
 // partOfPatch gives the row of all openings for an opening that the study does not have.
 func partOfPatch(patch study.PatchID, s study.Study) string {
 	if patch.Kind() == study.PatchFace {
+		if hasWallCondition(s, patch) {
+			return wallPrefix + string(patch)
+		}
 		return wallsPart
 	}
 	if slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return o.Patch == patch }) {

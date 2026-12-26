@@ -23,26 +23,28 @@ const (
 
 // The commands that a surface starts.
 const (
-	CommandFinish         = "Flow.Finish"
-	CommandNewStudy       = "Flow.NewStudy"
-	CommandAddInlet       = "Flow.AddInlet"
-	CommandAddOutlet      = "Flow.AddOutlet"
-	CommandSolve          = "Flow.Solve"
-	CommandStop           = "Flow.Stop"
-	CommandStopOther      = "Flow.StopOther"      // ends the run of RunView.ClosedRun
-	CommandShowCause      = "Flow.ShowCause"      // selects what the user must repair after a run
-	CommandUseFound       = "Flow.UseFoundResult" // takes the result of StudyView.Found
-	CommandShow           = "Flow.ShowPressure"
-	CommandHide           = "Flow.HideResult"
-	CommandAddSection     = "Flow.AddSection"
-	CommandAddStreamlines = "Flow.AddStreamlines"
-	CommandAddStreamPoint = "Flow.AddStreamPoint"
-	CommandAddProbe       = "Flow.AddProbe"
-	CommandAddForce       = "Flow.AddForce"
-	CommandRemoveView     = "Flow.RemoveView"
-	CommandShowMesh       = "Flow.ShowMesh"
-	CommandHideMesh       = "Flow.HideMesh"
-	CommandRunRefusedMesh = "Flow.RunRefusedMesh"
+	CommandFinish           = "Flow.Finish"
+	CommandNewStudy         = "Flow.NewStudy"
+	CommandAddInlet         = "Flow.AddInlet"
+	CommandAddOutlet        = "Flow.AddOutlet"
+	CommandAddWallCondition = "Flow.AddWallCondition"
+	CommandRemoveCondition  = "Flow.RemoveCondition"
+	CommandSolve            = "Flow.Solve"
+	CommandStop             = "Flow.Stop"
+	CommandStopOther        = "Flow.StopOther"      // ends the run of RunView.ClosedRun
+	CommandShowCause        = "Flow.ShowCause"      // selects what the user must repair after a run
+	CommandUseFound         = "Flow.UseFoundResult" // takes the result of StudyView.Found
+	CommandShow             = "Flow.ShowPressure"
+	CommandHide             = "Flow.HideResult"
+	CommandAddSection       = "Flow.AddSection"
+	CommandAddStreamlines   = "Flow.AddStreamlines"
+	CommandAddStreamPoint   = "Flow.AddStreamPoint"
+	CommandAddProbe         = "Flow.AddProbe"
+	CommandAddForce         = "Flow.AddForce"
+	CommandRemoveView       = "Flow.RemoveView"
+	CommandShowMesh         = "Flow.ShowMesh"
+	CommandHideMesh         = "Flow.HideMesh"
+	CommandRunRefusedMesh   = "Flow.RunRefusedMesh"
 )
 
 // The items of the menus in the tree.
@@ -59,6 +61,7 @@ const (
 	controlValue = "value:"
 	controlUnit  = "unit:"
 	controlKind  = "kind:"
+	controlAxis  = "axis:"
 )
 
 // ControlRuntime is the choice of the OpenFOAM installation. It belongs to this computer and
@@ -117,18 +120,20 @@ const (
 
 // StudyView is one study with all that the session knows about it.
 type StudyView struct {
-	Entry          studybook.Entry
-	Findings       []study.Finding
-	Notices        []study.Finding // facts about openings that the user must know and that do not stop a run
-	Freshness      studybook.Freshness
-	Found          *studybook.RunSummary // a result on this computer that the document does not have, or nil
-	Openings       []OpeningView
-	EstimatedCells int                           // 0 when it is not known
-	Drafts         map[string]string             // control ID to the text that is not valid
-	Typed          map[string]string             // control ID to the valid text as the user wrote it, for example "2."
-	MissingViews   map[string]string             // view ID to the reason why it cannot be sampled
-	ViewWarnings   map[string][]string           // view ID to warnings from the cached sample
-	FaceAxes       map[study.PatchID]domain.Axis // round-face axes from the CAD kernel, in metres
+	Entry             studybook.Entry
+	Findings          []study.Finding
+	Notices           []study.Finding // facts about openings that the user must know and that do not stop a run
+	Freshness         studybook.Freshness
+	Found             *studybook.RunSummary // a result on this computer that the document does not have, or nil
+	Openings          []OpeningView
+	DefaultWalls      int                           // count of faces without a condition or whole-face opening
+	DefaultWallsKnown bool                          // true once the body geometry has been read
+	EstimatedCells    int                           // 0 when it is not known
+	Drafts            map[string]string             // control ID to the text that is not valid
+	Typed             map[string]string             // control ID to the valid text as the user wrote it, for example "2."
+	MissingViews      map[string]string             // view ID to the reason why it cannot be sampled
+	ViewWarnings      map[string][]string           // view ID to warnings from the cached sample
+	FaceAxes          map[study.PatchID]domain.Axis // round-face axes from the CAD kernel, in metres
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and
@@ -177,6 +182,7 @@ const (
 	emptyRow      = "empty"
 	studyRow      = "study/"
 	openingPrefix = "opening/"
+	wallPrefix    = "wall/"
 	fluidPart     = "fluid"
 	openingsPart  = "openings"
 	wallsPart     = "walls"
@@ -201,6 +207,32 @@ func OpeningRow(studyID string, patch study.PatchID) string {
 //
 //	row := panels.WallsRow("SABC") // "study/SABC/walls"
 func WallsRow(studyID string) string { return partRow(studyID, wallsPart) }
+
+// WallRow is the ID of the row of a wall condition.
+//
+//	row := panels.WallRow("SABC", "F0001") // "study/SABC/wall/F0001"
+func WallRow(studyID string, patch study.PatchID) string {
+	return partRow(studyID, wallPrefix+string(patch))
+}
+
+// ParseWallRow extracts the study and face patch ID from a wall condition row.
+//
+//	studyID, patch, ok := panels.ParseWallRow("study/SABC/wall/F0001")
+func ParseWallRow(row string) (studyID string, patch study.PatchID, isWall bool) {
+	rest, isStudy := strings.CutPrefix(row, studyRow)
+	if !isStudy {
+		return "", "", false
+	}
+	studyID, part, hasPart := strings.Cut(rest, "/")
+	if !hasPart {
+		return "", "", false
+	}
+	wall, ok := strings.CutPrefix(part, wallPrefix)
+	if !ok || wall == "" {
+		return "", "", false
+	}
+	return studyID, study.PatchID(wall), true
+}
 
 // ShowsRun tells if a row is for the run of a study. A select of it shows the monitor again.
 //

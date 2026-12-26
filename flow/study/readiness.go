@@ -54,7 +54,7 @@ var (
 	conditionKinds = []ConditionKind{
 		ConditionFlowRateInlet, ConditionMassFlowInlet, ConditionVelocityInlet, ConditionTotalPressureInlet,
 		ConditionPressureOutlet, ConditionFlowRateOutlet, ConditionMassFlowOutlet,
-		ConditionSlipWall, ConditionMovingWall,
+		ConditionSlipWall, ConditionMovingWall, ConditionRotatingWall,
 	}
 )
 
@@ -68,6 +68,7 @@ var conditionDimensions = map[ConditionKind]Dimension{
 	ConditionFlowRateOutlet:     VolumeFlow,
 	ConditionMassFlowOutlet:     MassFlow,
 	ConditionMovingWall:         Velocity,
+	ConditionRotatingWall:       AngularVelocity,
 }
 
 // Check returns the findings that need no geometry, sorted by code and target.
@@ -277,17 +278,26 @@ func (c Condition) SI() (float64, error) {
 	return si, nil
 }
 
-// checkDirection refuses a component that is not finite, and a moving wall
-// that does not say where it moves.
+// checkDirection refuses non-finite components, a moving wall without direction,
+// and a rotating wall without finite origin and non-zero axis direction.
 func checkDirection(c Condition) []Finding {
-	finite := !slices.ContainsFunc(c.Direction[:], func(v float64) bool { return !isFinite(v) })
-	zeroWall := c.Kind == ConditionMovingWall && c.Direction == [3]float64{}
-	if finite && !zeroWall {
+	finiteDir, finiteOrigin := allFinite(c.Direction), allFinite(c.Origin)
+	needsAxis := c.Kind == ConditionMovingWall || c.Kind == ConditionRotatingWall
+	if finiteDir && finiteOrigin && !(needsAxis && c.Direction == [3]float64{}) {
 		return nil
+	}
+	if c.Kind == ConditionRotatingWall {
+		message := fmt.Sprintf("condition %q has origin %v and direction %v: expected finite numbers and a non-zero axis direction for a rotating wall",
+			c.ID, c.Origin, c.Direction)
+		return []Finding{{CodeConditionDirection, c.ID, message}}
 	}
 	message := fmt.Sprintf("condition %q has direction %v: expected finite numbers, not all 0 for a moving wall",
 		c.ID, c.Direction)
 	return []Finding{{CodeConditionDirection, c.ID, message}}
+}
+
+func allFinite(v [3]float64) bool {
+	return !slices.ContainsFunc(v[:], func(x float64) bool { return !isFinite(x) })
 }
 
 // checkPressureReference waits until each opening has its condition. A missing opening or

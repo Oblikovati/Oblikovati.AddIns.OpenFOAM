@@ -15,23 +15,24 @@ import (
 
 // The texts that more than one surface has, or that are long.
 const (
-	textNoRuntime  = "No OpenFOAM is on this computer. Install it, then open Flow again. You can prepare a study without it."
-	textWalls      = "Each face without an inlet or an outlet is a wall."
-	textNoPart     = "Open a part to use Flow"
-	textNoOpenings = "The study has no openings yet. The fluid needs one inlet and one outlet."
-	textNoStudy    = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
-	textDraft      = "Correct the marked entry."
-	textClickFace  = "Click the face around the opening in the view."
-	textGiveValue  = "Give a value."
-	textStale      = "The study or the part changed after this run. Solve again."
-	textChecking   = "Flow checks if this result is for the part as it is now."
-	textUnknown    = "Flow cannot read the part, so it is not known if this result is for the part as it is now."
-	textComplete   = "The run came to its end, and its values are stable."
-	textStopped    = "The run stopped before its end. Its values are not final."
-	textRunning    = "The run uses the study and the part of its start. You can go on with your work."
-	textWaiting    = "Flow reads the part, or waits for the end of a different run."
-	textClosedRun  = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
-	notKnown       = "not known"
+	textNoRuntime     = "No OpenFOAM is on this computer. Install it, then open Flow again. You can prepare a study without it."
+	textWalls         = "Each face without an inlet or an outlet is a wall."
+	textNoPart        = "Open a part to use Flow"
+	textNoOpenings    = "The study has no openings yet. The fluid needs one inlet and one outlet."
+	textNoStudy       = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
+	textDraft         = "Correct the marked entry."
+	textClickFace     = "Click the face around the opening in the view."
+	textClickWallFace = "Click one or more wall faces of the body."
+	textGiveValue     = "Give a value."
+	textStale         = "The study or the part changed after this run. Solve again."
+	textChecking      = "Flow checks if this result is for the part as it is now."
+	textUnknown       = "Flow cannot read the part, so it is not known if this result is for the part as it is now."
+	textComplete      = "The run came to its end, and its values are stable."
+	textStopped       = "The run stopped before its end. Its values are not final."
+	textRunning       = "The run uses the study and the part of its start. You can go on with your work."
+	textWaiting       = "Flow reads the part, or waits for the end of a different run."
+	textClosedRun     = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
+	notKnown          = "not known"
 
 	textPressureComes  = "Flow makes the picture of the results."
 	textShearOnlyWalls = "Wall shear stress is only on walls. Sections and streamlines are hidden."
@@ -53,7 +54,7 @@ var findingTexts = map[string]string{
 	study.CodePressureNoReference: "One opening needs a pressure. Make one opening an outlet with a pressure.",
 	study.CodeFlowImbalance:       "The flow into the openings does not equal the flow out. Match the flows, or use a pressure on one opening.",
 	study.CodeConditionPatchKind:  "This condition is not possible at this place. Select a different one.",
-	study.CodeConditionDirection:  "The moving wall needs a direction.",
+	study.CodeConditionDirection:  "The moving or rotating wall needs a direction or axis.",
 	study.CodeDomainUnknown:       "Select where the fluid is.",
 	study.CodeFaceBothRoles:       "One face is a wall and also an opening. Remove one of the two.",
 	study.CodeRegimeTurbulent:     "The flow is not laminar: the Reynolds number is above 2000. Use a smaller flow or a thicker fluid.",

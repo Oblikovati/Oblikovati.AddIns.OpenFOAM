@@ -278,3 +278,22 @@ func TestMassFlowOutletUsesRhoOutlet(t *testing.T) {
 		t.Errorf("p has %q, want zeroGradient", got)
 	}
 }
+
+func TestRotatingWallDictionary(t *testing.T) {
+	in := flowtest.PipeInput()
+	negZero := math.Copysign(0, -1)
+	in.Study.Conditions = append(in.Study.Conditions, study.Condition{
+		ID: "spin", Kind: study.ConditionRotatingWall, Patch: "F0001",
+		Value:     study.Quantity{Value: 60 / (2 * math.Pi), Unit: "rpm"},
+		Origin:    [3]float64{negZero, 0.01, 0},
+		Direction: [3]float64{2, 0, 0},
+	})
+	_, files := generated(t, in)
+	wantU := "type rotatingWallVelocity; origin (0 0.01 0); axis (1 0 0); omega 1;"
+	if got := patchEntries(t, files[velocityPath], "F0001"); got != wantU {
+		t.Errorf("U has %q, want %q", got, wantU)
+	}
+	if got := patchEntries(t, files[pressurePath], "F0001"); got != "type zeroGradient;" {
+		t.Errorf("p has %q, want zeroGradient", got)
+	}
+}

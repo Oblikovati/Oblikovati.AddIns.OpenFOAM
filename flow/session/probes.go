@@ -50,7 +50,7 @@ func (s *studio) addProbe() error {
 	if s.display == nil || s.display.key != b.keyOf(entry.Study.ID) || s.display.cache == nil {
 		return s.bench.say(sayNeedResultsForProbe)
 	}
-	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	endErr := errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 	t := &probeTool{book: b, study: entry.Study.ID}
 	s.probe = t
 	if err := errors.Join(endErr, s.show(), s.beginProbePick(t)); err != nil {
