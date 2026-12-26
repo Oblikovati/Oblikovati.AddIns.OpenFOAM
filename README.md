@@ -4,7 +4,7 @@ Flow studies on [Oblikovati](https://github.com/Oblikovati) CAD models. The add-
 
 You open a part, select where a fluid enters and leaves, and press **Solve**. Flow gives the pressure drop, says if you can trust it, and shows the pressure on the walls of the part.
 
-**Status:** the add-in works in the desktop for laminar, steady flow through one part. Turbulent flow and heat transfer are planned. The desktop must have API 0.172 or later, and on 2026-12-25 no published desktop has it ([what you need](#what-you-need)). The repository also has `flowcase`, a command that solves a study without the desktop.
+**Status:** the add-in works in the desktop for laminar, steady flow through one part. Turbulent flow and heat transfer are planned. The desktop must have API 0.172 or later, and on 2026-12-26 no published desktop has it ([what you need](#what-you-need)). The repository also has `flowcase`, a command that solves a study without the desktop.
 
 - [Install the add-in](#install-the-add-in) and [solve your first study](#your-first-study)
 - [Features and user stories](docs/features/INDEX.md), with the state of each story
@@ -28,7 +28,7 @@ A fatal error in the solver ends a study and not the desktop. The case of each r
 
 ## What You Need
 
-- **The desktop with API 0.172 or later.** A desktop with an older API refuses the add-in and writes the reason on its standard error. On 2026-12-25, no published build of the desktop and no branch on GitHub has API 0.172. The [host prerequisites](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites) give the state of each branch.
+- **The desktop with API 0.172 or later.** A desktop with an older API refuses the add-in and writes the reason on its standard error. On 2026-12-26, no published build of the desktop has API 0.172. The open pull request Oblikovati #4444 brings it into the main branch of the desktop. The [host prerequisites](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites) give the state of each branch.
 - **OpenFOAM v2606 or v2612** from openfoam.com, **already installed**. Flow downloads and installs nothing. One of these is sufficient:
   - An openfoam.com installation: the environment of `WM_PROJECT_DIR`, or a package in `/usr/lib/openfoam/`. More than one rank also needs `mpirun`.
   - Docker or Podman with a local image `opencfd/openfoam-run`, `opencfd/openfoam-dev`, or `opencfd/openfoam-default`.
@@ -106,7 +106,7 @@ This study gives the pressure drop of water in a pipe.
 
 ## Versions
 
-The version window is **v2606 and v2612** from openfoam.com. On 2026-12-25, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and the 34 live tests of that time ([workbench](docs/verification/workbench.md)) passed on both. A newer live test for the warning about an opening inside the part also passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
+The version window is **v2606 and v2612** from openfoam.com. On 2026-12-26, all 28 solver tests ([laminar pipe](docs/verification/laminar-pipe.md)) and all 37 live tests ([workbench](docs/verification/workbench.md)) passed on both. v2606 was the official image. **v2612 was our own build** of the official source tag `OpenFOAM-v2612` in a container, because no official package existed. The tests on v2612 must run again when an official package exists.
 
 The workbench, `flowcase run`, and `flowcase sample` refuse each version outside the window. An exported case is a normal case: you can start it with a different version on your own responsibility.
 

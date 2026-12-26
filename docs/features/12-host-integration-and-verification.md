@@ -45,18 +45,22 @@
 
 The analysis found no gap in the API contract v0.171.0 for M1 and M2. Flow now uses API v0.172.0. **The desktop must have API 0.172 or later before it loads Flow**, because it refuses an add-in with a higher minor number (`crates/addin-host/src/compatibility.rs`).
 
-**State on 2026-12-25, from 20:46 to 20:55.** We read the host repository on this computer and the issue tracker. A commit on a branch does not close an issue: all issues in these tables are open.
+**State on 2026-12-26, 11:30.** We read the host repository on this computer, the branches on GitHub, and the state of the issues that have a commit in the first table below. A commit on a branch does not close an issue: these issues are open. The gaps and their issues are from the reading on 2026-12-25.
 
 | Branch of the host | Commit | API | On GitHub |
 |---|---|---|---|
 | `rust` | a4ffb8f23 | 0.171 | yes |
-| `next/live` and `next/preview` (the same commit) | 701d52a39 | 0.172 | no |
+| `fix/issues-from-4377`, the open pull request Oblikovati #4444 into `rust` | c888ad071 | 0.172 | yes |
+| `next/preview` | 1990da9f1 | 0.172 | no |
+| `next/live` | 1347f4f67 | 0.172 | no |
+
+**The merge of #4444 gives `rust` all items of the next table.** We checked this for commit 4c82ec27a of that branch.
 
 No published build of the desktop has API 0.172: the newest nightly build is from 2026-12-15.
 
 #### Items That `next/live` Has
 
-The branch `rust` has none of these commits. The [live tests](../verification/workbench.md) used the items of M1 with a build of commit 2c4865d44, which is an ancestor of `next/live`, and then with a private build of the unchanged commit 701d52a39. This build has API 0.172 itself.
+The branch `rust` has none of these commits. The [live tests](../verification/workbench.md) used the items of M1 with a build of commit 2c4865d44, which is an ancestor of `next/live`, and then with a private build of the unchanged commit 701d52a39. This build has API 0.172 itself. The newest full run used a build of `next/preview` at commit 1990da9f1.
 
 | Host item | Issue | Commits on `next/live` | Necessary for |
 |---|---|---|---|

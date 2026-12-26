@@ -74,10 +74,10 @@ Each feature title has its milestone (M1 to M6). The roadmap describes the miles
 
 ## State of the Stories after Plan 2a
 
-Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in the desktop. This is the state on 2026-12-25.
+Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in the desktop. This is the state on 2026-12-26.
 
 - **Done** means that each acceptance criterion that belongs to the story has a test or a picture that somebody looked at. A story with one missing criterion is **partly done**.
-- The solver tests and the live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). The code after the review of pull request 1 ran only on v2606. See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
+- The solver tests and the live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
 - The live tests used private builds of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
 
 Of the 80 stories, 12 are done, 33 are partly done, and 35 are not done.
