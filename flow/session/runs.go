@@ -122,7 +122,12 @@ func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	s.startNext()
 	var told error
 	if err == nil && len(report.Stages) != 0 {
-		told = errors.Join(s.deliver(r.key, runResult{studybook.Summarize(report, r.entry.Study), r.entry.Study}), s.openPressure(r, report))
+		summary := studybook.Summarize(report, r.entry.Study)
+		told = errors.Join(
+			s.deliver(r.key, runResult{summary, r.entry.Study}),
+			s.openPressure(r, report),
+		)
+		s.openLeak(r.key, summary)
 	}
 	s.request(failedShow, s.showRun)() // its fault is not one of the run
 	return errors.Join(err, told)
@@ -272,6 +277,7 @@ func (s *studio) useFound() error {
 		return errors.Join(s.bench.say(sayNoFound), s.show())
 	}
 	b.setRun(entry, *result)
+	delete(s.clearedLeaks, b.keyOf(entry.Study.ID))
 	return s.saveAndShow(b)
 }
 

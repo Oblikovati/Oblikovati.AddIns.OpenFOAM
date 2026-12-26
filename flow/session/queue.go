@@ -147,6 +147,7 @@ func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Run
 	}
 	s.endSampleOf(r.key)
 	s.endMeshViewOf(r.key)
+	s.clearLeakOf(r.key, b.lastRun(entry))
 	s.runs.add(r)
 	s.bench.reopenMonitor()
 	s.readFacets(r)

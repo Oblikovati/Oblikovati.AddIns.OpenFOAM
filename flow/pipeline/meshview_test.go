@@ -75,6 +75,32 @@ func TestLeakPathIsNoBadSet(t *testing.T) {
 	}
 }
 
+func TestFindLeakPath(t *testing.T) {
+	root := t.TempDir()
+	if _, err := pipeline.FindLeakPath(root, "S1"); err == nil || !strings.Contains(err.Error(), "leakPath.vtp") {
+		t.Fatalf("missing file: got err=%v, want error naming leakPath.vtp", err)
+	}
+	writeCaseFile(t, root, "S1", "postProcessing/constant/leakPath.vtp", "not xml")
+	if _, err := pipeline.FindLeakPath(root, "S1"); err == nil || !strings.Contains(err.Error(), "leakPath.vtp") {
+		t.Fatalf("damaged file: got err=%v, want error naming leakPath.vtp", err)
+	}
+	onePoint := "<VTKFile type='PolyData'><PolyData><Piece NumberOfPoints='1'>" +
+		"<Points><DataArray type='Float32' Name='Points' NumberOfComponents='3' format='ascii'>0 0 0</DataArray></Points>" +
+		"</Piece></PolyData></VTKFile>\n"
+	writeCaseFile(t, root, "S1", "postProcessing/constant/leakPath.vtp", onePoint)
+	if _, err := pipeline.FindLeakPath(root, "S1"); err == nil || !strings.Contains(err.Error(), "expected at least 2 points") {
+		t.Fatalf("1-point file: got err=%v, want error about at least 2 points", err)
+	}
+	writeCaseFile(t, root, "S2", "postProcessing/constant/leakPath.vtp", flowtest.TracksFile(0.1))
+	path, err := pipeline.FindLeakPath(root, "S2")
+	if err != nil {
+		t.Fatalf("valid file: %v", err)
+	}
+	if len(path.Points) < 2 || len(path.Lines) == 0 {
+		t.Errorf("got %d points and %d lines, want a leak path", len(path.Points), len(path.Lines))
+	}
+}
+
 func TestRefusedMeshRunsWithItsKey(t *testing.T) {
 	badLog := "    cells:            23124\n" +
 		"    Mesh non-orthogonality Max: 100.8241387 average: 7.087624667\n" +

@@ -37,6 +37,9 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	}
 	names := userNames{e.Study, openingNames(openingsOf(e.Study))}
 	controls := []wire.PanelControlSpec{outcomeCallout(*e.Run, f, names)}
+	if isLeakRun(*e.Run) {
+		controls = append(controls, leakButtons())
+	}
 	if row, found := CauseRow(e); found {
 		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names.openings), CommandShowCause))
 	}
@@ -46,6 +49,21 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 		})
 	}
 	return append(controls, warningList(e.Run.Warnings, names)...)
+}
+
+func isLeakRun(run studybook.RunSummary) bool {
+	return run.Outcome == pipeline.Failed && strings.HasPrefix(run.Reason, "leak")
+}
+
+func leakButtons() wire.PanelControlSpec {
+	return wire.PanelControlSpec{
+		Kind: types.PanelGrid, ID: "grid.leakAdd", ColumnGap: 6,
+		Columns: []types.GridTrack{{Kind: types.GridTrackFraction, Value: 1}, {Kind: types.GridTrackFraction, Value: 1}},
+		Children: []wire.PanelControlSpec{
+			client.PanelButton("leak.addInlet", "Add inlet", CommandAddInlet),
+			client.PanelButton("leak.addOutlet", "Add outlet", CommandAddOutlet),
+		},
+	}
 }
 
 // openingsOf is for a study without its measured sizes.

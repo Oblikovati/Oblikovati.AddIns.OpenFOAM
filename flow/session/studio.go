@@ -23,22 +23,24 @@ const (
 // studio has the studies of the open documents, and shows those of the part in front on the
 // workbench. Only the goroutine of the mailbox uses it.
 type studio struct {
-	deps      Deps
-	mail      *mailbox
-	guard     *guard.Guard
-	running   context.Context
-	bench     *workbench
-	books     map[uint64]*openBook // for each document that was in front
-	front     *openBook            // nil when no part is in front, or the workbench is closed
-	typing    *typing              // nil when no key waits for a save
-	partPause *time.Timer          // nil when the part did not change a short time ago
-	reading   bool                 // a worker reads the geometry
-	programs  programs
-	runs      runQueue
-	held      heldResults
-	display   *display                // nil when the user wants no picture of a result
-	meshView  *meshView               // nil when the user wants no mesh edges in the view
-	questions map[string]promptAction // the open questions to the user
+	deps         Deps
+	mail         *mailbox
+	guard        *guard.Guard
+	running      context.Context
+	bench        *workbench
+	books        map[uint64]*openBook // for each document that was in front
+	front        *openBook            // nil when no part is in front, or the workbench is closed
+	typing       *typing              // nil when no key waits for a save
+	partPause    *time.Timer          // nil when the part did not change a short time ago
+	reading      bool                 // a worker reads the geometry
+	programs     programs
+	runs         runQueue
+	held         heldResults
+	display      *display                        // nil when the user wants no picture of a result
+	meshView     *meshView                       // nil when the user wants no mesh edges in the view
+	leakView     *leakView                       // nil when no leak path is shown or loading
+	clearedLeaks map[runKey]studybook.RunSummary // leak runs dismissed by a new opening or run
+	questions    map[string]promptAction         // the open questions to the user
 
 	opening    *openingTool   // nil when the user adds no opening
 	stream     *streamTool    // nil when the user places no streamline start
@@ -90,6 +92,7 @@ func (s *studio) leave() error {
 	s.front = nil
 	s.endDisplay()
 	s.endMeshView()
+	s.endLeakView()
 	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
@@ -113,6 +116,7 @@ func (s *studio) show() error {
 	s.measure()
 	s.reviewDisplay()
 	s.reviewMeshView()
+	s.reviewLeakView()
 	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 

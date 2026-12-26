@@ -176,6 +176,7 @@ func (s *studio) forget(document uint64) error {
 	s.dropTyping(b) // the document does not take a value any more
 	delete(s.books, document)
 	s.bench.forgetLayers(document)
+	s.forgetLeakOf(document)
 	s.runs.forget(document)
 	if !known || len(b.results) == 0 {
 		return nil

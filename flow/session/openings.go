@@ -203,6 +203,7 @@ func (s *studio) acceptOpening(t *openingTool) error {
 		r.lids[patch] = t.found[t.draft.Selected].Lid // until the next reading ends
 	}
 	t.book.row = panels.OpeningRow(t.study, patch)
+	s.clearLeakOf(t.book.keyOf(t.study), t.book.lastRun(*entry))
 	return errors.Join(s.endOpening(), s.saveAndShow(t.book))
 }
 

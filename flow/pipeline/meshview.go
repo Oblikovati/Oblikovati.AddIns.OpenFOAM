@@ -76,6 +76,31 @@ func readBadSet(dir, set string) (shape vtp.PolyData, found bool, err error) {
 	return shape, true, nil
 }
 
+// FindLeakPath reads the leak path VTP that snappyHexMesh wrote at
+// postProcessing/constant/leakPath.vtp. It returns an error naming the file
+// when the file is missing, damaged, or has fewer than 2 points.
+//
+//	path, err := pipeline.FindLeakPath(storeRoot, s.ID)
+func FindLeakPath(storeRoot, studyID string) (vtp.PolyData, error) {
+	folder, err := Store{root: storeRoot}.CaseFolder(studyID)
+	if err != nil {
+		return vtp.PolyData{}, err
+	}
+	full := filepath.Join(folder, filepath.FromSlash(leakPathFile))
+	var shape vtp.PolyData
+	err = readFile(full, func(r io.Reader) (err error) {
+		shape, err = vtp.Read(r)
+		return err
+	})
+	if err != nil {
+		return vtp.PolyData{}, fmt.Errorf("leak path %q: %w", full, err)
+	}
+	if len(shape.Points) < 2 {
+		return vtp.PolyData{}, fmt.Errorf("leak path %q has %d points, expected at least 2 points", full, len(shape.Points))
+	}
+	return shape, nil
+}
+
 // MeshView samples the mesh polygons at time 0 without needing a solver solution, so it
 // also works after a checkMesh failure. When section is nil it samples all mesh boundary
 // patches under key casegen.MeshWalls; otherwise it samples the cut cells of section.
