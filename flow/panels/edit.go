@@ -25,12 +25,13 @@ const (
 // LongestName is the number of letters that the name of a study can have.
 const LongestName = 80
 
-// Edit is one change of a control. Text is what the user typed or selected. Openings and
-// FaceAxes supply opening and round-face axes when editing a section or force group.
+// Edit is one change of a control. Text is what the user typed or selected. Openings,
+// FaceAxes, and InsidePointM supply geometry context when editing views, walls, or the inside point.
 type Edit struct {
 	StudyID, Control, Text string
 	Openings               []OpeningView
 	FaceAxes               map[study.PatchID]domain.Axis
+	InsidePointM           *[3]float64
 }
 
 // editFields changes one entry for each control that names no condition.
@@ -70,6 +71,10 @@ func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry,
 
 func cloneEntry(entry studybook.Entry) studybook.Entry {
 	changed := entry
+	if entry.Study.InsidePointM != nil {
+		point := *entry.Study.InsidePointM
+		changed.Study.InsidePointM = &point
+	}
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
 	changed.Views.Sections = slices.Clone(entry.Views.Sections)
 	changed.Views.Probes = slices.Clone(entry.Views.Probes)
@@ -90,7 +95,7 @@ func cloneEntry(entry studybook.Entry) studybook.Entry {
 //	typed := panels.IsTyped("cells") // true
 func IsTyped(control string) bool {
 	switch control {
-	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
+	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "iterations":
 		return true
 	}
 	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
@@ -111,6 +116,9 @@ func ValueOfKind(control string) (value string, isKind bool) {
 func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if e.Control == "body" {
 		return editBody(entry, e.Text, bodies)
+	}
+	if handled, err := editInsidePoint(entry, e); handled {
+		return err
 	}
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
@@ -181,6 +189,28 @@ func editDomain(entry *studybook.Entry, text string) error {
 	}
 	entry.Study.Domain = kind
 	return nil
+}
+
+func editInsidePoint(entry *studybook.Entry, e Edit) (bool, error) {
+	axes := map[string]int{ControlInsideX: 0, ControlInsideY: 1, ControlInsideZ: 2}
+	axis, ok := axes[e.Control]
+	if !ok {
+		return false, nil
+	}
+	mm, err := parseNumber(e.Text)
+	if err != nil {
+		return true, err
+	}
+	var point [3]float64
+	switch {
+	case entry.Study.InsidePointM != nil:
+		point = *entry.Study.InsidePointM
+	case e.InsidePointM != nil:
+		point = *e.InsidePointM
+	}
+	point[axis] = mm / mmPerMetre
+	entry.Study.InsidePointM = &point
+	return true, nil
 }
 
 // editFluid keeps the present numbers for own values, so the user can start from water. A new

@@ -146,6 +146,7 @@ func (s *studio) startDisplayIfSolved(b *openBook, entry studybook.Entry) error 
 		return nil
 	}
 	s.endMeshView()
+	s.endPreview()
 	return s.planAndStart(key, *b.lastRun(entry), entry.Study, entry.Views, program, true)
 }
 
@@ -253,18 +254,24 @@ func (s *studio) removeView() error {
 }
 
 func (s *studio) sectionDragged(e wire.ManipulatorDragEvent) error {
+	return s.finishGizmoDrag(&s.bench.gizmo, func(b *openBook) error {
+		return s.startSectionDrag(b, e.Position)
+	})
+}
+
+func (s *studio) finishGizmoDrag(g *gizmo, apply func(*openBook) error) error {
 	b := s.front
 	if !s.bench.inside || b == nil {
 		return nil
 	}
-	s.bench.gizmo.invalidate(b.document.ID)
+	g.invalidate(b.document.ID)
 	if err := s.flush(); err != nil {
 		return errors.Join(err, s.show())
 	}
 	if b.locked != "" {
 		return errors.Join(s.bench.say(b.locked), s.show())
 	}
-	return s.startSectionDrag(b, e.Position)
+	return apply(b)
 }
 
 func (s *studio) startSectionDrag(b *openBook, posCm types.Point) error {

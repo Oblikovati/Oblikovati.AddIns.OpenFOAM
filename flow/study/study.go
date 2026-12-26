@@ -126,18 +126,19 @@ type StopRules struct {
 
 // Study is the complete description of one simulation.
 type Study struct {
-	Format     int            `json:"format"`
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Domain     DomainKind     `json:"domain"`
-	Fluid      Fluid          `json:"fluid"`
-	Faces      []PatchBinding `json:"faces,omitempty"`
-	Openings   []Opening      `json:"openings,omitempty"`
-	Conditions []Condition    `json:"conditions,omitempty"`
-	Mesh       MeshRequest    `json:"mesh"`
-	Stop       StopRules      `json:"stop"`
-	NextFace   int            `json:"nextFace"` // number of the last face ID that was given
-	NextLid    int            `json:"nextLid"`  // number of the last lid ID that was given
+	Format       int            `json:"format"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Domain       DomainKind     `json:"domain"`
+	InsidePointM *[3]float64    `json:"insidePointM,omitempty"`
+	Fluid        Fluid          `json:"fluid"`
+	Faces        []PatchBinding `json:"faces,omitempty"`
+	Openings     []Opening      `json:"openings,omitempty"`
+	Conditions   []Condition    `json:"conditions,omitempty"`
+	Mesh         MeshRequest    `json:"mesh"`
+	Stop         StopRules      `json:"stop"`
+	NextFace     int            `json:"nextFace"` // number of the last face ID that was given
+	NextLid      int            `json:"nextLid"`  // number of the last lid ID that was given
 }
 
 // New returns an internal-flow study with the default mesh and stop rules.

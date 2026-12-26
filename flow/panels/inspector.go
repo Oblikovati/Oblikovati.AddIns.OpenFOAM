@@ -4,6 +4,7 @@ package panels
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -204,7 +205,8 @@ func (f form) typed(control wire.PanelControlSpec) wire.PanelControlSpec {
 }
 
 func (f form) problem(control, text string) string {
-	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes}, f.study.Entry, f.view.Bodies); err != nil {
+	edit := Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes, InsidePointM: f.study.InsidePointM}
+	if _, err := Apply(edit, f.study.Entry, f.view.Bodies); err != nil {
 		return err.Error()
 	}
 	return textDraft
@@ -236,10 +238,50 @@ func (f form) general() wire.PanelControlSpec {
 	})
 	body := f.choice("body", bodyNames(f.view.Bodies), f.bodyName())
 	body.Placeholder = "Select a body"
+	below := append([]wire.PanelControlSpec{client.PanelLabel("label.domain", "The fluid is"), domains}, f.domainPreviewControls()...)
 	return section("study", "Study", []field{
 		{"Name", f.typed(client.PanelTextBox("name", "", entry.Study.Name))},
 		{"Body", body},
-	}, client.PanelLabel("label.domain", "The fluid is"), domains)
+	}, below...)
+}
+
+func (f form) domainPreviewControls() []wire.PanelControlSpec {
+	previewBtn := client.PanelButton("previewDomain", "Preview domain", CommandPreviewDomain)
+	if f.view.Preview {
+		previewBtn = client.PanelButton("hidePreview", "Hide preview", CommandHidePreview)
+	}
+	controls := []wire.PanelControlSpec{previewBtn}
+	if !f.view.Preview && f.study.Entry.Study.InsidePointM == nil {
+		return controls
+	}
+	fields := []field{
+		{"Inside X, mm", f.insideAxis(ControlInsideX, 0)},
+		{"Inside Y, mm", f.insideAxis(ControlInsideY, 1)},
+		{"Inside Z, mm", f.insideAxis(ControlInsideZ, 2)},
+	}
+	controls = append(controls, grid("insidePoint", fields)...)
+	if f.study.Entry.Study.InsidePointM != nil {
+		controls = append(controls, f.locked(client.PanelButton("resetInsidePoint", "Reset inside point", CommandResetInsidePoint)))
+	}
+	return controls
+}
+
+func (f form) insideAxis(id string, axis int) wire.PanelControlSpec {
+	stored := ""
+	point := f.study.Entry.Study.InsidePointM
+	if point == nil {
+		point = f.study.InsidePointM
+	}
+	if point != nil {
+		mm := point[axis] * mmPerMetre
+		if math.Abs(mm) < 1e-9 {
+			mm = 0
+		}
+		stored = numberText(mm, 6)
+	}
+	editor := f.number(id, stored)
+	editor.Placeholder = "Auto"
+	return editor
 }
 
 // bodyName is "" for a body that is not in the part any more.

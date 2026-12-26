@@ -61,14 +61,10 @@ func CheckFronts(roomM map[study.PatchID]float64, cellM float64) []study.Finding
 //	inPart := domain.HasFrontRoom(candidate.FrontRoomM, 0.0008)
 func HasFrontRoom(roomM, cellM float64) bool { return cellM > 0 && roomM >= cellM }
 
-// roomInFront looks for the proof of FindSeeds on the front side of a lid: a point with a free
-// path from the lid and in empty space, which is not beyond the part. It gives the largest
-// distance of such a point from all faces, or 0 without a point.
-//
-// FindSeeds compares with the box of the part along the axes. Here this would be wrong: when the
-// part is not parallel to the axes, the space in front of each real end is in this box. How far
-// the part goes in the direction of the lid does not change when the part turns, and for a lid
-// that looks along an axis it gives the same answer as the box.
+// roomInFront looks for an enclosed chamber on the front side of a lid: a point
+// with a free path from the lid, in empty space, and surrounded laterally on all
+// sides by CAD faces (ADR-0020). An outermost rim that escapes laterally to
+// exterior space (such as on the inner side of an L-shape) returns 0.
 func roomInFront(snap Snapshot, lid Face) float64 {
 	diameter := HydraulicDiameter(lid)
 	if !(diameter > 0) || slices.ContainsFunc(snap.Faces, func(f Face) bool { return f.check() != nil }) {
@@ -78,7 +74,7 @@ func roomInFront(snap Snapshot, lid Face) float64 {
 	endM, room := path.endOf(snap.Faces)-path.marginM, 0.0
 	for _, part := range seedDepths {
 		p := path.at(part * diameter)
-		if part*diameter < endM && search.check(p, path) == nil { // the end first, because it is quick
+		if part*diameter < endM && search.check(p, path) == nil && isLaterallyEnclosed(snap.Faces, lid, p, path.inward, diameter) {
 			room = max(room, search.surface.distance(p))
 		}
 	}

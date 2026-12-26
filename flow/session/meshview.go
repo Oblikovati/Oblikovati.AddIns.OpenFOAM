@@ -79,6 +79,7 @@ func (s *studio) showMesh() error {
 		return s.bench.say(reason)
 	}
 	s.endDisplay()
+	s.endPreview()
 	sec := selectedMeshSection(b, *entry)
 	s.startMeshView(b.keyOf(entry.Study.ID), *run, sec, program)
 	return s.show()

@@ -32,7 +32,7 @@ func TestCaseTellsThatThePartGoesOn(t *testing.T) {
 		"only the port":  {between(stepped, "end-0", "step"), stepped, "L0002"},
 		"port backwards": {between(stepped, "step", "end-0"), stepped, "L0001"},
 		"complete":       {between(stepped, "end-0", "end-1"), stepped, ""},
-		"inner side":     {between(angle, "outside", "inside"), angle, "L0002"},
+		"inner side":     {between(angle, "outside", "inside"), angle, ""},
 		"pipe":           {flowtest.PipeStudy(pipe), pipe, ""},
 		"tilted pipe":    {flowtest.PipeStudy(tiltedPipe), tiltedPipe, ""},
 		"tilted port":    {between(tiltedStep, "end-0", "step"), tiltedStep, "L0002"},

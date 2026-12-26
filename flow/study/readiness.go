@@ -39,6 +39,7 @@ const (
 	CodeConditionPatchKind  = "condition.wrongPatchKind"
 	CodeConditionDirection  = "condition.direction"
 	CodeDomainUnknown       = "domain.unknown"
+	CodeInsidePoint         = "domain.insidePoint"
 	CodeStopRange           = "stop.range"
 	CodeFaceBothRoles       = "face.bothRoles"
 	CodeRegimeTurbulent     = "regime.turbulent"
@@ -77,6 +78,7 @@ var conditionDimensions = map[ConditionKind]Dimension{
 func Check(s Study) []Finding {
 	return sortFindings(slices.Concat(
 		checkDomain(s.Domain),
+		checkInsidePoint(s.InsidePointM),
 		checkFluid(s.Fluid),
 		checkOpenings(s),
 		checkFaceRoles(s),
@@ -101,6 +103,14 @@ func checkDomain(domain DomainKind) []Finding {
 	}
 	message := fmt.Sprintf("domain %q is unknown: expected one of %s", domain, joinKinds(domainKinds))
 	return []Finding{{CodeDomainUnknown, "domain", message}}
+}
+
+func checkInsidePoint(point *[3]float64) []Finding {
+	if point == nil || allFinite(*point) {
+		return nil
+	}
+	message := fmt.Sprintf("inside point %v is not finite: expected 3 finite coordinates in metres", *point)
+	return []Finding{{CodeInsidePoint, "domain.insidePoint", message}}
 }
 
 func joinKinds[K ~string](kinds []K) string {

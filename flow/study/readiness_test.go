@@ -333,3 +333,17 @@ func TestCheckRegimeNamesTheReynoldsNumber(t *testing.T) {
 		t.Fatalf("got %v, want a message with 10000 and 2000", got)
 	}
 }
+
+func TestCheckInsidePointFiniteness(t *testing.T) {
+	s := pipeStudy()
+	finite := [3]float64{0.05, 0, 0}
+	s.InsidePointM = &finite
+	if got := study.Check(s); len(got) != 0 {
+		t.Errorf("finite inside point: got findings %+v, want none", got)
+	}
+	nonFinite := [3]float64{0.05, math.Inf(1), 0}
+	s.InsidePointM = &nonFinite
+	if got := summaries(study.Check(s)); !slices.Equal(got, []string{"domain.insidePoint domain.insidePoint"}) {
+		t.Errorf("infinite inside point: got %v, want domain.insidePoint", got)
+	}
+}

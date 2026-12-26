@@ -26,22 +26,26 @@ const (
 // drawings is what Flow has in the view of the desktop. The layers belong to a document, and the
 // outline belongs to the window.
 type drawings struct {
-	marks    layer
-	result   layer
-	mesh     layer
-	leak     layer
-	gizmo    gizmo
-	outlined []string // the references of the faces
-	outline  bool     // the set can be in the window
+	marks       layer
+	result      layer
+	mesh        layer
+	leak        layer
+	preview     layer
+	gizmo       gizmo
+	insideGizmo gizmo
+	outlined    []string // the references of the faces
+	outline     bool     // the set can be in the window
 }
 
 func newDrawings() drawings {
 	return drawings{
-		marks:  layer{group: picture.MarksClient},
-		result: layer{group: picture.ResultClient, legend: picture.ResultLegend},
-		mesh:   layer{group: picture.MeshClient},
-		leak:   layer{group: picture.LeakClient},
-		gizmo:  gizmo{group: sectionGizmo},
+		marks:       layer{group: picture.MarksClient},
+		result:      layer{group: picture.ResultClient, legend: picture.ResultLegend},
+		mesh:        layer{group: picture.MeshClient},
+		leak:        layer{group: picture.LeakClient},
+		preview:     layer{group: picture.PreviewClient},
+		gizmo:       gizmo{group: sectionGizmo},
+		insideGizmo: gizmo{group: insideGizmo},
 	}
 }
 
@@ -60,7 +64,9 @@ func (s *studio) showDrawings() error {
 		s.showPicture(),
 		s.showMeshPicture(),
 		s.showLeakPicture(),
+		s.showPreviewPicture(),
 		s.showSectionHandle(),
+		s.showInsideHandle(),
 	)
 }
 
@@ -231,7 +237,7 @@ func (w *workbench) dropOutline() error {
 
 // hideLayers is for a document that was behind a different one at the end of the workbench.
 func (w *workbench) hideLayers() error {
-	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.leak.hide(w.link), w.gizmo.hide(w.link))
+	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.leak.hide(w.link), w.preview.hide(w.link), w.gizmo.hide(w.link), w.insideGizmo.hide(w.link))
 }
 
 // forgetLayers is for a closed document.
@@ -240,7 +246,9 @@ func (w *workbench) forgetLayers(document uint64) {
 	delete(w.result.drawn, document)
 	delete(w.mesh.drawn, document)
 	delete(w.leak.drawn, document)
+	delete(w.preview.drawn, document)
 	w.gizmo.forget(document)
+	w.insideGizmo.forget(document)
 }
 
 // clearDrawings is for the end of the workbench.
@@ -249,5 +257,5 @@ func (w *workbench) clearDrawings() error {
 	if w.outline {
 		outlineErr = w.dropOutline()
 	}
-	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.leak.wipe(w.link), w.gizmo.hide(w.link))
+	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.leak.wipe(w.link), w.preview.wipe(w.link), w.gizmo.hide(w.link), w.insideGizmo.hide(w.link))
 }

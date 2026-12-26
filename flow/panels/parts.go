@@ -16,13 +16,16 @@ const studyPart = ""
 
 // typedFields gives the row and the name of each typed control that names no condition.
 var typedFields = map[string]struct{ part, name string }{
-	"name":        {studyPart, "Name"},
-	"temperature": {fluidPart, "Temperature"},
-	"density":     {fluidPart, "Density"},
-	"viscosity":   {fluidPart, "Viscosity"},
-	"cells":       {meshPart, "Cells across the opening"},
-	"layers":      {meshPart, "Layers at the walls"},
-	"iterations":  {solvePart, "Iterations"},
+	"name":         {studyPart, "Name"},
+	ControlInsideX: {studyPart, "Inside point X"},
+	ControlInsideY: {studyPart, "Inside point Y"},
+	ControlInsideZ: {studyPart, "Inside point Z"},
+	"temperature":  {fluidPart, "Temperature"},
+	"density":      {fluidPart, "Density"},
+	"viscosity":    {fluidPart, "Viscosity"},
+	"cells":        {meshPart, "Cells across the opening"},
+	"layers":       {meshPart, "Layers at the walls"},
+	"iterations":   {solvePart, "Iterations"},
 }
 
 // shortcoming is one thing that a run still needs. The list has one line for it, and each

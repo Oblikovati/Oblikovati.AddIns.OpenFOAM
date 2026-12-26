@@ -147,10 +147,16 @@ func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
 }
 
 func (s *Session) manipulatorDragged(e wire.ManipulatorDragEvent) func() {
-	if e.Gizmo != sectionGizmo || e.Handle != sectionHandle || e.Phase != "end" {
+	if e.Phase != "end" {
 		return nil
 	}
-	return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
+	if e.Gizmo == sectionGizmo && e.Handle == sectionHandle {
+		return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
+	}
+	if e.Gizmo == insideGizmo && e.Handle == insideHandle {
+		return s.studio.request(failedPreview, func() error { return s.studio.insidePointDragged(e) })
+	}
+	return nil
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {

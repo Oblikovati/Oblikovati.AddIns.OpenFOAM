@@ -56,6 +56,7 @@ var findingTexts = map[string]string{
 	study.CodeConditionPatchKind:  "This condition is not possible at this place. Select a different one.",
 	study.CodeConditionDirection:  "The moving or rotating wall needs a direction or axis.",
 	study.CodeDomainUnknown:       "Select where the fluid is.",
+	study.CodeInsidePoint:         "The inside point is not in the fluid, or it is too close to a wall. Move it into the fluid, or reset it.",
 	study.CodeFaceBothRoles:       "One face is a wall and also an opening. Remove one of the two.",
 	study.CodeRegimeTurbulent:     "The flow is not laminar: the Reynolds number is above 2000. Use a smaller flow or a thicker fluid.",
 	study.CodeRegimeNoGeometry:    "The size of this opening is not known. Remove the opening and select it again.",

@@ -18,7 +18,7 @@ import (
 )
 
 // flowCommands is the number of the commands of Flow.
-const flowCommands = 24
+const flowCommands = 27
 
 func TestStartRegistersOnlyTheMissingCommands(t *testing.T) {
 	desk := hosttest.NewDesk()
@@ -108,7 +108,7 @@ func TestRecoveryCommandsAreNotInTheRibbon(t *testing.T) {
 		}
 	}
 	slices.Sort(actions)
-	if want := []string{panels.CommandRunRefusedMesh, panels.CommandShowCause, panels.CommandStopOther, panels.CommandUseFound}; !slices.Equal(actions, want) {
+	if want := []string{panels.CommandResetInsidePoint, panels.CommandRunRefusedMesh, panels.CommandShowCause, panels.CommandStopOther, panels.CommandUseFound}; !slices.Equal(actions, want) {
 		t.Errorf("got the commands %q for buttons, want %q", actions, want)
 	}
 }

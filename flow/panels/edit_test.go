@@ -135,3 +135,51 @@ func TestControlsThatTheUserTypes(t *testing.T) {
 		t.Errorf("got %q and %v for a unit, want nothing", value, isKind)
 	}
 }
+
+func TestInsidePointInspectorAndEdit(t *testing.T) {
+	s := readyStudy()
+	auto := [3]float64{0.0025, 0, 0}
+	s.InsidePointM = &auto
+	expectPreviewControls(t, s)
+
+	changed := mustApplyInside(t, panels.Edit{Control: panels.ControlInsideX, Text: "50", InsidePointM: &auto}, s.Entry, [3]float64{0.05, 0, 0})
+	if s.Entry.Study.InsidePointM != nil {
+		t.Error("Apply mutated original Entry.Study.InsidePointM")
+	}
+	changed2 := mustApplyInside(t, panels.Edit{Control: panels.ControlInsideY, Text: "1.5"}, changed, [3]float64{0.05, 0.0015, 0})
+	if *changed.Study.InsidePointM != [3]float64{0.05, 0, 0} {
+		t.Error("second Apply mutated previous InsidePointM pointer")
+	}
+	s.Entry = changed2
+	if controlOf(t, panels.Inspector(viewOf(s)).Controls, "resetInsidePoint").CommandID != panels.CommandResetInsidePoint {
+		t.Error("expected Reset inside point button when InsidePointM is custom")
+	}
+	if _, err := panels.Apply(panels.Edit{Control: panels.ControlInsideZ, Text: "bad"}, changed2, twoBodies); err == nil {
+		t.Error("expected error for invalid Inside Z text")
+	}
+}
+
+func expectPreviewControls(t *testing.T, s panels.StudyView) {
+	t.Helper()
+	v := viewOf(s)
+	v.Preview = true
+	controls := panels.Inspector(v).Controls
+	if controlOf(t, controls, "hidePreview").CommandID != panels.CommandHidePreview {
+		t.Error("expected Hide preview button when Preview is true")
+	}
+	if got := controlOf(t, controls, panels.ControlInsideX).Value; got != "2.5" {
+		t.Errorf("got Inside X=%q, want 2.5", got)
+	}
+	if findControl(controls, "resetInsidePoint") != nil {
+		t.Error("expected no Reset button before custom InsidePointM is set")
+	}
+}
+
+func mustApplyInside(t *testing.T, e panels.Edit, entry studybook.Entry, want [3]float64) studybook.Entry {
+	t.Helper()
+	changed, err := panels.Apply(e, entry, twoBodies)
+	if err != nil || changed.Study.InsidePointM == nil || *changed.Study.InsidePointM != want {
+		t.Fatalf("%s=%q: got InsidePointM=%v err=%v, want %v", e.Control, e.Text, changed.Study.InsidePointM, err, want)
+	}
+	return changed
+}

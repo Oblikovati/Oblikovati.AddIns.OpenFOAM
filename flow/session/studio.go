@@ -39,6 +39,7 @@ type studio struct {
 	display      *display                        // nil when the user wants no picture of a result
 	meshView     *meshView                       // nil when the user wants no mesh edges in the view
 	leakView     *leakView                       // nil when no leak path is shown or loading
+	preview      *previewView                    // nil when the domain preview is hidden
 	clearedLeaks map[runKey]studybook.RunSummary // leak runs dismissed by a new opening or run
 	questions    map[string]promptAction         // the open questions to the user
 
@@ -94,6 +95,7 @@ func (s *studio) leave() error {
 	s.endDisplay()
 	s.endMeshView()
 	s.endLeakView()
+	s.endPreview()
 	return errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
@@ -118,6 +120,7 @@ func (s *studio) show() error {
 	s.reviewDisplay()
 	s.reviewMeshView()
 	s.reviewLeakView()
+	s.reviewPreview()
 	return errors.Join(s.showOpening(), s.showWallTool(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
@@ -164,16 +167,23 @@ func (s *studio) view() panels.View {
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
 	v.Run, v.Pressure, v.SelectedValue = s.runView(), s.pressureState(), b.selectedValue
 	v.Mesh, v.MeshPartial = s.meshState()
+	v.Preview = s.previewActive()
 	for _, e := range b.book.Entries {
-		shown := b.studyView(e)
-		shown.MissingViews = s.missingViews(b, e)
-		shown.ViewWarnings = s.viewWarnings(b, e)
-		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
-			shown.Found = b.offer(e)
-		}
-		v.Studies = append(v.Studies, shown)
+		v.Studies = append(v.Studies, s.studyViewOf(b, e))
 	}
 	return v
+}
+
+func (s *studio) studyViewOf(b *openBook, e studybook.Entry) panels.StudyView {
+	shown := b.studyView(e)
+	shown.InsidePointM = s.shownInsidePoint(b, e)
+	shown.Findings = append(shown.Findings, s.insidePointFindings(b, e)...)
+	shown.MissingViews = s.missingViews(b, e)
+	shown.ViewWarnings = s.viewWarnings(b, e)
+	if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
+		shown.Found = b.offer(e)
+	}
+	return shown
 }
 
 func (b *openBook) studyView(e studybook.Entry) panels.StudyView {

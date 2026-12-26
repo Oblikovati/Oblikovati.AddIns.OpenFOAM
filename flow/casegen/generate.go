@@ -67,6 +67,11 @@ func Generate(in Input) (Case, error) {
 }
 
 func caseFiles(in Input, size Sizing) ([]File, error) {
+	if in.Study.InsidePointM != nil {
+		if err := domain.CheckInsidePoint(in.Study, in.Snapshot, in.Surface, size.SurfaceM, in.Seeds.Inside); err != nil {
+			return nil, err
+		}
+	}
 	mesh, err := MeshFiles(in, size)
 	if err != nil {
 		return nil, err
@@ -148,6 +153,9 @@ func fieldSource(name string) study.Source { return study.Source{Kind: study.Sou
 // sourceMap leads from a place in the case to the part of the study that repairs it.
 func sourceMap(in Input) SourceMap {
 	sources := maps.Clone(studySources)
+	if in.Study.InsidePointM != nil {
+		sources["system/snappyHexMeshDict/castellatedMeshControls/locationInMesh"] = fieldSource("domain.insidePoint")
+	}
 	for _, r := range in.Surface.Regions {
 		addPatchSources(sources, in.Study, r.Patch)
 	}

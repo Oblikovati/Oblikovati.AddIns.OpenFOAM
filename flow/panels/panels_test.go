@@ -279,7 +279,7 @@ func TestEachFindingHasATextForTheUser(t *testing.T) {
 	codes := []string{
 		study.CodeFluidMissing, study.CodeOpeningTooFew, study.CodeOpeningNoInlet, study.CodeOpeningNoOutlet, study.CodeConditionMissing, study.CodeConditionDuplicate, study.CodeConditionPatch,
 		study.CodeConditionUnit, study.CodeConditionNotAbove0, study.CodePressureNoReference, study.CodeFlowImbalance, study.CodeConditionPatchKind, study.CodeConditionDirection,
-		study.CodeDomainUnknown, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged, domain.CodeFrontInPart,
+		study.CodeDomainUnknown, study.CodeInsidePoint, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged, domain.CodeFrontInPart,
 		panels.CodeFaceLost, panels.CodeBodyLost, panels.CodeMeshTooLarge,
 	}
 	for _, code := range codes {

@@ -25,6 +25,9 @@ const (
 const (
 	CommandFinish           = "Flow.Finish"
 	CommandNewStudy         = "Flow.NewStudy"
+	CommandPreviewDomain    = "Flow.PreviewDomain"
+	CommandHidePreview      = "Flow.HidePreview"
+	CommandResetInsidePoint = "Flow.ResetInsidePoint"
 	CommandAddInlet         = "Flow.AddInlet"
 	CommandAddOutlet        = "Flow.AddOutlet"
 	CommandAddWallCondition = "Flow.AddWallCondition"
@@ -72,6 +75,13 @@ const ControlRuntime = "runtime"
 // definition below the table and changes no study data.
 const ControlValues = "values"
 
+// The controls for the custom inside point in the Study section, in millimetres.
+const (
+	ControlInsideX = "inside.x"
+	ControlInsideY = "inside.y"
+	ControlInsideZ = "inside.z"
+)
+
 // The codes of the findings that need the geometry of the part. The session makes them.
 const (
 	CodeFaceLost     = "face.lost"     // the target is a patch or a condition
@@ -95,6 +105,7 @@ type View struct {
 	Pressure      PressureState // of the selected study
 	Mesh          MeshViewState // of the selected study
 	MeshPartial   bool          // true when the shown mesh was trimmed to the edge budget
+	Preview       bool          // true when the domain preview is shown for the selected study
 	SelectedValue string        // key of the selected row in ControlValues, or ""
 }
 
@@ -134,6 +145,7 @@ type StudyView struct {
 	MissingViews      map[string]string             // view ID to the reason why it cannot be sampled
 	ViewWarnings      map[string][]string           // view ID to warnings from the cached sample
 	FaceAxes          map[study.PatchID]domain.Axis // round-face axes from the CAD kernel, in metres
+	InsidePointM      *[3]float64                   // effective inside point in metres, or nil when not known
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and

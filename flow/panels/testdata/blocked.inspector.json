@@ -84,6 +84,12 @@
       "Inside the part",
       "The body"
      ]
+    },
+    {
+     "kind": 1,
+     "id": "previewDomain",
+     "text": "Preview domain",
+     "commandId": "Flow.PreviewDomain"
     }
    ]
   },

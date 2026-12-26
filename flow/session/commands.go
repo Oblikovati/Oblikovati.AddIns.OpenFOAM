@@ -31,6 +31,9 @@ type flowCommand struct {
 var flowCommands = []flowCommand{
 	{commandOpen, openLabel, "Set up and run a flow study of this part", "Study", true, failedOpen, (*studio).open},
 	{panels.CommandNewStudy, "New study", "Add a flow study to this part", "Study", false, "the study cannot be made", (*studio).newStudy},
+	{panels.CommandPreviewDomain, "Preview domain", "Show the flow domain and inside point in the view", "Study", false, failedPreview, (*studio).previewDomain},
+	{panels.CommandHidePreview, "Hide preview", "Remove the flow domain preview from the view", "Study", false, failedPreview, (*studio).hidePreview},
+	{panels.CommandResetInsidePoint, "Reset inside point", "Use the automatic inside point again", "", false, failedPreview, (*studio).resetInsidePoint},
 	{commandDeleteStudy, "Delete study", "Delete the selected study", "Study", false, failedDelete, (*studio).deleteStudy},
 	{panels.CommandAddInlet, "Add inlet", "Click a face to let fluid into the domain", "Boundary Conditions", false, failedAdd, (*studio).addInlet},
 	{panels.CommandAddOutlet, "Add outlet", "Click a face to let fluid out of the domain", "Boundary Conditions", false, failedAdd, (*studio).addOutlet},
