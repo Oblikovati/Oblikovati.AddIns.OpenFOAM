@@ -109,6 +109,17 @@ func (v *Views) FindSection(id string) (*Section, bool) {
 	return &v.Sections[i], true
 }
 
+// FindStream returns a pointer to the streamline set with this ID, or nil when none matches.
+//
+//	st, found := entry.Views.FindStream("V0002")
+func (v *Views) FindStream(id string) (*Stream, bool) {
+	i := slices.IndexFunc(v.Streams, func(s Stream) bool { return s.ID == id })
+	if i < 0 {
+		return nil, false
+	}
+	return &v.Streams[i], true
+}
+
 // Remove deletes the view with this ID from whichever view list holds it, and reports whether
 // one was removed.
 //

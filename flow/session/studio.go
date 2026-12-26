@@ -39,8 +39,9 @@ type studio struct {
 	display   *display            // nil when the user wants no picture of a result
 	questions map[string]deletion // the open questions to the user
 
-	opening    *openingTool // nil when the user adds no opening
-	ownCancels int          // the picks that Flow ended and whose events are on the way
+	opening    *openingTool   // nil when the user adds no opening
+	stream     *streamTool    // nil when the user places no streamline start
+	ownCancels map[string]int // per pick ID: picks that Flow ended whose events are on the way
 }
 
 // aside does slow work in a worker. The worker gives the work that brings its result to the
@@ -85,7 +86,7 @@ func (s *studio) leave() error {
 	}
 	s.front = nil
 	s.endDisplay()
-	return s.endOpening()
+	return errors.Join(s.endOpening(), s.endStreamTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -107,7 +108,7 @@ func (s *studio) show() error {
 	s.takeResults()
 	s.measure()
 	s.reviewDisplay()
-	return errors.Join(s.showOpening(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.showStreamTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -155,6 +156,7 @@ func (s *studio) view() panels.View {
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
 		shown.MissingViews = s.missingViews(b, e)
+		shown.ViewWarnings = s.viewWarnings(b, e)
 		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
 			shown.Found = b.offer(e)
 		}

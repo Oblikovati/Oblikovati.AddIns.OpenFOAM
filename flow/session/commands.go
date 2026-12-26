@@ -43,6 +43,8 @@ var flowCommands = []flowCommand{
 	{panels.CommandShow, "Show results", "Show the results of the last run", "Results & Probes", false, failedPressure, (*studio).showPressure},
 	{panels.CommandHide, "Hide results", "Remove the results and their legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
 	{panels.CommandAddSection, "Add section", "Add a section plane through the fluid", "Results & Probes", false, failedSection, (*studio).addSection},
+	{panels.CommandAddStreamlines, "Add streamlines", "Add streamlines from the selected opening", "Results & Probes", false, failedStream, (*studio).addStreamlines},
+	{panels.CommandAddStreamPoint, "Streamlines from point", "Click a section to start streamlines from a point or a line", "Results & Probes", false, failedStream, (*studio).addStreamPoint},
 	{panels.CommandRemoveView, "Remove view", "Remove the selected result view", "Results & Probes", false, failedRemoveView, (*studio).removeView},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
 }

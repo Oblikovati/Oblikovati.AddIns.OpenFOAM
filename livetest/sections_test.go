@@ -83,3 +83,49 @@ func TestDragASection(t *testing.T) {
 	d.Picture("section-moved")
 	d.expectNoContainer()
 }
+
+func TestStreamlines(t *testing.T) {
+	d := Open(t)
+	entry := d.waterStudy(d.Pipe(10, 16, 100))
+	entry.Study.Name = "Water at 2 mm/s"
+	entry.Study.Conditions[0].Value = study.Quantity{Value: 0.00942478, Unit: "l/min"}
+	d.store(entry)
+	d.solveInView("Pressure, Water at 2 mm/s")
+
+	// Add a section at the middle and switch to Velocity so the section is visible.
+	d.execute(panels.CommandAddSection)
+	d.WaitFor("the new section in the book", answerLimit, func() bool {
+		return len(d.book().Entries[0].Views.Sections) == 1
+	})
+	d.setValue(panels.ControlQuantity, "Velocity")
+	d.waitForPressure("Velocity, Water at 2 mm/s")
+
+	// Zoom onto the circular section at (5, 0, 0) cm so it fills the viewport center (720, 450).
+	d.look(types.Point{X: 7.5, Y: 0.2, Z: 2.5}, types.Point{X: 5, Y: 0, Z: 0})
+	time.Sleep(viewPause)
+
+	// Start interactive streamline picking, click two points across the section for a line, and press OK.
+	d.execute(panels.CommandAddStreamPoint)
+	time.Sleep(viewPause)
+	d.Click(720, 350)
+	time.Sleep(viewPause)
+	d.Click(720, 530)
+	time.Sleep(viewPause)
+	d.Mouse(1105, 248, LeftButton) // OK button on the 2-point stream task panel
+
+	d.WaitFor("the new streamline set in the book", solveLimit, func() bool {
+		return len(d.book().Entries[0].Views.Streams) == 1
+	})
+	stream := d.book().Entries[0].Views.Streams[0]
+	t.Logf("stream created: name=%q points=%v count=%d", stream.Name, stream.PointsM, stream.Count)
+	if len(stream.PointsM) != 2 || stream.Count != 20 {
+		t.Errorf("got stream %+v, want 2-point line with Count=20", stream)
+	}
+
+	// Frame the pipe at a 3/4 angle so both the section and the streamlines are clearly visible.
+	d.look(types.Point{X: 1, Y: 4, Z: 15}, types.Point{X: 5, Y: 0, Z: 0})
+	time.Sleep(viewPause)
+	d.expectVelocityPeak("streamlines")
+	d.Picture("streamlines")
+	d.expectNoContainer()
+}

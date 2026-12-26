@@ -219,7 +219,10 @@ func (s *sampling) readStreamlines(samples *Samples) error {
 		samples.Files[l.Name] = casegen.StreamlineFile(s.file, s.time, l.Name)
 		shape, err := s.streamlines(l, samples.Files[l.Name])
 		samples.Shapes[l.Name], faults = shape, append(faults, err)
-		samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
+		if err == nil {
+			samples.Warnings = append(samples.Warnings, s.outsideFluid(l, shape)...)
+			samples.Warnings = append(samples.Warnings, s.cutLines(l, shape)...)
+		}
 	}
 	return errors.Join(faults...)
 }
@@ -252,13 +255,37 @@ func (s *sampling) patches(p casegen.PatchSample, name string) (vtp.PolyData, er
 
 func (s *sampling) streamlines(l casegen.StreamlineSample, name string) (vtp.PolyData, error) {
 	shape, err := s.shape(name)
+	if errors.Is(err, os.ErrNotExist) && l.FromPatch == "" {
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have no tracks in the fluid, expected one or more start points in the fluid", l.Name, streamlineStart(l))
+	}
 	if err != nil {
-		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s: %w", l.Name, l.FromPatch, err)
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s: %w", l.Name, streamlineStart(l), err)
 	}
 	if !(shape.LineLength() > 0) {
-		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have %d lines without a length, expected one or more with a length", l.Name, l.FromPatch, len(shape.Lines))
+		return vtp.PolyData{}, fmt.Errorf("streamlines %q from %s have %d lines without a length, expected one or more with a length", l.Name, streamlineStart(l), len(shape.Lines))
 	}
 	return shape, nil
+}
+
+func streamlineStart(l casegen.StreamlineSample) string {
+	switch {
+	case l.Line != nil:
+		return "a line"
+	case l.At != nil:
+		return "a point"
+	default:
+		return string(l.FromPatch)
+	}
+}
+
+// outsideFluid warns when fewer point or line seeds than requested produced tracks.
+// Bidirectional streamlines emit two tracks for every start point inside the fluid.
+func (s *sampling) outsideFluid(l casegen.StreamlineSample, shape vtp.PolyData) []string {
+	if l.FromPatch != "" || len(shape.Lines) >= 2*l.Count {
+		return nil
+	}
+	missing := l.Count - len(shape.Lines)/2
+	return []string{fmt.Sprintf("streamlines %q: %d of %d start points are not in the fluid", l.Name, missing, l.Count)}
 }
 
 // cutLines gives a warning when a line has as many points as the steps that it can

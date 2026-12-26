@@ -175,34 +175,17 @@ func coloredTriangles(p vtp.PolyData, values []float64, colors string) wire.Grap
 }
 
 func coloredLines(p vtp.PolyData, values []float64, colors string, budget int) wire.GraphicsPrimitive {
-	kept := trimLines(p.Lines, budget)
-	prim := wire.GraphicsPrimitive{Kind: "lines", Scalars: shortened(values), MapperName: colors}
-	for _, point := range p.Points {
+	shape, vals := ReduceLines(p, values, budget)
+	prim := wire.GraphicsPrimitive{Kind: "lines", Scalars: shortened(vals), MapperName: colors}
+	for _, point := range shape.Points {
 		prim.Coordinates = append(prim.Coordinates, shortened(centimetres(point))...)
 	}
-	for _, line := range kept {
+	for _, line := range shape.Lines {
 		for i := 1; i < len(line); i++ {
 			prim.Indices = append(prim.Indices, line[i-1], line[i])
 		}
 	}
 	return prim
-}
-
-// trimLines drops whole lines evenly when line segments exceed budget so kept lines keep both ends.
-func trimLines(lines [][]int, budget int) [][]int {
-	if lineSegments(lines) <= budget {
-		return lines
-	}
-	var kept [][]int
-	used := 0
-	for _, line := range lines {
-		segs := max(len(line)-1, 0)
-		if segs > 0 && used+segs <= budget {
-			kept = append(kept, line)
-			used += segs
-		}
-	}
-	return kept
 }
 
 // graphicsDigits is the precision of the numbers on the graphics card. The window stops while it

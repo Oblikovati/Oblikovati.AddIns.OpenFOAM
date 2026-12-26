@@ -22,19 +22,21 @@ const (
 
 // The commands that a surface starts.
 const (
-	CommandFinish     = "Flow.Finish"
-	CommandNewStudy   = "Flow.NewStudy"
-	CommandAddInlet   = "Flow.AddInlet"
-	CommandAddOutlet  = "Flow.AddOutlet"
-	CommandSolve      = "Flow.Solve"
-	CommandStop       = "Flow.Stop"
-	CommandStopOther  = "Flow.StopOther"      // ends the run of RunView.ClosedRun
-	CommandShowCause  = "Flow.ShowCause"      // selects what the user must repair after a run
-	CommandUseFound   = "Flow.UseFoundResult" // takes the result of StudyView.Found
-	CommandShow       = "Flow.ShowPressure"
-	CommandHide       = "Flow.HideResult"
-	CommandAddSection = "Flow.AddSection"
-	CommandRemoveView = "Flow.RemoveView"
+	CommandFinish         = "Flow.Finish"
+	CommandNewStudy       = "Flow.NewStudy"
+	CommandAddInlet       = "Flow.AddInlet"
+	CommandAddOutlet      = "Flow.AddOutlet"
+	CommandSolve          = "Flow.Solve"
+	CommandStop           = "Flow.Stop"
+	CommandStopOther      = "Flow.StopOther"      // ends the run of RunView.ClosedRun
+	CommandShowCause      = "Flow.ShowCause"      // selects what the user must repair after a run
+	CommandUseFound       = "Flow.UseFoundResult" // takes the result of StudyView.Found
+	CommandShow           = "Flow.ShowPressure"
+	CommandHide           = "Flow.HideResult"
+	CommandAddSection     = "Flow.AddSection"
+	CommandAddStreamlines = "Flow.AddStreamlines"
+	CommandAddStreamPoint = "Flow.AddStreamPoint"
+	CommandRemoveView     = "Flow.RemoveView"
 )
 
 // The items of the menus in the tree.
@@ -98,10 +100,11 @@ type StudyView struct {
 	Freshness      studybook.Freshness
 	Found          *studybook.RunSummary // a result on this computer that the document does not have, or nil
 	Openings       []OpeningView
-	EstimatedCells int               // 0 when it is not known
-	Drafts         map[string]string // control ID to the text that is not valid
-	Typed          map[string]string // control ID to the valid text as the user wrote it, for example "2."
-	MissingViews   map[string]string // view ID to the reason why it cannot be sampled
+	EstimatedCells int                 // 0 when it is not known
+	Drafts         map[string]string   // control ID to the text that is not valid
+	Typed          map[string]string   // control ID to the valid text as the user wrote it, for example "2."
+	MissingViews   map[string]string   // view ID to the reason why it cannot be sampled
+	ViewWarnings   map[string][]string // view ID to warnings from the cached sample
 }
 
 // OpeningView is one opening with its measured size. The sizes are 0 without the geometry, and

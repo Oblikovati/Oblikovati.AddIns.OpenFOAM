@@ -30,12 +30,14 @@ type PlaneSample struct {
 	SizeM          float64
 }
 
-// StreamlineSample is a set of streamlines from Count points on an opening. Each
-// point gives one line downstream and one line upstream. One of the two is very
-// short, because the opening is at the edge of the fluid.
+// StreamlineSample is a set of streamlines started from an opening, a line, or a single
+// point. Exactly one of FromPatch, Line, and At must be set. Each point in the fluid gives
+// one line downstream and one line upstream.
 type StreamlineSample struct {
 	Name      string
 	FromPatch study.PatchID
+	Line      *[2]domain.Point // Count points from the first to the second
+	At        *domain.Point    // Count is 1
 	Count     int
 }
 
@@ -238,10 +240,7 @@ func streamlines(s StreamlineSample, fields []string, mesh SampledMesh) foamdict
 		With("fields", sampledFields(fields)).
 		With("lifeTime", foamdict.Integer(StreamlineSteps(mesh))).
 		With("nSubCycle", foamdict.Integer(stepsPerCell)).
-		With("seedSampleSet", entryType("patchSeed").
-			With("patches", foamdict.List{foamdict.Word(s.FromPatch)}).
-			With("axis", foamdict.Word("x")).
-			With("maxPoints", foamdict.Integer(s.Count)))
+		With("seedSampleSet", seedSampleSet(s))
 }
 
 // StreamlineSteps is the largest number of steps of one line. It ends a line that goes
@@ -345,17 +344,4 @@ func checkPlane(p PlaneSample, mesh SampledMesh) error {
 		return fmt.Errorf("plane %q has the normal %v, expected a direction with a length above 0", p.Name, p.Normal)
 	}
 	return checkPlaneNearOpenings(p, mesh)
-}
-
-func checkStreamlines(s StreamlineSample, mesh SampledMesh) error {
-	if s.Count < 1 || s.Count > maxSeeds {
-		return fmt.Errorf("streamlines %q: got %d points, expected 1 to %d", s.Name, s.Count, maxSeeds)
-	}
-	if mesh.Openings[s.FromPatch].Faces < 1 {
-		return fmt.Errorf("streamlines %q start on the patch %q, expected an opening of the case: %s", s.Name, s.FromPatch, patchNames(mesh.openingIDs()))
-	}
-	if mesh.Cells < 1 {
-		return fmt.Errorf("streamlines %q: the mesh has %d cells, expected 1 or more", s.Name, mesh.Cells)
-	}
-	return nil
 }

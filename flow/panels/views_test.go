@@ -157,9 +157,71 @@ func TestSectionEdits(t *testing.T) {
 	for ctrl, want := range map[string]bool{
 		panels.SectionPositionControl("V0001"): true, panels.SectionLimitControl("V0001"): true,
 		panels.SectionNameControl("V0001"): true, panels.SectionDirectionControl("V0001"): false,
+		panels.StreamNameControl("V0002"): true, panels.StreamCountControl("V0002"): true,
 	} {
 		if panels.IsTyped(ctrl) != want {
 			t.Errorf("IsTyped(%q) = %v, want %v", ctrl, !want, want)
 		}
+	}
+}
+
+func TestStreamPanelAndEdits(t *testing.T) {
+	s := studyWithViews()
+	s.ViewWarnings = map[string][]string{"V0002": {`streamlines "V0002": 3 of 5 start points are not in the fluid`}}
+	v := viewOf(s)
+	v.Row = panels.ViewRow("S1", "V0002")
+	controls := panels.Inspector(v).Controls
+
+	if c := controlOf(t, controls, panels.StreamNameControl("V0002")); c.Value != "From Inlet 1" {
+		t.Errorf("got stream name %q, want From Inlet 1", c.Value)
+	}
+	if c := controlOf(t, controls, panels.StreamCountControl("V0002")); c.Value != "20" {
+		t.Errorf("got stream count %q, want 20", c.Value)
+	}
+	if c := controlOf(t, controls, "streamWarnings.V0002"); c.Text != "3 of 5 start points are not in the fluid" {
+		t.Errorf("got warning text %q, want clean text without internal ID", c.Text)
+	}
+	if c := controlOf(t, controls, "removeView"); c.CommandID != panels.CommandRemoveView {
+		t.Errorf("got remove button %+v", c)
+	}
+
+	changed, err := panels.Apply(panels.Edit{Control: panels.StreamNameControl("V0002"), Text: "Inlet jet"}, s.Entry, twoBodies)
+	if err != nil || changed.Views.Streams[0].Name != "Inlet jet" {
+		t.Fatalf("rename stream: got %+v, %v", changed.Views.Streams[0], err)
+	}
+	changed, err = panels.Apply(panels.Edit{Control: panels.StreamCountControl("V0002"), Text: "35"}, changed, twoBodies)
+	if err != nil || changed.Views.Streams[0].Count != 35 {
+		t.Fatalf("count 35: got %+v, %v", changed.Views.Streams[0], err)
+	}
+	if _, err := panels.Apply(panels.Edit{Control: panels.StreamCountControl("V0002"), Text: "0"}, changed, twoBodies); err == nil {
+		t.Error("count 0 was accepted")
+	}
+
+	// Single-point stream has read-only count 1; line stream requires count >= 2.
+	s.Entry.Views.Streams[0] = studybook.Stream{ID: "V0002", Name: "Axis", PointsM: [][3]float64{{0.05, 0, 0}}, Count: 1}
+	v = viewOf(s)
+	v.Row = panels.ViewRow("S1", "V0002")
+	if c := controlOf(t, panels.Inspector(v).Controls, "streamCount.V0002"); c.Text != "1" {
+		t.Errorf("got single-point count readout %+v, want 1", c)
+	}
+	lineEntry := s.Entry
+	lineEntry.Views.Streams = []studybook.Stream{{ID: "V0002", Name: "Rake", PointsM: [][3]float64{{0.05, 0, 0}, {0.05, 0.004, 0}}, Count: 20}}
+	if _, err := panels.Apply(panels.Edit{Control: panels.StreamCountControl("V0002"), Text: "1"}, lineEntry, twoBodies); err == nil {
+		t.Error("count 1 for a line was accepted")
+	}
+}
+
+func TestStreamTaskPanelStates(t *testing.T) {
+	empty := panels.StreamPanel(panels.StreamDraft{Problem: "Click a section."})
+	if empty.ID != panels.StreamTaskPanel || !empty.OKDisabled {
+		t.Fatalf("empty draft: got %+v, want OKDisabled=true", empty)
+	}
+	one := panels.StreamPanel(panels.StreamDraft{PointsM: [][3]float64{{0.05, 0, 0}}})
+	if one.OKDisabled {
+		t.Error("one-point draft disabled OK")
+	}
+	two := panels.StreamPanel(panels.StreamDraft{PointsM: [][3]float64{{0.05, -0.004, 0}, {0.05, 0.004, 0}}})
+	if two.OKDisabled || controlOf(t, two.Controls, "count").Text != "20" {
+		t.Errorf("two-point draft: got %+v", two)
 	}
 }

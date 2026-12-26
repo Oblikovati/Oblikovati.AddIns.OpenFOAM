@@ -4,6 +4,7 @@ package session
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 
 	"oblikovati.org/api/wire"
@@ -55,14 +56,48 @@ func (s *studio) endPick(t *openingTool) {
 		s.deps.Log.Warn("the pick of a face did not end", "error", err)
 		return
 	}
-	s.ownCancels++
+	s.noteCancel(panels.OpeningTaskPanel)
+}
+
+func (s *studio) noteCancel(pickID string) {
+	if s.ownCancels == nil {
+		s.ownCancels = map[string]int{}
+	}
+	s.ownCancels[pickID]++
+}
+
+func (s *studio) takeCancel(pickID string) bool {
+	if s.ownCancels[pickID] <= 0 {
+		return false
+	}
+	s.ownCancels[pickID]--
+	return true
+}
+
+func (s *studio) clearCancels(pickID string) { delete(s.ownCancels, pickID) }
+
+// sendTaskPanel shows or updates a task panel when it differs from the last sent spec.
+func (s *studio) sendTaskPanel(shown *bool, sent *wire.TaskPanelSpec, panel wire.TaskPanelSpec) error {
+	if *shown && reflect.DeepEqual(panel, *sent) {
+		return nil
+	}
+	taskPanels := s.bench.link.Client().TaskPanels()
+	send := taskPanels.Show
+	if *shown {
+		send = taskPanels.Update
+	}
+	_, err := send(panel)
+	*shown, *sent = *shown || wasSent(err), wire.TaskPanelSpec{}
+	if err == nil {
+		*sent = panel
+	}
+	return err
 }
 
 // picked takes a click on a face, or the end of the pick: Escape, or a pick of a different
 // add-in.
 func (s *studio) picked(e wire.ViewportPickedEvent) error {
-	if e.Cancelled && s.ownCancels > 0 {
-		s.ownCancels--
+	if e.Cancelled && s.takeCancel(panels.OpeningTaskPanel) {
 		return nil
 	}
 	t := s.opening
@@ -70,7 +105,7 @@ func (s *studio) picked(e wire.ViewportPickedEvent) error {
 		t.picking = false
 		return errors.Join(s.endOpening(), s.show())
 	}
-	s.ownCancels = 0 // the events come in their order, so no earlier end is on the way
+	s.clearCancels(panels.OpeningTaskPanel) // the events come in their order, so no earlier end is on the way
 	if t == nil {
 		return nil
 	}

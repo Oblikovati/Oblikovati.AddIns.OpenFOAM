@@ -52,7 +52,10 @@ func SectionLimitControl(viewID string) string { return sectionLimitPrefix + vie
 //
 //	id, ok := panels.ViewOf("section.position.V0001") // "V0001", true
 func ViewOf(control string) (id string, isView bool) {
-	for _, prefix := range []string{sectionNamePrefix, sectionDirectionPrefix, sectionPositionPrefix, sectionLimitPrefix} {
+	for _, prefix := range []string{
+		sectionNamePrefix, sectionDirectionPrefix, sectionPositionPrefix, sectionLimitPrefix,
+		streamNamePrefix, streamCountPrefix,
+	} {
 		if id, ok := strings.CutPrefix(control, prefix); ok && id != "" {
 			return id, true
 		}
@@ -71,10 +74,12 @@ func PositionOfDirection(control string) (position string, isDirection bool) {
 	return SectionPositionControl(id), true
 }
 
-func isTypedSectionControl(control string) bool {
+func isTypedViewControl(control string) bool {
 	return strings.HasPrefix(control, sectionNamePrefix) ||
 		strings.HasPrefix(control, sectionPositionPrefix) ||
-		strings.HasPrefix(control, sectionLimitPrefix)
+		strings.HasPrefix(control, sectionLimitPrefix) ||
+		strings.HasPrefix(control, streamNamePrefix) ||
+		strings.HasPrefix(control, streamCountPrefix)
 }
 
 type quantityChoice struct {
@@ -132,6 +137,8 @@ func viewControls(f form) []wire.PanelControlSpec {
 	controls = append(controls,
 		f.locked(client.PanelCheckBox(ControlShowWalls, "Walls", !views.NoWalls)),
 		f.locked(client.PanelButton("addSection", "Add section", CommandAddSection)),
+		f.locked(client.PanelButton("addStreamlines", "Add streamlines", CommandAddStreamlines)),
+		f.locked(client.PanelButton("addStreamPoint", "Streamlines from point", CommandAddStreamPoint)),
 	)
 	if qty == studybook.Shear {
 		controls = append(controls, client.PanelLabel("shearOnlyWalls", textShearOnlyWalls))
@@ -147,11 +154,13 @@ func selectedViewControls(f form) []wire.PanelControlSpec {
 	if !isView || studyID != f.study.Entry.Study.ID {
 		return nil
 	}
-	sec, found := f.study.Entry.Views.FindSection(viewID)
-	if !found {
-		return nil
+	if sec, found := f.study.Entry.Views.FindSection(viewID); found {
+		return []wire.PanelControlSpec{f.sectionPanel(*sec)}
 	}
-	return []wire.PanelControlSpec{f.sectionPanel(*sec)}
+	if st, found := f.study.Entry.Views.FindStream(viewID); found {
+		return []wire.PanelControlSpec{f.streamPanel(*st)}
+	}
+	return nil
 }
 
 func (f form) sectionPanel(sec studybook.Section) wire.PanelControlSpec {

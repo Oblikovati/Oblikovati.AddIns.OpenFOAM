@@ -89,6 +89,18 @@
      "commandId": "Flow.AddSection"
     },
     {
+     "kind": 1,
+     "id": "addStreamlines",
+     "text": "Add streamlines",
+     "commandId": "Flow.AddStreamlines"
+    },
+    {
+     "kind": 1,
+     "id": "addStreamPoint",
+     "text": "Streamlines from point",
+     "commandId": "Flow.AddStreamPoint"
+    },
+    {
      "kind": 14,
      "id": "values",
      "tableColumns": [

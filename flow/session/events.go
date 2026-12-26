@@ -109,17 +109,23 @@ func (s *Session) valueChanged(e wire.PanelValueChangedEvent) func() {
 }
 
 func (s *Session) picked(e wire.ViewportPickedEvent) func() {
-	if e.PickID != panels.OpeningTaskPanel {
-		return nil
+	switch e.PickID {
+	case panels.OpeningTaskPanel:
+		return s.studio.request(failedAdd, func() error { return s.studio.picked(e) })
+	case panels.StreamTaskPanel:
+		return s.studio.request(failedStream, func() error { return s.studio.streamPicked(e) })
 	}
-	return s.studio.request(failedAdd, func() error { return s.studio.picked(e) })
+	return nil
 }
 
 func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
-	if e.ID != panels.OpeningTaskPanel {
-		return nil
+	switch e.ID {
+	case panels.OpeningTaskPanel:
+		return s.studio.request(failedAdd, func() error { return s.studio.panelClosed(e.Accepted) })
+	case panels.StreamTaskPanel:
+		return s.studio.request(failedStream, func() error { return s.studio.streamPanelClosed(e.Accepted) })
 	}
-	return s.studio.request(failedAdd, func() error { return s.studio.panelClosed(e.Accepted) })
+	return nil
 }
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {

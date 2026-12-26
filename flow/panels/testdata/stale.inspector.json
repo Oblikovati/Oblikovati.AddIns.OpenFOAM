@@ -83,6 +83,18 @@
      "id": "addSection",
      "text": "Add section",
      "commandId": "Flow.AddSection"
+    },
+    {
+     "kind": 1,
+     "id": "addStreamlines",
+     "text": "Add streamlines",
+     "commandId": "Flow.AddStreamlines"
+    },
+    {
+     "kind": 1,
+     "id": "addStreamPoint",
+     "text": "Streamlines from point",
+     "commandId": "Flow.AddStreamPoint"
     }
    ]
   },

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/panels"
@@ -190,6 +191,9 @@ func (s *studio) sampled(j *viewJob, made jobResult, err error) error {
 	if refused, isDrag := errors.AsType[dragRefusedError](err); isDrag {
 		return s.bench.say(singleLine(refused.reason))
 	}
+	if refused, isStream := errors.AsType[streamRefusedError](err); isStream {
+		return s.bench.say(singleLine(refused.reason))
+	}
 	refusal, refused := errors.AsType[pipeline.NotReadyError](err)
 	if !refused {
 		return errors.Join(saveErr, err)
@@ -207,6 +211,9 @@ func (s *studio) acceptSample(j *viewJob, made jobResult, err error) error {
 	}
 	if j.drag != nil {
 		return s.applyDragResult(j, made)
+	}
+	if j.pendingStream != nil {
+		return s.applyPendingStream(j, made)
 	}
 	s.display.picture, s.display.cache = made.picture, made.cache
 	s.display.cacheRun, s.display.runStudy = j.run, j.study
@@ -263,7 +270,7 @@ func (s *studio) reviewDisplay() {
 }
 
 func (d *display) sampleViews() studybook.Views {
-	if d.sample.drag != nil {
+	if d.sample.drag != nil || d.sample.pendingStream != nil {
 		return d.views
 	}
 	return d.sample.views
@@ -309,6 +316,23 @@ func (s *studio) missingViews(b *openBook, e studybook.Entry) map[string]string 
 		maps.Copy(missing, s.display.missing)
 	}
 	return missing
+}
+
+func (s *studio) viewWarnings(b *openBook, e studybook.Entry) map[string][]string {
+	if s.display == nil || s.display.key != b.keyOf(e.Study.ID) || len(s.display.cache) == 0 {
+		return nil
+	}
+	var warnings map[string][]string
+	for key, sample := range s.display.cache {
+		if len(sample.warnings) == 0 {
+			continue
+		}
+		if warnings == nil {
+			warnings = map[string][]string{}
+		}
+		warnings[key.id] = slices.Clone(sample.warnings)
+	}
+	return warnings
 }
 
 func (s *studio) pressureState() panels.PressureState {

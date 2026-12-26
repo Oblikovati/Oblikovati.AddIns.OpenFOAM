@@ -16,18 +16,19 @@ import (
 // viewJob samples the views that are missing from the cache for one run. Only its worker
 // accesses it after start. The studio compares, cancels, and inspects asked.
 type viewJob struct {
-	key      runKey
-	study    study.Study // deep copy of the study of the run
-	run      studybook.RunSummary
-	views    studybook.Views
-	targets  []viewTarget
-	toSample []viewTarget
-	carry    map[sampleKey]cachedSample
-	missing  map[string]string
-	program  foamrun.Runtime
-	asked    bool
-	drag     *dragMove // non-nil while sampling a provisional section drag
-	cancel   context.CancelFunc
+	key           runKey
+	study         study.Study // deep copy of the study of the run
+	run           studybook.RunSummary
+	views         studybook.Views
+	targets       []viewTarget
+	toSample      []viewTarget
+	carry         map[sampleKey]cachedSample
+	missing       map[string]string
+	program       foamrun.Runtime
+	asked         bool
+	drag          *dragMove      // non-nil while sampling a provisional section drag
+	pendingStream *pendingStream // non-nil while sampling a newly added streamline set
+	cancel        context.CancelFunc
 }
 
 type jobResult struct {
@@ -72,10 +73,20 @@ func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRo
 		if runErr := j.isOfThisRun(storeRoot); runErr != nil {
 			return runErr
 		}
-		if j.drag != nil && target.id == j.drag.viewID {
-			return dragRefusedError{reason: err.Error()}
+		if refusal := j.provisionalRefusal(target.id, err); refusal != nil {
+			return refusal
 		}
 		missing[target.id] = err.Error()
+	}
+	return nil
+}
+
+func (j *viewJob) provisionalRefusal(targetID string, err error) error {
+	if j.drag != nil && targetID == j.drag.viewID {
+		return dragRefusedError{reason: err.Error()}
+	}
+	if j.pendingStream != nil && targetID == j.pendingStream.stream.ID {
+		return streamRefusedError{reason: err.Error()}
 	}
 	return nil
 }

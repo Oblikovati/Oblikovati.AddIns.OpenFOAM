@@ -76,16 +76,33 @@ func (t viewTarget) request() casegen.SampleRequest {
 		}
 		return casegen.SampleRequest{Planes: []casegen.PlaneSample{p}, Fields: fields}
 	case viewStream:
-		l := casegen.StreamlineSample{Name: t.id, FromPatch: t.stream.Opening, Count: t.stream.Count}
-		return casegen.SampleRequest{Streamlines: []casegen.StreamlineSample{l}, Fields: fields}
+		return casegen.SampleRequest{Streamlines: []casegen.StreamlineSample{streamRequest(t.id, t.stream)}, Fields: fields}
 	default:
 		return casegen.SampleRequest{Patches: []casegen.PatchSample{{Name: t.id}}, Fields: fields}
 	}
 }
 
+func streamRequest(id string, st studybook.Stream) casegen.StreamlineSample {
+	l := casegen.StreamlineSample{Name: id, Count: st.Count}
+	switch {
+	case st.Opening != "":
+		l.FromPatch = st.Opening
+	case len(st.PointsM) == 1:
+		p := domain.Point(st.PointsM[0])
+		l.At, l.Count = &p, 1
+	case len(st.PointsM) == 2:
+		line := [2]domain.Point{domain.Point(st.PointsM[0]), domain.Point(st.PointsM[1])}
+		l.Line = &line
+	}
+	return l
+}
+
 func staticMissingViews(views studybook.Views, of study.Study) map[string]string {
 	var missing map[string]string
 	mark := func(id, reason string) {
+		if reason == "" {
+			return
+		}
 		if missing == nil {
 			missing = map[string]string{}
 		}
@@ -97,13 +114,22 @@ func staticMissingViews(views studybook.Views, of study.Study) map[string]string
 		}
 	}
 	for _, st := range views.Streams {
-		if st.Opening == "" {
-			mark(st.ID, sayMissingStart)
-		} else if !hasOpening(of, st.Opening) {
-			mark(st.ID, sayMissingOpening)
-		}
+		mark(st.ID, streamMissingReason(st, of))
 	}
 	return missing
+}
+
+func streamMissingReason(st studybook.Stream, of study.Study) string {
+	if st.Opening != "" {
+		if !hasOpening(of, st.Opening) {
+			return sayMissingOpening
+		}
+		return ""
+	}
+	if len(st.PointsM) == 1 || len(st.PointsM) == 2 {
+		return ""
+	}
+	return sayMissingStart
 }
 
 func planTargets(views studybook.Views, of study.Study) (targets []viewTarget, missing map[string]string) {

@@ -62,6 +62,13 @@ func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry,
 	changed := entry
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
 	changed.Views.Sections = slices.Clone(entry.Views.Sections)
+	if len(entry.Views.Streams) > 0 {
+		changed.Views.Streams = make([]studybook.Stream, len(entry.Views.Streams))
+		for i, s := range entry.Views.Streams {
+			s.PointsM = slices.Clone(s.PointsM)
+			changed.Views.Streams[i] = s
+		}
+	}
 	if err := apply(e, &changed, bodies); err != nil {
 		return entry, err
 	}
@@ -77,7 +84,7 @@ func IsTyped(control string) bool {
 	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
 		return true
 	}
-	return strings.HasPrefix(control, controlValue) || isTypedSectionControl(control)
+	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
 }
 
 // ValueOfKind gives the control of the value that belongs to the choice of a kind. A new kind
@@ -100,6 +107,9 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 		return edit(entry, e.Text)
 	}
 	if handled, err := editSection(entry, e); handled {
+		return err
+	}
+	if handled, err := editStream(entry, e); handled {
 		return err
 	}
 	for prefix, edit := range conditionEdits {

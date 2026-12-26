@@ -118,3 +118,45 @@ func TestSampleNeedsTheSurfaceOfTheCase(t *testing.T) {
 	}
 	pipe.expectSampleRefusal(t, casegen.SampleRequest{Fields: []string{"p"}, Planes: pipeSamples().Planes}, "domain.stl")
 }
+
+func TestPointsOutsideTheFluidAreCounted(t *testing.T) {
+	pipe := solvedPipe(t, 1)
+	line := [2]domain.Point{{0.05, -0.004, 0}, {0.05, 0.020, 0}}
+	req := casegen.SampleRequest{
+		Streamlines: []casegen.StreamlineSample{{Name: "rake", Line: &line, Count: 5}},
+		Fields:      []string{casegen.FieldPressure, casegen.FieldVelocity},
+	}
+	// 4 lines = 2 start points in the fluid -> 3 of 5 start points are not in the fluid.
+	fourLines := `<VTKFile type='PolyData'><PolyData><Piece NumberOfPoints='4' NumberOfLines='4'>` +
+		`<Points><DataArray type='Float32' Name='Points' NumberOfComponents='3' format='ascii'>0 0 0 0.05 0 0 0 0.002 0 0.05 0.002 0</DataArray></Points>` +
+		`<Lines><DataArray type='Int32' Name='connectivity' NumberOfComponents='1' format='ascii'>0 1 1 0 2 3 3 2</DataArray>` +
+		`<DataArray type='Int32' Name='offsets' NumberOfComponents='1' format='ascii'>2 4 6 8</DataArray></Lines>` +
+		`<PointData><DataArray type='Float32' Name='p' NumberOfComponents='1' format='ascii'>1 0 1 0</DataArray>` +
+		`<DataArray type='Float32' Name='U' NumberOfComponents='3' format='ascii'>0.002 0 0 0.002 0 0 0.002 0 0 0.002 0 0</DataArray></PointData>` +
+		`</Piece></PolyData></VTKFile>`
+	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, []string{"rake"}, nil)
+	pipe.replaceSamples(t, "sets/*/87/track0.vtp", fourLines)
+
+	samples, err := pipe.engine.TakeSamples(context.Background(), pipe.study, req)
+	if err != nil {
+		t.Fatalf("got %v, want samples with a warning", err)
+	}
+	if len(samples.Warnings) != 1 || !strings.Contains(samples.Warnings[0], "3 of 5 start points are not in the fluid") {
+		t.Fatalf("got warnings %q, want warning with \"3 of 5 start points are not in the fluid\"", samples.Warnings)
+	}
+}
+
+func TestPointOutsideFluidWithNoFileIsAnError(t *testing.T) {
+	pipe := solvedPipe(t, 1)
+	pt := domain.Point{0.05, 0, 0.5}
+	req := casegen.SampleRequest{
+		Streamlines: []casegen.StreamlineSample{{Name: "out", At: &pt, Count: 1}},
+		Fields:      []string{casegen.FieldPressure, casegen.FieldVelocity},
+	}
+	pipe.runner.Scripts["postProcess"] = flowtest.SampleScript(nil, nil, nil)
+	_, err := pipe.engine.TakeSamples(context.Background(), pipe.study, req)
+	var fault pipeline.SampleError
+	if !errors.As(err, &fault) || !strings.Contains(err.Error(), "fluid") {
+		t.Fatalf("got %v, want SampleError naming fluid", err)
+	}
+}

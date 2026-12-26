@@ -122,3 +122,52 @@ func TestSectionBesideAnOpeningOfADifferentBranch(t *testing.T) {
 	}
 	checkNear(t, "area of the limited section in the main pipe in m2", samples.Shapes["main"].Area(), wantAreaM2, 0.02)
 }
+
+func TestStreamlinesFromALineAndAPoint(t *testing.T) {
+	run := usualPipe(t, defaultCells)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	// Point on axis at 50 mm gives two tracks of 50 mm within 2%.
+	axisPt := domain.Point{0.050, 0, 0}
+	ptSamples, err := run.engine.TakeSamples(ctx, run.study, casegen.SampleRequest{
+		Streamlines: []casegen.StreamlineSample{{Name: "axis", At: &axisPt, Count: 1}},
+		Fields:      []string{casegen.FieldPressure, casegen.FieldVelocity},
+	})
+	if err != nil {
+		t.Fatalf("point streamlines failed: %v", err)
+	}
+	lengths := ptSamples.Shapes["axis"].LineLengths()
+	if len(lengths) != 2 {
+		t.Fatalf("got %d tracks for axis point (%v), want 2", len(lengths), lengths)
+	}
+	for i, length := range lengths {
+		checkNear(t, "axis track length in m", length, 0.050, 0.02)
+		t.Logf("axis track %d length: %.6f m", i, length)
+	}
+	if len(ptSamples.Warnings) != 0 {
+		t.Errorf("got unexpected warnings for axis point: %q", ptSamples.Warnings)
+	}
+
+	// Line from -4 mm to 20 mm across the pipe (5 points: y = -4, +2, +8, +14, +20 mm)
+	// has 2 points inside the 5 mm radius bore and 3 outside.
+	line := [2]domain.Point{{0.050, -0.004, 0}, {0.050, 0.020, 0}}
+	lineSamples, err := run.engine.TakeSamples(ctx, run.study, casegen.SampleRequest{
+		Streamlines: []casegen.StreamlineSample{{Name: "rake", Line: &line, Count: 5}},
+		Fields:      []string{casegen.FieldPressure, casegen.FieldVelocity},
+	})
+	if err != nil {
+		t.Fatalf("line streamlines failed: %v", err)
+	}
+	rake := lineSamples.Shapes["rake"]
+	if len(rake.Lines) != 4 {
+		t.Errorf("got %d tracks for 2 points in fluid, want 4", len(rake.Lines))
+	}
+	if !(rake.LineLength() > 0.1) {
+		t.Errorf("got total track length %g m, want > 0.1 m", rake.LineLength())
+	}
+	t.Logf("line rake: %d tracks, total length %.6f m, warnings=%q", len(rake.Lines), rake.LineLength(), lineSamples.Warnings)
+	if len(lineSamples.Warnings) != 1 || !strings.Contains(lineSamples.Warnings[0], "3 of 5") {
+		t.Errorf("got warnings %q, want warning containing \"3 of 5\"", lineSamples.Warnings)
+	}
+}
