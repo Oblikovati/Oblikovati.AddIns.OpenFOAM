@@ -14,6 +14,7 @@ import (
 
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/hosttest"
+	"oblikovati.org/flow/flow/panels"
 )
 
 // flowCommands is the number of the commands of Flow.
@@ -60,14 +61,55 @@ func TestWorkbenchFollowsTheContract(t *testing.T) {
 	if _, err := b.host.UI().SetWorkspaceLayout(layout); err != nil {
 		t.Errorf("the host refuses the layout of the workbench: %v", err)
 	}
+}
+
+func TestRibbonHasThePanelsOfTheFeature(t *testing.T) {
+	b := newBench(t)
 	listed, err := b.host.Commands().List()
 	if err != nil || len(listed.Commands) != flowCommands {
 		t.Fatalf("got the commands %+v and the error %v, want %d", listed, err, flowCommands)
 	}
+	var ribbon []string
 	for _, c := range listed.Commands {
-		if c.Tab != "Flow" || c.Category == "" || c.Tooltip == "" {
-			t.Errorf("got the command %+v, want one of the tab Flow with a panel and a tooltip", c)
+		if c.Tooltip == "" {
+			t.Errorf("got the command %+v, want a tooltip", c)
 		}
+		if c.Placement != types.PlacementRibbon {
+			continue
+		}
+		if c.Tab != "Flow" || !slices.Equal(c.Ribbons, []types.RibbonKey{types.PartRibbon}) {
+			t.Errorf("got the command %+v, want one of the tab Flow of a part", c)
+		}
+		if !slices.Contains(ribbon, c.Category) {
+			ribbon = append(ribbon, c.Category)
+		}
+	}
+	// F01.1 has these names. The panels for the fluid and for the mesh have no command yet.
+	if want := []string{"Study", "Boundary Conditions", "Solve", "Results & Probes", "Finish"}; !slices.Equal(ribbon, want) {
+		t.Errorf("got the panels %q in the ribbon, want %q", ribbon, want)
+	}
+}
+
+// These commands repair one state that a panel shows. In the ribbon they would do nothing most of the time.
+func TestRecoveryCommandsAreNotInTheRibbon(t *testing.T) {
+	b := newBench(t)
+	listed, err := b.host.Commands().List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	for _, c := range listed.Commands {
+		if c.Placement != types.PlacementPanelAction {
+			continue
+		}
+		actions = append(actions, c.ID)
+		if c.Tab != "" || c.Category != "" || len(c.Ribbons) != 0 || c.EnvironmentID != panels.EnvironmentID {
+			t.Errorf("got the command %+v, want one of the workbench without a place in the ribbon", c)
+		}
+	}
+	slices.Sort(actions)
+	if want := []string{panels.CommandShowCause, panels.CommandStopOther, panels.CommandUseFound}; !slices.Equal(actions, want) {
+		t.Errorf("got the commands %q for buttons, want %q", actions, want)
 	}
 }
 

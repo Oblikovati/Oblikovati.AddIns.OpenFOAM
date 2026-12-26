@@ -25,6 +25,6 @@ We loaded the add-in in the live desktop on 2026-12-25.
 - **Flow.Open** needs a part in front. Without one, it makes nothing and the status bar shows "Open a part to use Flow."
 - **Flow.Open** makes the pane and the inspector, and then activates the environment. While the workbench is open, **Flow.Open** shows each closed surface again: the window has a control to close the inspector, and **Finish Flow** is on it.
 - **Flow.Finish** is in the header of the inspector. It leaves the environment and removes the pane, the inspector, and the result from the view.
-- Each button starts a command with a registered ID. When the host draws the ribbon, the same commands appear there without a change of the add-in.
+- Each button starts a command with a registered ID. When the host draws the ribbon, the same commands appear there without a change of the add-in. The commands that repair a state of a panel are for its buttons only (`PlacementPanelAction`).
 - A command cannot be removed from the host. The add-in reads `commands.list` first and registers only the missing commands.
 - A disabled command still sends `command.started`. Each handler thus checks the state of the study itself.
