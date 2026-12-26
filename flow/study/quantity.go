@@ -76,6 +76,13 @@ func (s Study) PressureUnit() string {
 	return unitTables[Pressure].units[0].name
 }
 
+// PascalsOf gives the pressure of 1 in a unit, for a display of values that are in Pa.
+//
+//	pascals, err := study.PascalsOf("bar") // 1e5
+func PascalsOf(unit string) (float64, error) {
+	return Quantity{Value: 1, Unit: unit}.In(Pressure)
+}
+
 // In returns the value in the SI unit of the dimension.
 //
 //	si, err := study.Quantity{Value: 2, Unit: "bar"}.In(study.Pressure) // 2e5 Pa

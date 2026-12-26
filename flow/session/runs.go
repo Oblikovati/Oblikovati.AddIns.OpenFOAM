@@ -122,7 +122,7 @@ func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
 	s.startNext()
 	var told error
 	if err == nil && len(report.Stages) != 0 {
-		told = errors.Join(s.deliver(r.key, runResult{studybook.Summarize(report), r.entry.Study}), s.openPressure(r, report))
+		told = errors.Join(s.deliver(r.key, runResult{studybook.Summarize(report, r.entry.Study), r.entry.Study}), s.openPressure(r, report))
 	}
 	s.request(failedShow, s.showRun)() // its fault is not one of the run
 	return errors.Join(err, told)
@@ -221,7 +221,7 @@ func (b *openBook) setRun(entry *studybook.Entry, result studybook.RunSummary) {
 // resultOnDisk is the report of the last run of a study, for example of one whose document was
 // closed before its end. It is nil when it is for a different part. A report that cannot be
 // read is no result, and the next run replaces it.
-func resultOnDisk(storeRoot func() (string, error), studyID, fingerprint string) *studybook.RunSummary {
+func resultOnDisk(storeRoot func() (string, error), studyID, fingerprint string) *pipeline.Report {
 	root, err := storeRoot()
 	if err != nil {
 		return nil
@@ -230,7 +230,7 @@ func resultOnDisk(storeRoot func() (string, error), studyID, fingerprint string)
 	if err != nil || !found || report.Fingerprint != fingerprint {
 		return nil
 	}
-	return new(studybook.Summarize(report))
+	return &report
 }
 
 // offer gives the result on this computer that is for the present study and part, when the
@@ -240,10 +240,11 @@ func (b *openBook) offer(e studybook.Entry) *studybook.RunSummary {
 	if !isCurrent || r.found == nil || r.found.StudyDigest != e.Study.Digest() {
 		return nil
 	}
-	if e.Run != nil && reflect.DeepEqual(*e.Run, *r.found) {
+	found := studybook.Summarize(*r.found, e.Study)
+	if e.Run != nil && reflect.DeepEqual(*e.Run, found) {
 		return nil
 	}
-	return r.found
+	return &found
 }
 
 // useFound is the button below the offer.

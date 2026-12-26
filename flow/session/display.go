@@ -92,7 +92,7 @@ func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
 	if s.entryInFront(r.key) == nil || !report.Outcome.CanSample() {
 		return nil
 	}
-	return s.startSample(&wallSample{key: r.key, run: studybook.Summarize(report), program: r.program}, r.entry.Study)
+	return s.startSample(&wallSample{key: r.key, run: studybook.Summarize(report, r.entry.Study), program: r.program}, r.entry.Study)
 }
 
 // entryInFront gives the entry of a study that the user looks at, or nil.

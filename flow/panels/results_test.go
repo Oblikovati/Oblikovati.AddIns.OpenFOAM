@@ -81,6 +81,50 @@ func TestTableKeepsTheDigitsBeforeThePoint(t *testing.T) {
 	}
 }
 
+// F05.1: the user selects the unit of a pressure. The numbers are as exact as in Pa, so the
+// pressure that the user typed at the outlet comes back with all its digits. A small number has
+// the form of the legend, because zeros would fill the narrow column.
+func TestTableHasTheUnitOfTheStudy(t *testing.T) {
+	for unit, want := range map[string][]string{
+		"Pa":  {"0.069 Pa", "101326 Pa", "-101325 Pa", "0 Pa", "1.23e-5 Pa", "1000 Pa"},
+		"kPa": {"6.9e-5 kPa", "101.326 kPa", "-101.325 kPa", "0 kPa", "1.23e-8 kPa", "1 kPa"},
+		"bar": {"6.9e-7 bar", "1.01326 bar", "-1.01325 bar", "0 bar", "1.23e-10 bar", "0.01 bar"},
+		"psi": {"1e-5 psi", "14.6961 psi", "-14.6959 psi", "0 psi", "1.78e-9 psi", "0.145 psi"},
+		"ell": {"0.069 Pa", "101326 Pa", "-101325 Pa", "0 Pa", "1.23e-5 Pa", "1000 Pa"}, // of a damaged document
+	} {
+		if got := pressuresIn(t, unit, ""); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", unit, got, want)
+		}
+	}
+}
+
+func pressuresIn(t *testing.T, ofRun, ofStudy string) []string {
+	t.Helper()
+	s := solvedPipe(pipeline.Complete)
+	s.Entry.Run.PressureUnit = ofRun
+	s.Entry.Study.Conditions[1].Value.Unit = ofStudy
+	s.Entry.Run.Values = nil
+	for _, pa := range []float64{0.069049, 101325.989, -101325, 0, 1.23e-5, 999.6} {
+		s.Entry.Run.Values = append(s.Entry.Run.Values, pipeline.ReportedValue{Name: "meanPressure.L0001", Unit: "Pa", Value: pa})
+	}
+	var got []string
+	for _, row := range controlOf(t, results(t, s), "values").TableRows {
+		got = append(got, row.Cells[1])
+	}
+	return got
+}
+
+// The legend stays in the unit of its run, and the table is beside it. A run from before this
+// rule has no unit.
+func TestStaleTableKeepsTheUnitOfItsRun(t *testing.T) {
+	if got := pressuresIn(t, "bar", "psi")[1]; got != "1.01326 bar" {
+		t.Errorf("got %q, want the unit of the run", got)
+	}
+	if got := pressuresIn(t, "", "psi")[1]; got != "14.6961 psi" {
+		t.Errorf("got %q, want the unit of the study for a run without one", got)
+	}
+}
+
 // A number without its outcome could look like a good result.
 func TestEachNumberHasItsOutcome(t *testing.T) {
 	for _, row := range controlOf(t, results(t, solvedPipe(pipeline.NotConverged)), "values").TableRows {

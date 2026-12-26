@@ -5,9 +5,7 @@ package panels
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"oblikovati.org/api/client"
@@ -18,8 +16,6 @@ import (
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
-
-const litresPerMinute = 60_000 // of 1 m3/s
 
 // outcomeSeverity has no entry for an outcome that this Flow does not know. Only Complete is a
 // success (ADR-0009).
@@ -44,7 +40,7 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	if row, found := CauseRow(e); found {
 		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names.openings), CommandShowCause))
 	}
-	if rows := valueRows(e.Run.Values, f, names.openings); len(rows) != 0 {
+	if rows := valueRows(e, f, names.openings); len(rows) != 0 {
 		controls = append(controls, wire.PanelControlSpec{
 			Kind: types.PanelTable, ID: "values", TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
 		})
@@ -121,16 +117,12 @@ func warningCount(count int) string {
 
 // valueRows has the pressure drop first, because the user asks for it first. The reference
 // pressure is only for a person who reads the files of the case.
-func valueRows(values []pipeline.ReportedValue, f studybook.Freshness, names map[study.PatchID]string) []wire.TableRow {
-	shown := slices.DeleteFunc(slices.Clone(values), func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
+func valueRows(e studybook.Entry, f studybook.Freshness, names map[study.PatchID]string) []wire.TableRow {
+	shown := slices.DeleteFunc(slices.Clone(e.Run.Values), func(v pipeline.ReportedValue) bool { return v.Name == "referencePressure" })
 	slices.SortStableFunc(shown, func(a, b pipeline.ReportedValue) int { return cmp.Compare(rankOf(a), rankOf(b)) })
-	rows := make([]wire.TableRow, len(shown))
+	rows, unit := make([]wire.TableRow, len(shown)), pressureUnit(e)
 	for i, v := range shown {
-		number, unit := v.Value, v.Unit
-		if unit == "m3/s" {
-			number, unit = math.Abs(number)*litresPerMinute, "l/min"
-		}
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), numberInRow(v.Name, number) + " " + unit, stateOf(v.Outcome, f)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), shownValue(v, unit), stateOf(v.Outcome, f)}}
 	}
 	return rows
 }
@@ -145,19 +137,6 @@ func stateOf(o pipeline.Outcome, f studybook.Freshness) string {
 		return doubt
 	}
 	return doubt + ", " + OutcomeText(o)
-}
-
-// smallError is the flow error in % below which its digits say nothing to the user.
-const smallError = 0.0001
-
-func numberInRow(name string, number float64) string {
-	if name == "massBalance" && math.Abs(number) < smallError {
-		return "< " + readable(smallError)
-	}
-	if math.Abs(number) >= 1000 { // 3 digits would change 101325 Pa into 101000 Pa
-		return strconv.FormatFloat(number, 'f', 0, 64)
-	}
-	return readable(number)
 }
 
 func rankOf(v pipeline.ReportedValue) int {

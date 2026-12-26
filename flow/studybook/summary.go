@@ -12,13 +12,16 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
-// RunSummary is what the book keeps of the report of a run.
+// RunSummary is what the book keeps of the report of a run. The values are in the units of the
+// engine, thus each pressure is in Pa. PressureUnit is only for the display: the unit of the
+// study at the time of the run, which the legend also has. It is "" for a run of an older book.
 type RunSummary struct {
 	StudyDigest  string                   `json:"studyDigest"`
 	Fingerprint  string                   `json:"fingerprint"`
 	RuntimeLabel string                   `json:"runtimeLabel"` // kind and version, no path
 	Version      foamrun.Version          `json:"version"`
 	Outcome      pipeline.Outcome         `json:"outcome"`
+	PressureUnit string                   `json:"pressureUnit,omitempty"`
 	Reason       string                   `json:"reason"`
 	Source       *study.Source            `json:"source,omitempty"`
 	Values       []pipeline.ReportedValue `json:"values,omitempty"`
@@ -27,12 +30,13 @@ type RunSummary struct {
 
 // Summarize takes from a report what can go into a document: no detail of a stage,
 // which can have paths and text of logs. Reason and source are those of the first
-// stage with the outcome of the run.
+// stage with the outcome of the run. The study is that of the run.
 //
-//	entry.Run = new(studybook.Summarize(report))
-func Summarize(r pipeline.Report) RunSummary {
+//	entry.Run = new(studybook.Summarize(report, s))
+func Summarize(r pipeline.Report, of study.Study) RunSummary {
 	summary := RunSummary{
-		StudyDigest: r.StudyDigest, Fingerprint: r.Fingerprint, Version: r.Version, Outcome: r.Outcome,
+		PressureUnit: of.PressureUnit(),
+		StudyDigest:  r.StudyDigest, Fingerprint: r.Fingerprint, Version: r.Version, Outcome: r.Outcome,
 		RuntimeLabel: shareableLabel(r.RuntimeLabel, r.Version),
 		Values:       append([]pipeline.ReportedValue(nil), r.Values...),
 		Warnings:     append([]string(nil), r.Warnings...),

@@ -92,6 +92,34 @@ func TestPressureAgreesWithTheTable(t *testing.T) {
 	}, entry)
 }
 
+// The two stand beside each other, also after a change of the unit (review of pull request 1).
+func TestTableHasTheUnitOfTheLegend(t *testing.T) {
+	entry := pipeEntry()
+	entry.Study.Conditions[1].Value = study.Quantity{Value: 2, Unit: "bar"}
+	solving(t, func(b solverBench) {
+		b.press("Flow.Solve")
+		b.expectUnits("bar", "2 bar")
+		if run := b.savedRun(); run.PressureUnit != "bar" || run.Values[0].Unit != "Pa" {
+			t.Errorf("got the run %+v, want values in Pa that the user sees in bar", run)
+		}
+		b.key("unit:outlet", "psi")
+		b.pause(time.Second)
+		b.expectUnits("bar", "2 bar")
+	}, entry)
+}
+
+// expectUnits compares the legend with the pressure at the outlet in the table.
+func (b solverBench) expectUnits(unit, outlet string) {
+	b.Helper()
+	i := slices.IndexFunc(b.control("values").TableRows, func(r wire.TableRow) bool { return r.Key == "meanPressure.L0002" })
+	if i < 0 {
+		b.Fatal("the table has no pressure at the outlet")
+	}
+	if cells := b.control("values").TableRows[i].Cells; b.legend().Unit != unit || cells[1] != outlet {
+		b.Errorf("got the legend in %s and the row %q, want %s and %s", b.legend().Unit, cells, unit, outlet)
+	}
+}
+
 func TestLegendHasTheOutcomeOfTheRun(t *testing.T) {
 	solving(t, func(b solverBench) {
 		b.change("simpleFoam", func(s *flowtest.Script) { s.Log = flowtest.SolverLog(false) })

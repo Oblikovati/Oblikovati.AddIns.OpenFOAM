@@ -77,6 +77,17 @@ func TestQuantityNamesTheWrongValueAndTheExpectedForm(t *testing.T) {
 	}
 }
 
+func TestPascalsOfAUnit(t *testing.T) {
+	for unit, want := range map[string]float64{"Pa": 1, "kPa": 1e3, "bar": 1e5, "psi": 6894.757293168} {
+		if got, err := study.PascalsOf(unit); err != nil || got != want {
+			t.Errorf("%s: got %g and the error %v, want %g", unit, got, err, want)
+		}
+	}
+	if _, err := study.PascalsOf("m/s"); err == nil || !strings.Contains(err.Error(), "m/s") {
+		t.Errorf("got %v, want an error that names m/s", err)
+	}
+}
+
 func TestPressureUnitIsThatOfTheFirstPressure(t *testing.T) {
 	var s study.Study
 	if got := s.PressureUnit(); got != "Pa" {

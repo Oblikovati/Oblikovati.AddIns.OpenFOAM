@@ -13,6 +13,7 @@ import (
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/hostlink"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
@@ -44,7 +45,7 @@ type reading struct {
 	frontRoomM  map[study.PatchID]float64 // see domain.RoomsInFront
 	changed     []study.Finding           // the openings whose hole is a different one, or is not there
 	surface     *domain.Surface           // nil when a face or a hole is not there
-	found       *studybook.RunSummary     // the result on this computer for this geometry, or nil
+	found       *pipeline.Report          // the result on this computer for this geometry, or nil
 }
 
 func (b *openBook) basisOf(e studybook.Entry) basis {

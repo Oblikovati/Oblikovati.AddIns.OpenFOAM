@@ -22,7 +22,7 @@ func fullBook() studybook.Book {
 	e.Fluid = studybook.FluidChoice{Library: "Water", Celsius: 20}
 	e.Run = &studybook.RunSummary{
 		StudyDigest: e.Study.Digest(), Fingerprint: "f1", RuntimeLabel: "native 2612",
-		Version: foamrun.Version{API: 2612}, Outcome: pipeline.NotConverged, Reason: "not stable",
+		Version: foamrun.Version{API: 2612}, Outcome: pipeline.NotConverged, PressureUnit: "bar", Reason: "not stable",
 		Source:   &study.Source{Kind: study.SourceCondition, ID: "inlet"},
 		Values:   []pipeline.ReportedValue{{Name: "pressureDrop", Unit: "Pa", Definition: "d", Value: 1.5, Outcome: pipeline.NotConverged}},
 		Warnings: []string{"w"},

@@ -96,7 +96,7 @@ func pressureOn(shape vtp.PolyData, s study.Study) (picture.Shown, error) {
 	if err != nil {
 		return shown, err
 	}
-	unitPa, err := study.Quantity{Value: 1, Unit: shown.Unit}.In(study.Pressure)
+	unitPa, err := study.PascalsOf(shown.Unit)
 	if err != nil {
 		return shown, err
 	}

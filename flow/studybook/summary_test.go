@@ -23,7 +23,7 @@ func TestSummaryHasNoPath(t *testing.T) {
 		"native 2612 /home/ana lee/openfoam/openfoam26": "native 2612",
 	}
 	for label, want := range labels {
-		got := studybook.Summarize(pipeline.Report{RuntimeLabel: label, Version: foamrun.Version{API: 2612}})
+		got := studybook.Summarize(pipeline.Report{RuntimeLabel: label, Version: foamrun.Version{API: 2612}}, study.Study{})
 		if got.RuntimeLabel != want {
 			t.Errorf("%q: got %q, want %q", label, got.RuntimeLabel, want)
 		}
@@ -34,7 +34,7 @@ func TestSummaryHasNoPath(t *testing.T) {
 func TestSummaryNeverTakesTheDetail(t *testing.T) {
 	got := studybook.Summarize(pipeline.Report{Outcome: pipeline.Failed, Warnings: []string{"layers: thin"},
 		Stages: []pipeline.StageReport{{Outcome: pipeline.Failed, Reason: "checkMesh does not accept the mesh",
-			Detail: "/home/ana/secret", Fatal: &foamlog.Fatal{Message: "/home/ana/secret"}}}})
+			Detail: "/home/ana/secret", Fatal: &foamlog.Fatal{Message: "/home/ana/secret"}}}}, study.Study{})
 	raw, err := json.Marshal(got)
 	if err != nil || strings.Contains(string(raw), "secret") {
 		t.Errorf("got %s, %v; want no detail", raw, err)
@@ -53,7 +53,7 @@ func TestSummaryTakesTheFirstStageWithTheOutcome(t *testing.T) {
 			{Outcome: pipeline.NotConverged, Reason: "one", Source: first},
 			{Outcome: pipeline.NotConverged, Reason: "two", Source: second},
 		}}
-	got := studybook.Summarize(report)
+	got := studybook.Summarize(report, study.Study{})
 	if got.Reason != "one" || !reflect.DeepEqual(got.Source, first) || got.Source == first {
 		t.Errorf("got %q and %v, want a copy of the first source", got.Reason, got.Source)
 	}
@@ -62,8 +62,17 @@ func TestSummaryTakesTheFirstStageWithTheOutcome(t *testing.T) {
 	}
 }
 
+// The numbers stay in Pa, so a different program needs no table of units.
+func TestSummaryHasTheUnitForTheDisplay(t *testing.T) {
+	of := study.Study{Conditions: []study.Condition{{Kind: study.ConditionPressureOutlet, Value: study.Quantity{Value: 2, Unit: "bar"}}}}
+	got := studybook.Summarize(pipeline.Report{Values: []pipeline.ReportedValue{{Name: "pressureDrop", Unit: "Pa", Value: 7}}}, of)
+	if got.PressureUnit != "bar" || got.Values[0].Unit != "Pa" || got.Values[0].Value != 7 {
+		t.Errorf("got %+v, want 7 Pa and the unit bar", got)
+	}
+}
+
 func TestSummaryOfAReportWithoutStages(t *testing.T) {
-	got := studybook.Summarize(pipeline.Report{Outcome: pipeline.Stopped, Values: []pipeline.ReportedValue{}, Warnings: []string{}})
+	got := studybook.Summarize(pipeline.Report{Outcome: pipeline.Stopped, Values: []pipeline.ReportedValue{}, Warnings: []string{}}, study.Study{})
 	if got.Reason != "" || got.Source != nil || got.Values != nil || got.Warnings != nil {
 		t.Errorf("got %+v, want no reason, source, or lists", got)
 	}

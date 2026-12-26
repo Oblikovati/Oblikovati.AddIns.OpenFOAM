@@ -245,7 +245,7 @@ The path of the case folder must have only ASCII letters, digits, and `/._-` (on
 
 ## Pressures
 
-The result files have the kinematic pressure in m²/s², relative to a reference pressure: the first pressure outlet, else the first total pressure inlet. The pressure in Pa is the reference pressure plus density × p. The JSON results of `flowcase` and the values in the workbench are in Pa and include the reference pressure.
+The result files have the kinematic pressure in m²/s², relative to a reference pressure: the first pressure outlet, else the first total pressure inlet. The pressure in Pa is the reference pressure plus density × p. The JSON results of `flowcase` are in Pa and include the reference pressure. The table and the legend of the workbench include it too, but they use the pressure unit of the study: the unit of its first condition with a pressure. A result keeps the unit of its run until the next run. The table has as many digits as the value in Pa, and it writes a value below 0.001 as, for example, `6.9e-7 bar`.
 
 ## Development
 
