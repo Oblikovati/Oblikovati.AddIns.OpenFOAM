@@ -1,0 +1,59 @@
+# The tests that solve with the real OpenFOAM. They need much more time than the other checks,
+# so a pull request does not run them: start them by hand, or let release.yml call them for the
+# exact commit that it releases (ADR-0017).
+#
+# Only v2606 can run here, with the official image. The window of Flow also has v2612, but no
+# official package of it exists. Its tests ran with our own build of the official source, which
+# is only on the computer of a developer (docs/verification/laminar-pipe.md).
+name: Solvers
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        description: The full SHA of the commit to check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solvers-${{ inputs.revision && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !inputs.revision }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  v2606:
+    name: OpenFOAM v2606
+    runs-on: ubuntu-24.04
+    # The suite needs 15 to 19 minutes on a fast computer with 32 processors, also with one rank
+    # for each case. The runner has 4 slower ones. The limit of go test is lower than that of the
+    # job, because only go test ends the containers and names the test that did not end.
+    timeout-minutes: 130
+    env:
+      IMAGE: opencfd/openfoam-run
+      DIGEST: sha256:4229997e74defb81548222d511b8e3b95b98305e5df41b8e88b031813fe47eeb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # A tag can get a different image at any time, and the digest cannot. Flow finds an image
+      # by its name and tag.
+      - name: Get the official image
+        run: |
+          docker pull --quiet "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" "$IMAGE:2606"
+      - name: Run the solver tests
+        env:
+          FLOW_RUNTIME: docker 2606 opencfd/openfoam-run:2606
+        run: make test-solvers SOLVER_LIMIT=120m

@@ -1,0 +1,3 @@
+# The runners of Windows change line ends in a checkout. manifest.json is a part of the
+# library and of the release, and the expected files of the tests are compared by bytes.
+* text=auto eol=lf

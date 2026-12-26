@@ -1,0 +1,200 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object snappyHexMeshDict;
+}
+castellatedMesh true;
+snap true;
+addLayers true;
+geometry
+{
+    domain.stl
+    {
+        type triSurfaceMesh;
+        name domain;
+        regions
+        {
+            F0001
+            {
+                name F0001;
+            }
+            F0002
+            {
+                name F0002;
+            }
+            F0003
+            {
+                name F0003;
+            }
+            F0004
+            {
+                name F0004;
+            }
+            L0001
+            {
+                name L0001;
+            }
+            L0002
+            {
+                name L0002;
+            }
+        }
+    }
+}
+castellatedMeshControls
+{
+    maxLocalCells 100000;
+    maxGlobalCells 2000000;
+    minRefinementCells 0;
+    maxLoadUnbalance 0.1;
+    nCellsBetweenLevels 3;
+    resolveFeatureAngle 30;
+    allowFreeStandingZoneFaces true;
+    features (
+    {
+        file "features.obj";
+        level 1;
+    });
+    refinementSurfaces
+    {
+        domain
+        {
+            level (1 1);
+            regions
+            {
+                F0001
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type wall;
+                    }
+                }
+                F0002
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type wall;
+                    }
+                }
+                F0003
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type wall;
+                    }
+                }
+                F0004
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type wall;
+                    }
+                }
+                L0001
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type patch;
+                    }
+                }
+                L0002
+                {
+                    level (1 1);
+                    patchInfo
+                    {
+                        type patch;
+                    }
+                }
+            }
+        }
+    }
+    refinementRegions
+    {
+    }
+    locationInMesh (0.0025083915553792114 1.7562153438796613e-05 1.4399301160719498e-05);
+    locationsOutsideMesh ((-0.002496988640587196 -0.009496988640587196 -0.009496988640587196));
+}
+snapControls
+{
+    nSmoothPatch 3;
+    tolerance 2;
+    nSolveIter 100;
+    nRelaxIter 5;
+    nFeatureSnapIter 10;
+    explicitFeatureSnap true;
+    implicitFeatureSnap false;
+    multiRegionFeatureSnap true;
+}
+addLayersControls
+{
+    relativeSizes true;
+    expansionRatio 1.2;
+    finalLayerThickness 0.5;
+    minThickness 0.1;
+    layers
+    {
+        F0001
+        {
+            nSurfaceLayers 3;
+        }
+        F0002
+        {
+            nSurfaceLayers 3;
+        }
+        F0003
+        {
+            nSurfaceLayers 3;
+        }
+        F0004
+        {
+            nSurfaceLayers 3;
+        }
+    }
+    nGrow 0;
+    featureAngle 100;
+    slipFeatureAngle 30;
+    nLayerIter 50;
+    nRelaxedIter 20;
+    nRelaxIter 5;
+    nSmoothSurfaceNormals 1;
+    nSmoothNormals 3;
+    nSmoothThickness 10;
+    maxFaceThicknessRatio 0.5;
+    maxThicknessToMedialRatio 0.3;
+    minMedialAxisAngle 90;
+    nMedialAxisIter 10;
+    nBufferCellsNoExtrude 0;
+}
+meshQualityControls
+{
+    maxNonOrtho 65;
+    maxBoundarySkewness 20;
+    maxInternalSkewness 4;
+    maxConcave 80;
+    minVol 5.766149998460522e-14;
+    minTetQuality 1e-15;
+    minArea -1;
+    minEdgeLength -1;
+    minTwist 0.02;
+    minDeterminant 0.001;
+    minFaceWeight 0.05;
+    minFaceFlatness -1;
+    minVolRatio 0.01;
+    minTriangleTwist -1;
+    minVolCollapseRatio -1;
+    nSmoothScale 4;
+    errorReduction 0.75;
+    relaxed
+    {
+        maxNonOrtho 75;
+    }
+}
+setFormat vtk;
+mergeTolerance 1e-06;

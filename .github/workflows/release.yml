@@ -1,0 +1,236 @@
+# A release of Flow for each stable release of oblikovati.org/api (ADR-0017, RELEASING.md).
+#
+# Nothing here runs until a person sets the repository variable FLOW_RELEASE_ENABLED to "true".
+# Each step is a task of tools/build, which tells the reason when it fails. "make rehearse" does
+# the same steps on the computer of a developer and sends nothing.
+#
+# When a release failed, the schedule does not start it again. It waits for a new commit on
+# main, a new release of the API, or a person who starts this workflow.
+name: Release
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      api_ref:
+        description: The API release, for example v0.172.0. Empty for the latest one
+        required: false
+        type: string
+
+# Each job names what it needs. Only bump, publish, and sync can write.
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  request:
+    name: Is a release necessary?
+    if: vars.FLOW_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proceed: ${{ steps.request.outputs.proceed }}
+      api: ${{ steps.request.outputs.api }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_REF: ${{ inputs.api_ref }}
+        run: go run ./tools/build release request --api-ref "$API_REF" --github-output "$GITHUB_OUTPUT"
+
+  # This job always runs, also when go.mod has the API already: a skipped job would also skip
+  # each job after it. It then writes nothing and gives the commit of this run.
+  bump:
+    name: Commit with the API version
+    needs: request
+    if: needs.request.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.branch.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ needs.request.outputs.api }}
+        run: go run ./tools/build release branch --github-output "$GITHUB_OUTPUT" "$API"
+
+  preflight:
+    name: Preflight
+    needs: [request, bump]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the commit before the long tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ needs.request.outputs.api }}
+          REVISION: ${{ needs.bump.outputs.revision }}
+        run: go run ./tools/build release preflight --api "$API" --revision "$REVISION"
+      - id: matrix
+        run: |
+          matrix=$(go run ./tools/build matrix)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: [bump, preflight]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      revision: ${{ needs.bump.outputs.revision }}
+
+  solvers:
+    name: Solvers
+    needs: [bump, preflight]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/solvers.yml
+    with:
+      revision: ${{ needs.bump.outputs.revision }}
+
+  package:
+    name: Package ${{ matrix.platform }}
+    needs: [bump, preflight, ci, solvers]
+    strategy:
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the package
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: go run ./tools/build package "$PLATFORM"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: package-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish
+    needs: [bump, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.bump.outputs.revision }}
+        run: go run ./tools/build release publish --revision "$REVISION" dist
+
+  sync:
+    name: Move main to the released commit
+    needs: [bump, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Move main forward
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.bump.outputs.revision }}
+        run: go run ./tools/build release sync --revision "$REVISION"
+
+  # Nothing needs this job: the release is complete when the catalogue does not answer.
+  catalogue:
+    name: Send the bundles to the catalogue
+    needs: [bump, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Send the bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ADDINS_PUBLISH_URL: ${{ vars.ADDINS_PUBLISH_URL }}
+          ADDINS_PUBLISH_TOKEN: ${{ secrets.ADDINS_PUBLISH_TOKEN }}
+        run: go run ./tools/build release catalogue dist

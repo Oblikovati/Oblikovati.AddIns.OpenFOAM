@@ -1,0 +1,62 @@
+{
+ "id": "flow.opening",
+ "title": "Add outlet",
+ "controls": [
+  {
+   "kind": 9,
+   "id": "grid.draft",
+   "children": [
+    {
+     "id": "label.loop",
+     "text": "Opening"
+    },
+    {
+     "kind": 6,
+     "id": "loop",
+     "value": "1: 6 mm",
+     "options": [
+      "1: 6 mm",
+      "2: 2.5 mm",
+      "3: not possible"
+     ]
+    },
+    {
+     "id": "label.value",
+     "text": "Pressure"
+    },
+    {
+     "kind": 4,
+     "id": "value",
+     "value": "0"
+    },
+    {
+     "id": "label.unit",
+     "text": "Unit"
+    },
+    {
+     "kind": 6,
+     "id": "unit",
+     "value": "Pa",
+     "options": [
+      "Pa",
+      "kPa",
+      "bar",
+      "psi"
+     ]
+    }
+   ],
+   "columns": [
+    {
+     "kind": 2,
+     "value": 2
+    },
+    {
+     "kind": 2,
+     "value": 3
+    }
+   ],
+   "columnGap": 6,
+   "rowGap": 4
+  }
+ ]
+}

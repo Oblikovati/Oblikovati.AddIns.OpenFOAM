@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "studyDigest": "d1",
+  "fingerprint": "",
+  "runtimeLabel": "native 2612 /opt/of",
+  "version": {
+    "api": 2612,
+    "patch": 0
+  },
+  "stages": [
+    {
+      "stage": "Solve",
+      "outcome": "Failed",
+      "reason": "bad entry",
+      "detail": "",
+      "source": {
+        "kind": "condition",
+        "id": "inlet"
+      },
+      "fatal": {
+        "kind": "FATAL IO ERROR",
+        "message": "bad entry",
+        "file": "0/U",
+        "line": 7
+      }
+    }
+  ],
+  "values": [],
+  "mesh": {
+    "ok": false,
+    "cells": 0,
+    "failedChecks": [],
+    "layers": []
+  },
+  "ranks": 0,
+  "surfaceCellM": 0,
+  "dryPatches": [],
+  "warnings": [],
+  "outcome": "Failed"
+}

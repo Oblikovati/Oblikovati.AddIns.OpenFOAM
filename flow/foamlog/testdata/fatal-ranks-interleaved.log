@@ -1,0 +1,48 @@
+[3] --> FOAM FATAL IO ERROR: (openfoam-[0] 
+[0] 
+[0] --> FOAM FATAL IO ERROR: (openfoam-2512)
+[0] Entry 'nu' not found in dictionary "/work/constant/transportProperties"
+[0] 
+[0] file: constant/transportProperties at line 8 to 9.
+[0] 
+[0]     From bool Foam::dimensioned<Type>::readEntry(const Foam::word&, const Foam::dictionary&, Foam::IOobjectOption::readOption, bool, Foam::keyType::option) [with Type = double]
+[0]     in file ./src/OpenFOAM/lnInclude/dimensionedType.C at line 104.
+[0] 
+FOAM parallel run exiting
+[0] 
+[1] 
+[1] 
+[1] --> FOAM FATAL IO ERROR: (openfoam-2512)
+[1] Entry 'nu' not found in dictionary "stream"
+[1] 
+[1] file: stream at line 0.
+[1] 
+[1]     From bool Foam::dimensioned<Type>::readEntry(const Foam::word&, const Foam::dictionary&, Foam::IOobjectOption::readOption, bool, Foam::keyType::option) [with Type = double]
+[1]     in file ./src/OpenFOAM/lnInclude/dimensionedType.C at line 104.
+[1] 
+FOAM parallel run exiting
+[1] 
+[2] 
+[2] 
+[2] --> FOAM FATAL IO ERROR: (openfoam-2512)
+[2] Entry 'nu' not found in dictionary "stream"
+[2] 
+[2] file: stream at line 0.
+[2] 
+[2]     From bool Foam::dimensioned<Type>::readEntry(const Foam::word&, const Foam::dictionary&, Foam::IOobjectOption::readOption, bool, Foam::keyType::option) [with Type = double]
+[2]     in file ./src/OpenFOAM/lnInclude/dimensionedType.C at line 104.
+[2] 
+FOAM parallel run exiting
+[2] 
+2512)
+[3] Entry 'nu' not found in dictionary "stream"
+[3] 
+[3] file: stream at line 0.
+[3] 
+[3]     From bool Foam::dimensioned<Type>::readEntry(const Foam::word&, const Foam::dictionary&, Foam::IOobjectOption::readOption, bool, Foam::keyType::option) [with Type = double]
+[3]     in file ./src/OpenFOAM/lnInclude/dimensionedType.C at line 104.
+[3] 
+FOAM parallel run exiting
+[3] 
+--------------------------------------------------------------------------
+MPI_ABORT was invoked on rank 2 in communicator MPI_COMM_WORLD

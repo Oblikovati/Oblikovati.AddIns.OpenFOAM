@@ -1,0 +1,148 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object controlDict;
+}
+application simpleFoam;
+startFrom latestTime;
+startTime 0;
+stopAt endTime;
+endTime 2000;
+deltaT 1;
+writeControl timeStep;
+writeInterval 100;
+purgeWrite 2;
+writeFormat ascii;
+writePrecision 10;
+writeCompression false;
+timeFormat general;
+timePrecision 10;
+runTimeModifiable true;
+functions
+{
+    residuals
+    {
+        type solverInfo;
+        libs (utilityFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        fields (p U);
+    }
+    openingPressure_L0001
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0001;
+        operation areaAverage;
+        fields (p);
+        writeFields false;
+    }
+    openingFlow_L0001
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0001;
+        operation sum;
+        fields (phi);
+        writeFields false;
+    }
+    openingGrossFlow_L0001
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0001;
+        operation sumMag;
+        fields (phi);
+        writeFields false;
+    }
+    openingPressure_L0002
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0002;
+        operation areaAverage;
+        fields (p);
+        writeFields false;
+    }
+    openingFlow_L0002
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0002;
+        operation sum;
+        fields (phi);
+        writeFields false;
+    }
+    openingGrossFlow_L0002
+    {
+        type surfaceFieldValue;
+        libs (fieldFunctionObjects);
+        writeControl timeStep;
+        writeInterval 1;
+        regionType patch;
+        name L0002;
+        operation sumMag;
+        fields (phi);
+        writeFields false;
+    }
+    wallForce
+    {
+        type forces;
+        libs (forces);
+        writeControl timeStep;
+        writeInterval 1;
+        patches ("F.*");
+        rho rhoInf;
+        rhoInf 998.2;
+        CofR (0 0 0);
+    }
+    surfaces
+    {
+        type surfaces;
+        libs (sampling);
+        writeControl writeTime;
+        fields (p U);
+        interpolationScheme cellPoint;
+        surfaceFormat vtk;
+        formatOptions
+        {
+            vtk
+            {
+                format ascii;
+            }
+        }
+        surfaces
+        {
+            walls
+            {
+                type patch;
+                patches ("F.*");
+                interpolate true;
+            }
+        }
+    }
+    stop
+    {
+        type abort;
+        libs (utilityFunctionObjects);
+        file "FLOW_STOP";
+        action writeNow;
+    }
+}

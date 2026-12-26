@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 32 32" width="32" height="32" role="img">
+  <title>Oblikovati Flow</title>
+  <desc>A pipe with the flow through its bore.</desc>
+  <g id="layer-body" stroke-linejoin="round" stroke-width="1.2">
+    <path class="f-icon-body-side s-icon-body-stroke" fill="#677084" stroke="#181B22" d="M7 5 H25 A3.5 11 0 0 1 25 27 H7 A3.5 11 0 0 1 7 5 Z"/>
+    <path class="f-icon-body-top s-icon-body-stroke" fill="#D2D7E2" stroke="#181B22" d="M7 5 H25 A3.5 11 0 0 1 28 10.5 H10 A3.5 11 0 0 0 7 5 Z"/>
+    <ellipse class="f-icon-body-top s-icon-body-stroke" fill="#D2D7E2" stroke="#181B22" cx="7" cy="16" rx="3.5" ry="11"/>
+    <ellipse class="f-icon-cutout s-icon-body-stroke" fill="#121317" stroke="#181B22" cx="7" cy="16" rx="2" ry="7"/>
+  </g>
+  <g id="layer-accent" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2">
+    <path class="s-accent-selection-bright" stroke="#2DD4BF" d="M7 13.5 H22 M18.5 10.5 L22 13.5 L18.5 16.5"/>
+    <path class="s-accent-selection-bright" stroke="#2DD4BF" d="M7 20.5 H17"/>
+  </g>
+</svg>

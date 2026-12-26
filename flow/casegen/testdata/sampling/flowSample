@@ -1,0 +1,53 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object flowSample_46e810d9a8d7518a;
+}
+functions
+{
+    flowSample_46e810d9a8d7518a
+    {
+        type surfaces;
+        libs (sampling);
+        writeControl writeTime;
+        fields (p U);
+        interpolationScheme cellPoint;
+        surfaceFormat vtp;
+        surfaces
+        {
+            plane_mid
+            {
+                type cuttingPlane;
+                planeType pointAndNormal;
+                pointAndNormalDict
+                {
+                    point (0.05 0 0);
+                    normal (1 0 0);
+                }
+                interpolate true;
+                regularise false;
+            }
+        }
+    }
+    flowSample_46e810d9a8d7518a_jet
+    {
+        type streamLine;
+        libs (fieldFunctionObjects);
+        writeControl writeTime;
+        setFormat vtk;
+        direction bidirectional;
+        U U;
+        fields (p U);
+        lifeTime 6780;
+        nSubCycle 5;
+        seedSampleSet
+        {
+            type patchSeed;
+            patches (L0001);
+            axis x;
+            maxPoints 40;
+        }
+    }
+}

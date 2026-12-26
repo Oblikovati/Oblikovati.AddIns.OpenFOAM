@@ -1,0 +1,481 @@
+{
+ "id": "flow.inspector",
+ "title": "Flow",
+ "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Flow</title><desc>A part with the flow through it.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></g></svg>",
+ "dock": 2,
+ "placement": {
+  "slot": 2,
+  "preferredWidth": 300,
+  "startup": 1,
+  "environmentId": "com.oblikovati.flow.workbench"
+ },
+ "visible": true,
+ "headerCommandIds": [
+  "Flow.Finish",
+  "Flow.Solve"
+ ],
+ "controls": [
+  {
+   "kind": 17,
+   "id": "state",
+   "text": "The study has all that a run needs.",
+   "title": "Ready",
+   "calloutSeverity": 1
+  },
+  {
+   "kind": 15,
+   "id": "section.results",
+   "title": "Results",
+   "children": [
+    {
+     "kind": 17,
+     "id": "outcome",
+     "text": "Opening Inlet 1: the Reynolds number is 2500, expected 2000 or less.",
+     "title": "Failed",
+     "calloutSeverity": 3
+    },
+    {
+     "kind": 1,
+     "id": "cause",
+     "text": "Select Inlet 1",
+     "commandId": "Flow.ShowCause"
+    },
+    {
+     "kind": 17,
+     "id": "warnings",
+     "text": "Layers: the wall face 1 got 1 of 3 layers and 30 % of their thickness, expected 80 % or more of both.\nPatch area: Outlet 1 has 1 m2 in the mesh and 2 m2 in the CAD model.",
+     "title": "2 warnings",
+     "calloutSeverity": 2
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.study",
+   "title": "Study",
+   "children": [
+    {
+     "kind": 9,
+     "id": "grid.study",
+     "children": [
+      {
+       "id": "label.name",
+       "text": "Name"
+      },
+      {
+       "kind": 3,
+       "id": "name",
+       "value": "Pipe"
+      },
+      {
+       "id": "label.body",
+       "text": "Body"
+      },
+      {
+       "kind": 6,
+       "id": "body",
+       "value": "Solid1",
+       "options": [
+        "Solid1"
+       ],
+       "placeholder": "Select a body"
+      }
+     ],
+     "columns": [
+      {
+       "kind": 2,
+       "value": 2
+      },
+      {
+       "kind": 2,
+       "value": 3
+      }
+     ],
+     "columnGap": 6,
+     "rowGap": 4
+    },
+    {
+     "id": "label.domain",
+     "text": "The fluid is"
+    },
+    {
+     "kind": 16,
+     "id": "domain",
+     "value": "Inside the part",
+     "options": [
+      "Inside the part",
+      "The body"
+     ]
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.fluid",
+   "title": "Fluid",
+   "children": [
+    {
+     "kind": 9,
+     "id": "grid.fluid",
+     "children": [
+      {
+       "id": "label.fluid",
+       "text": "Fluid"
+      },
+      {
+       "kind": 6,
+       "id": "fluid",
+       "value": "Water",
+       "options": [
+        "Water",
+        "Air",
+        "Oil ISO VG 46",
+        "Own values"
+       ],
+       "placeholder": "Select a fluid"
+      },
+      {
+       "id": "label.temperature",
+       "text": "Temperature, °C"
+      },
+      {
+       "kind": 4,
+       "id": "temperature",
+       "value": "20"
+      },
+      {
+       "id": "label.density",
+       "text": "Density, kg/m3"
+      },
+      {
+       "kind": 4,
+       "id": "density",
+       "value": "998.2",
+       "enabled": false
+      },
+      {
+       "id": "label.viscosity",
+       "text": "Viscosity, mm2/s"
+      },
+      {
+       "kind": 4,
+       "id": "viscosity",
+       "value": "1",
+       "enabled": false
+      }
+     ],
+     "columns": [
+      {
+       "kind": 2,
+       "value": 2
+      },
+      {
+       "kind": 2,
+       "value": 3
+      }
+     ],
+     "columnGap": 6,
+     "rowGap": 4
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.openings",
+   "title": "Openings",
+   "children": [
+    {
+     "kind": 10,
+     "id": "opening.L0001",
+     "title": "Inlet 1",
+     "children": [
+      {
+       "kind": 9,
+       "id": "grid.opening.L0001",
+       "children": [
+        {
+         "id": "label.kind:inlet",
+         "text": "Condition"
+        },
+        {
+         "kind": 6,
+         "id": "kind:inlet",
+         "value": "Inlet, volume flow",
+         "options": [
+          "Inlet, volume flow",
+          "Inlet, speed",
+          "Inlet, total pressure",
+          "Outlet, pressure"
+         ]
+        },
+        {
+         "id": "label.value:inlet",
+         "text": "Value"
+        },
+        {
+         "kind": 4,
+         "id": "value:inlet",
+         "value": "0.00942477796"
+        },
+        {
+         "id": "label.unit:inlet",
+         "text": "Unit"
+        },
+        {
+         "kind": 6,
+         "id": "unit:inlet",
+         "value": "l/min",
+         "options": [
+          "l/min",
+          "l/s",
+          "m3/h",
+          "m3/s"
+         ]
+        },
+        {
+         "id": "label.diameter.L0001",
+         "text": "Diameter"
+        },
+        {
+         "id": "diameter.L0001",
+         "text": "9.99 mm"
+        },
+        {
+         "id": "label.speed.L0001",
+         "text": "Speed"
+        },
+        {
+         "id": "speed.L0001",
+         "text": "2 mm/s"
+        },
+        {
+         "id": "label.reynolds.L0001",
+         "text": "Reynolds number"
+        },
+        {
+         "id": "reynolds.L0001",
+         "text": "20"
+        }
+       ],
+       "columns": [
+        {
+         "kind": 2,
+         "value": 2
+        },
+        {
+         "kind": 2,
+         "value": 3
+        }
+       ],
+       "columnGap": 6,
+       "rowGap": 4
+      }
+     ]
+    },
+    {
+     "kind": 10,
+     "id": "opening.L0002",
+     "title": "Outlet 1",
+     "children": [
+      {
+       "kind": 9,
+       "id": "grid.opening.L0002",
+       "children": [
+        {
+         "id": "label.kind:outlet",
+         "text": "Condition"
+        },
+        {
+         "kind": 6,
+         "id": "kind:outlet",
+         "value": "Outlet, pressure",
+         "options": [
+          "Inlet, volume flow",
+          "Inlet, speed",
+          "Inlet, total pressure",
+          "Outlet, pressure"
+         ]
+        },
+        {
+         "id": "label.value:outlet",
+         "text": "Value"
+        },
+        {
+         "kind": 4,
+         "id": "value:outlet",
+         "value": "0"
+        },
+        {
+         "id": "label.unit:outlet",
+         "text": "Unit"
+        },
+        {
+         "kind": 6,
+         "id": "unit:outlet",
+         "value": "Pa",
+         "options": [
+          "Pa",
+          "kPa",
+          "bar",
+          "psi"
+         ]
+        },
+        {
+         "id": "label.diameter.L0002",
+         "text": "Diameter"
+        },
+        {
+         "id": "diameter.L0002",
+         "text": "9.99 mm"
+        }
+       ],
+       "columns": [
+        {
+         "kind": 2,
+         "value": 2
+        },
+        {
+         "kind": 2,
+         "value": 3
+        }
+       ],
+       "columnGap": 6,
+       "rowGap": 4
+      }
+     ]
+    },
+    {
+     "kind": 9,
+     "id": "grid.add",
+     "children": [
+      {
+       "kind": 1,
+       "id": "addInlet",
+       "text": "Add inlet",
+       "commandId": "Flow.AddInlet"
+      },
+      {
+       "kind": 1,
+       "id": "addOutlet",
+       "text": "Add outlet",
+       "commandId": "Flow.AddOutlet"
+      }
+     ],
+     "columns": [
+      {
+       "kind": 2,
+       "value": 1
+      },
+      {
+       "kind": 2,
+       "value": 1
+      }
+     ],
+     "columnGap": 6
+    },
+    {
+     "id": "walls",
+     "text": "Each face without an inlet or an outlet is a wall."
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.mesh",
+   "title": "Mesh",
+   "children": [
+    {
+     "kind": 9,
+     "id": "grid.mesh",
+     "children": [
+      {
+       "id": "label.cells",
+       "text": "Cells across the opening"
+      },
+      {
+       "kind": 4,
+       "id": "cells",
+       "value": "12"
+      },
+      {
+       "id": "label.layers",
+       "text": "Layers at the walls"
+      },
+      {
+       "kind": 4,
+       "id": "layers",
+       "value": "3"
+      },
+      {
+       "id": "label.estimate",
+       "text": "Cells"
+      },
+      {
+       "id": "estimate",
+       "text": "at most 132 456"
+      }
+     ],
+     "columns": [
+      {
+       "kind": 2,
+       "value": 2
+      },
+      {
+       "kind": 2,
+       "value": 3
+      }
+     ],
+     "columnGap": 6,
+     "rowGap": 4
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.solve",
+   "title": "Solve",
+   "children": [
+    {
+     "kind": 9,
+     "id": "grid.solve",
+     "children": [
+      {
+       "id": "label.iterations",
+       "text": "Iterations"
+      },
+      {
+       "kind": 4,
+       "id": "iterations",
+       "value": "2000"
+      },
+      {
+       "id": "label.runtime",
+       "text": "OpenFOAM"
+      },
+      {
+       "kind": 6,
+       "id": "runtime",
+       "value": "docker 2606 opencfd/openfoam-run:2606",
+       "options": [
+        "docker 2606 opencfd/openfoam-run:2606"
+       ],
+       "tooltip": "docker 2606 opencfd/openfoam-run:2606"
+      }
+     ],
+     "columns": [
+      {
+       "kind": 2,
+       "value": 2
+      },
+      {
+       "kind": 2,
+       "value": 3
+      }
+     ],
+     "columnGap": 6,
+     "rowGap": 4
+    }
+   ]
+  }
+ ]
+}

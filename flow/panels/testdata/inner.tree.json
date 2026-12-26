@@ -1,0 +1,127 @@
+{
+ "id": "flow.tree",
+ "title": "Flow",
+ "nodes": [
+  {
+   "id": "flow",
+   "label": "Flow",
+   "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Flow</title><desc>A part with the flow through it.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"2\" y=\"6\" width=\"28\" height=\"20\" rx=\"4\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 16 H23 M18 11 L23 16 L18 21\"/></g></svg>",
+   "tooltip": "The flow studies of Pipe",
+   "expanded": true,
+   "menu": [
+    {
+     "id": "new",
+     "label": "New study"
+    },
+    {
+     "id": "finish",
+     "label": "Finish Flow"
+    }
+   ],
+   "children": [
+    {
+     "id": "runtime",
+     "label": "OpenFOAM",
+     "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>OpenFOAM</title><desc>The window of a program.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"3\" y=\"5\" width=\"26\" height=\"22\" rx=\"3\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 12 L14 16 L9 20 M17 21 H23\"/></g></svg>",
+     "status": "valid",
+     "badgeText": "Ready",
+     "tooltip": "docker 2606 opencfd/openfoam-run:2606"
+    },
+    {
+     "id": "study/S1",
+     "label": "Pipe",
+     "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Study</title><desc>A sheet with text.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><path d=\"M6 3 H20 L26 9 V29 H6 Z\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 15 H21 M11 22 H18\"/></g></svg>",
+     "status": "valid",
+     "badgeText": "Ready",
+     "selected": true,
+     "expanded": true,
+     "menu": [
+      {
+       "id": "copy",
+       "label": "Copy"
+      },
+      {
+       "id": "delete",
+       "label": "Delete"
+      }
+     ],
+     "children": [
+      {
+       "id": "study/S1/fluid",
+       "label": "Fluid",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Fluid</title><desc>A drop with a wave in it.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><path d=\"M16 2 C23 10 27 15 27 19.5 A11 10.5 0 0 1 5 19.5 C5 15 9 10 16 2 Z\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 20 Q13 16 16 20 T22 20\"/></g></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/openings",
+       "label": "Openings",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Openings</title><desc>The end of a pipe.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><circle cx=\"16\" cy=\"16\" r=\"13\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"16\" cy=\"16\" r=\"6\"/></g></svg>",
+       "status": "warning",
+       "badgeText": "1 warning",
+       "expanded": true,
+       "children": [
+        {
+         "id": "study/S1/opening/L0001",
+         "label": "Inlet 1",
+         "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Inlet</title><desc>An arrow to a wall.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><path d=\"M22 4 H28 V28 H22 Z\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 16 H17 M12 10 L18 16 L12 22\"/></g></svg>",
+         "status": "valid",
+         "badgeText": "Ready",
+         "menu": [
+          {
+           "id": "remove",
+           "label": "Remove"
+          }
+         ]
+        },
+        {
+         "id": "study/S1/opening/L0002",
+         "label": "Outlet 1",
+         "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Outlet</title><desc>An arrow away from a wall.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><path d=\"M4 4 H10 V28 H4 Z\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 16 H28 M23 10 L29 16 L23 22\"/></g></svg>",
+         "status": "warning",
+         "badgeText": "1 warning",
+         "tooltip": "The space in front of this opening is within the outer limits of the part, and Flow does not calculate the flow there. If the channel goes on there, select the opening at its end.",
+         "menu": [
+          {
+           "id": "remove",
+           "label": "Remove"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "study/S1/walls",
+       "label": "Walls",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Walls</title><desc>The flow between two walls.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><path d=\"M3 5 H29 V11 H3 Z M3 21 H29 V27 H3 Z\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 16 H26\"/></g></svg>",
+       "status": "valid",
+       "badgeText": "Ready",
+       "tooltip": "Each face without an inlet or an outlet is a wall."
+      },
+      {
+       "id": "study/S1/mesh",
+       "label": "Mesh",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Mesh</title><desc>A square of four cells.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"4\" y=\"4\" width=\"24\" height=\"24\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 5 V27 M5 16 H27\"/></g></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/solve",
+       "label": "Solve",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Solve</title><desc>The sign for a start.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><circle cx=\"16\" cy=\"16\" r=\"13\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13 10 L22 16 L13 22 Z\"/></g></svg>",
+       "status": "valid",
+       "badgeText": "Ready"
+      },
+      {
+       "id": "study/S1/results",
+       "label": "Results",
+       "iconSVG": "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" role=\"img\"><title>Results</title><desc>A curve in a frame.</desc><g id=\"layer-body\" class=\"f-icon-body-top s-icon-body-stroke\" fill=\"#D2D7E2\" stroke=\"#181B22\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"26\" height=\"26\" rx=\"2\"/></g><g id=\"layer-accent\" class=\"s-accent-selection-bright\" fill=\"none\" stroke=\"#2DD4BF\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 23 L14 15 L18 19 L24 9\"/></g></svg>",
+       "status": "suppressed",
+       "badgeText": "No run"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

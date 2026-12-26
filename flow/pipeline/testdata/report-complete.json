@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "studyDigest": "d1",
+  "fingerprint": "f1",
+  "runtimeLabel": "native 2612 /opt/of",
+  "version": {
+    "api": 2612,
+    "patch": 1
+  },
+  "stages": [
+    {
+      "stage": "Mesh",
+      "outcome": "Complete",
+      "reason": "",
+      "detail": "",
+      "source": null,
+      "fatal": null
+    }
+  ],
+  "values": [
+    {
+      "name": "pressureDrop",
+      "unit": "Pa",
+      "definition": "inlet minus outlet",
+      "value": 0.5,
+      "outcome": "Complete"
+    }
+  ],
+  "mesh": {
+    "ok": true,
+    "cells": 100,
+    "failedChecks": [
+      "***check"
+    ],
+    "layers": [
+      {
+        "patch": "F0001",
+        "faces": 10,
+        "requested": 3,
+        "obtained": 2.5,
+        "thicknessPercent": 90
+      }
+    ]
+  },
+  "ranks": 2,
+  "surfaceCellM": 0.0005,
+  "dryPatches": [
+    "F0002"
+  ],
+  "warnings": [
+    "layers: thin"
+  ],
+  "outcome": "Complete"
+}

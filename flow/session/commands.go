@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package session
+
+import (
+	"oblikovati.org/api/types"
+	"oblikovati.org/api/wire"
+
+	"oblikovati.org/flow/flow/panels"
+)
+
+const (
+	commandOpen            = "Flow.Open"
+	commandDeleteStudy     = "Flow.DeleteStudy"
+	commandRemoveCondition = "Flow.RemoveCondition"
+)
+
+// flowCommand is one command with its work. The failure is the begin of the message when the
+// work has an error.
+type flowCommand struct {
+	id, name, tooltip string
+	panel             string // of the ribbon, or "" for a command that only a button in a panel starts
+	everywhere        bool   // it exists also outside the workbench
+	failure           string
+	work              func(*studio) error
+}
+
+// The live window does not draw a ribbon of an add-in, so the context menu of the part, the
+// tree, and the inspector start the same commands (ADR-0014). The panels of the ribbon follow
+// the order and the names of F01.1.
+var flowCommands = []flowCommand{
+	{commandOpen, openLabel, "Set up and run a flow study of this part", "Study", true, failedOpen, (*studio).open},
+	{panels.CommandNewStudy, "New study", "Add a flow study to this part", "Study", false, "the study cannot be made", (*studio).newStudy},
+	{commandDeleteStudy, "Delete study", "Delete the selected study", "Study", false, failedDelete, (*studio).deleteStudy},
+	{panels.CommandAddInlet, "Add inlet", "Click a face to let fluid into the domain", "Boundary Conditions", false, failedAdd, (*studio).addInlet},
+	{panels.CommandAddOutlet, "Add outlet", "Click a face to let fluid out of the domain", "Boundary Conditions", false, failedAdd, (*studio).addOutlet},
+	{commandRemoveCondition, "Remove opening", "Remove the selected inlet or outlet", "Boundary Conditions", false, failedRemove, (*studio).removeOpening},
+	{panels.CommandSolve, "Solve", "Run the selected study", "Solve", false, failedSolve, (*studio).solve},
+	{panels.CommandStop, "Stop", "Stop the run and keep its results", "Solve", false, failedStop, (*studio).stop},
+	{panels.CommandStopOther, "Stop the other run", "Stop the run of a closed document and keep its results", "", false, failedStop, (*studio).stopOther},
+	{panels.CommandShowCause, "Show the cause", "Select what the last run names as its cause", "", false, failedShow, (*studio).showCause},
+	{panels.CommandUseFound, "Use the found result", "Put the result on this computer into the study", "", false, failedResult, (*studio).useFound},
+	{panels.CommandShow, "Show pressure", "Show the pressure on the walls of the fluid", "Results & Probes", false, failedPressure, (*studio).showPressure},
+	{panels.CommandHide, "Hide pressure", "Remove the pressure and its legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
+	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
+}
+
+// The begin of the messages that a command and a row of the tree have in common.
+const (
+	failedOpen   = "the workbench cannot open"
+	failedClose  = "the workbench cannot close"
+	failedDelete = "the study cannot be deleted"
+	failedAdd    = "the opening cannot be added"
+	failedRemove = "the opening cannot be removed"
+	failedShow   = "the studies cannot be shown"
+)
+
+func (c flowCommand) spec() wire.CreateCommandArgs {
+	spec := wire.CreateCommandArgs{
+		ID: c.id, DisplayName: c.name, Tooltip: c.tooltip,
+		Placement: types.PlacementPanelAction,
+	}
+	if c.panel != "" {
+		spec.Placement, spec.Ribbons = types.PlacementRibbon, []types.RibbonKey{types.PartRibbon}
+		spec.Tab, spec.Category = "Flow", c.panel
+	}
+	if !c.everywhere {
+		spec.EnvironmentID = panels.EnvironmentID
+	}
+	return spec
+}
+
+// menuCommands gives the command of each item in the menus of the tree. The session selects
+// the row of the menu first.
+var menuCommands = map[string]flowCommand{
+	panels.MenuNew:    commandWith(panels.CommandNewStudy),
+	panels.MenuFinish: commandWith(panels.CommandFinish),
+	panels.MenuDelete: commandWith(commandDeleteStudy),
+	panels.MenuRemove: commandWith(commandRemoveCondition),
+	panels.MenuCopy:   {failure: "the study cannot be copied", work: (*studio).copyStudy},
+}
+
+// commandWith gives a command without work for an unknown ID, which the test of the menus finds.
+func commandWith(id string) flowCommand {
+	for _, c := range flowCommands {
+		if c.id == id {
+			return c
+		}
+	}
+	return flowCommand{}
+}

@@ -1,0 +1,35 @@
+<?xml version='1.0'?>
+<!-- unit square, two triangles, p = x -->
+<VTKFile type='PolyData' version='0.1' byte_order='LittleEndian' header_type='UInt64'>
+  <PolyData>
+    <FieldData>
+      <DataArray type='Float32' Name='TimeValue' NumberOfTuples='1' format='ascii'>
+1
+      </DataArray>
+    </FieldData>
+    <Piece NumberOfPoints='4' NumberOfPolys='2'>
+      <Points>
+        <DataArray type='Float32' Name='Points' NumberOfComponents='3' format='ascii'>
+0 0 0 1 0 0 1 1 0
+0 1 0
+        </DataArray>
+      </Points>
+      <Polys>
+        <DataArray type='Int32' Name='offsets' format='ascii'>
+3 6
+        </DataArray>
+        <DataArray type='Int32' Name='connectivity' format='ascii'>
+0 1 2 0 2 3
+        </DataArray>
+      </Polys>
+      <PointData>
+        <DataArray type='Float32' Name='p' format='ascii'>
+0 1 1 0
+        </DataArray>
+        <DataArray type='Float32' Name='U' NumberOfComponents='3' format='ascii'>
+1 0 0 1 0 0 1 0 0 1 0 0
+        </DataArray>
+      </PointData>
+    </Piece>
+  </PolyData>
+</VTKFile>
