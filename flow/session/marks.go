@@ -28,6 +28,7 @@ const (
 type drawings struct {
 	marks    layer
 	result   layer
+	mesh     layer
 	gizmo    gizmo
 	outlined []string // the references of the faces
 	outline  bool     // the set can be in the window
@@ -37,6 +38,7 @@ func newDrawings() drawings {
 	return drawings{
 		marks:  layer{group: picture.MarksClient},
 		result: layer{group: picture.ResultClient, legend: picture.ResultLegend},
+		mesh:   layer{group: picture.MeshClient},
 		gizmo:  gizmo{group: sectionGizmo},
 	}
 }
@@ -54,6 +56,7 @@ func (s *studio) showDrawings() error {
 		outlineErr,
 		s.bench.marks.show(s.bench.link, s.front.document.ID, drawing{graphics: s.marks()}),
 		s.showPicture(),
+		s.showMeshPicture(),
 		s.showSectionHandle(),
 	)
 }
@@ -219,13 +222,14 @@ func (w *workbench) dropOutline() error {
 
 // hideLayers is for a document that was behind a different one at the end of the workbench.
 func (w *workbench) hideLayers() error {
-	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.gizmo.hide(w.link))
+	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.gizmo.hide(w.link))
 }
 
 // forgetLayers is for a closed document.
 func (w *workbench) forgetLayers(document uint64) {
 	delete(w.marks.drawn, document)
 	delete(w.result.drawn, document)
+	delete(w.mesh.drawn, document)
 	w.gizmo.forget(document)
 }
 
@@ -235,5 +239,5 @@ func (w *workbench) clearDrawings() error {
 	if w.outline {
 		outlineErr = w.dropOutline()
 	}
-	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.gizmo.hide(w.link))
+	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.gizmo.hide(w.link))
 }

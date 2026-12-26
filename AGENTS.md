@@ -58,9 +58,9 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `foamrun` | `guard` |
 | `casegen` | `domain`, `foamdict`, `study` |
 | `pipeline` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `study`, `vtp` |
-| `studybook` | `foamrun`, `pipeline`, `study` |
+| `studybook` | `foamlog`, `foamrun`, `pipeline`, `study` |
 | `hostlink` | `domain`, `study` |
-| `panels` | `domain`, `fluids`, `pipeline`, `study`, `studybook` |
+| `panels` | `domain`, `fluids`, `foamlog`, `pipeline`, `study`, `studybook` |
 | `picture` | `domain`, `panels`, `pipeline`, `studybook`, `vtp` |
 | `session` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `hostlink`, `panels`, `picture`, `pipeline`, `study`, `studybook`, `vtp` |
 | the root | `foamrun`, `guard`, `pipeline`, `session` |

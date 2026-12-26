@@ -145,6 +145,7 @@ func (s *studio) startDisplayIfSolved(b *openBook, entry studybook.Entry) error 
 	if reason != "" {
 		return nil
 	}
+	s.endMeshView()
 	return s.planAndStart(key, *b.lastRun(entry), entry.Study, entry.Views, program, true)
 }
 

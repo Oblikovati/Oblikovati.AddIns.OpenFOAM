@@ -11,7 +11,6 @@ import (
 	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/picture"
-	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 	"oblikovati.org/flow/flow/vtp"
@@ -233,7 +232,7 @@ func buildPicture(run studybook.RunSummary, of study.Study, qty studybook.Quanti
 	if len(targets) == 0 {
 		return &resultPicture{run: run}, nil
 	}
-	shown, refPa, unitPa, err := quantityShown(qty, of, run.Outcome)
+	shown, refPa, unitPa, err := quantityShown(qty, of, run)
 	if err != nil {
 		return nil, err
 	}
@@ -250,8 +249,8 @@ func buildPicture(run studybook.RunSummary, of study.Study, qty studybook.Quanti
 	return &resultPicture{run: run, shown: shown, bounds: bounds, reduced: reduced, content: drawing{graphics, &legend}}, nil
 }
 
-func quantityShown(qty studybook.Quantity, of study.Study, outcome pipeline.Outcome) (shown picture.Shown, refPa, unitPa float64, err error) {
-	shown = picture.Shown{Outcome: outcome, Study: of.Name}
+func quantityShown(qty studybook.Quantity, of study.Study, run studybook.RunSummary) (shown picture.Shown, refPa, unitPa float64, err error) {
+	shown = picture.Shown{Outcome: run.Outcome, Study: of.Name, BadMesh: run.Mesh.Cells > 0 && !run.Mesh.OK}
 	switch qty {
 	case studybook.Speed:
 		shown.Title, shown.Unit = "Velocity", "m/s"

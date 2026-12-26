@@ -80,6 +80,7 @@ type Report struct {
 	Stages       []StageReport      `json:"stages"`
 	Values       []ReportedValue    `json:"values"`
 	Mesh         foamlog.MeshReport `json:"mesh"`
+	MeshKey      string             `json:"meshKey,omitempty"`
 	Ranks        int                `json:"ranks"`
 	SurfaceCellM float64            `json:"surfaceCellM"`
 	DryPatches   []study.PatchID    `json:"dryPatches"`

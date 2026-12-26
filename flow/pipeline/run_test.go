@@ -88,8 +88,8 @@ func expectStage(t *testing.T, report pipeline.Report, stage string, outcome pip
 
 func TestRunCallsProgramsInOrder(t *testing.T) {
 	cases := map[int][]string{
-		4: {"blockMesh", "snappyHexMesh -overwrite", "checkMesh", "decomposePar -force", "mpirun -np 4 simpleFoam -parallel", "reconstructPar -latestTime"},
-		1: {"blockMesh", "snappyHexMesh -overwrite", "checkMesh", "simpleFoam"},
+		4: {"blockMesh", "snappyHexMesh -overwrite", "checkMesh -writeSets vtp", "decomposePar -force", "mpirun -np 4 simpleFoam -parallel", "reconstructPar -latestTime"},
+		1: {"blockMesh", "snappyHexMesh -overwrite", "checkMesh -writeSets vtp", "simpleFoam"},
 	}
 	for ranks, want := range cases {
 		pipe := newScriptedPipe(t, ranks)

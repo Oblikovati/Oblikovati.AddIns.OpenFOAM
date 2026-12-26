@@ -40,6 +40,9 @@ const (
 	CommandAddProbe       = "Flow.AddProbe"
 	CommandAddForce       = "Flow.AddForce"
 	CommandRemoveView     = "Flow.RemoveView"
+	CommandShowMesh       = "Flow.ShowMesh"
+	CommandHideMesh       = "Flow.HideMesh"
+	CommandRunRefusedMesh = "Flow.RunRefusedMesh"
 )
 
 // The items of the menus in the tree.
@@ -87,6 +90,8 @@ type View struct {
 	Problem       string // why there is no runtime, or "" when none is installed
 	Run           RunView
 	Pressure      PressureState // of the selected study
+	Mesh          MeshViewState // of the selected study
+	MeshPartial   bool          // true when the shown mesh was trimmed to the edge budget
 	SelectedValue string        // key of the selected row in ControlValues, or ""
 }
 
@@ -98,6 +103,16 @@ const (
 	PressureHidden PressureState = iota
 	PressureComes                // a program makes it, and an older one can be in the view
 	PressureShown
+)
+
+// MeshViewState tells if the mesh edges are in the view of the desktop.
+type MeshViewState int
+
+// The states of the mesh view.
+const (
+	MeshHidden MeshViewState = iota
+	MeshComes                // a program samples the mesh
+	MeshShown
 )
 
 // StudyView is one study with all that the session knows about it.

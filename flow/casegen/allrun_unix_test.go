@@ -85,7 +85,7 @@ func TestAllrunStopsAtTheFirstFailure(t *testing.T) {
 	cases := map[string]struct{ program, body, last string }{
 		"a program that fails": {"snappyHexMesh", "exit 3", "snappyHexMesh -overwrite\n"},
 		// The later line is the whole verdict: it replaces the good one in the log.
-		"a bad mesh": {"checkMesh", "exec > log.checkMesh; echo 'Failed 1 mesh checks.'", "checkMesh \n"},
+		"a bad mesh": {"checkMesh", "exec > log.checkMesh; echo 'Failed 1 mesh checks.'", "checkMesh -writeSets vtp\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

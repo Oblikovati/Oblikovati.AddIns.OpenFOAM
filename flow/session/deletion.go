@@ -20,6 +20,12 @@ const (
 	failedResults     = "the study is deleted, but the results stay on this computer"
 )
 
+// promptAction handles the user's answer to one confirmation prompt.
+type promptAction struct {
+	failure string
+	handle  func(answer string) error
+}
+
 // deletion is the wish of the user to delete a study, with what it would remove.
 type deletion struct {
 	document uint64
@@ -79,7 +85,15 @@ func (s *studio) askOrDelete(d deletion) error {
 		return s.remove(d)
 	}
 	id := fmt.Sprintf("flow.delete/%d/%s", d.document, d.study)
-	s.questions[id] = d
+	s.questions[id] = promptAction{
+		failure: failedDelete,
+		handle: func(answer string) error {
+			if answer != answerDelete {
+				return nil
+			}
+			return s.remove(d)
+		},
+	}
 	_, err := s.bench.link.Client().Messages().ShowPrompt(wire.ShowPromptArgs{
 		ID: id, Message: d.question(), Buttons: []string{answerDelete, answerKeep}, Default: 1,
 	})
@@ -97,14 +111,14 @@ func (d deletion) question() string {
 	return fmt.Sprintf("Delete %q and its results?%s You cannot get the results back.", d.name, size)
 }
 
-// answered does nothing for the question of a different add-in, and for a closed question.
-func (s *studio) answered(question, answer string) error {
-	d, asked := s.questions[question]
+// handlePrompt routes a prompt answer and ignores prompts of other add-ins or closed questions.
+func (s *studio) handlePrompt(question, answer string) {
+	action, asked := s.questions[question]
 	delete(s.questions, question)
-	if !asked || answer != answerDelete {
-		return nil
+	if !asked {
+		return
 	}
-	return s.remove(d)
+	s.request(action.failure, func() error { return action.handle(answer) })()
 }
 
 // remove deletes the study first: when the document refuses it, the results stay.

@@ -36,8 +36,9 @@ type studio struct {
 	programs  programs
 	runs      runQueue
 	held      heldResults
-	display   *display            // nil when the user wants no picture of a result
-	questions map[string]deletion // the open questions to the user
+	display   *display                // nil when the user wants no picture of a result
+	meshView  *meshView               // nil when the user wants no mesh edges in the view
+	questions map[string]promptAction // the open questions to the user
 
 	opening    *openingTool   // nil when the user adds no opening
 	stream     *streamTool    // nil when the user places no streamline start
@@ -88,6 +89,7 @@ func (s *studio) leave() error {
 	}
 	s.front = nil
 	s.endDisplay()
+	s.endMeshView()
 	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
@@ -110,6 +112,7 @@ func (s *studio) show() error {
 	s.takeResults()
 	s.measure()
 	s.reviewDisplay()
+	s.reviewMeshView()
 	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
@@ -155,6 +158,7 @@ func (s *studio) view() panels.View {
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
 	v.Run, v.Pressure, v.SelectedValue = s.runView(), s.pressureState(), b.selectedValue
+	v.Mesh, v.MeshPartial = s.meshState()
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
 		shown.MissingViews = s.missingViews(b, e)

@@ -54,6 +54,7 @@ func (s *studio) showPressure() error {
 		return s.bench.say(reason)
 	}
 	key := b.keyOf(entry.Study.ID)
+	s.endMeshView()
 	if d := s.display; d != nil && d.key == key && d.sample != nil {
 		d.sample.asked = true // the user waits for an answer now, also when a run started it
 		return nil
@@ -101,6 +102,7 @@ func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
 	if entry == nil || !report.Outcome.CanSample() {
 		return nil
 	}
+	s.endMeshViewOf(r.key)
 	if s.display != nil && s.display.key == r.key {
 		s.display.cache, s.display.forces = nil, nil // the new run replaced the case folder
 	}

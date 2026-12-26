@@ -20,7 +20,7 @@ type Step struct {
 var (
 	BlockMesh      = Step{Program: "blockMesh"}
 	SnappyHexMesh  = Step{Program: "snappyHexMesh", Args: []string{"-overwrite"}}
-	CheckMesh      = Step{Program: "checkMesh"}
+	CheckMesh      = Step{Program: "checkMesh", Args: []string{"-writeSets", "vtp"}}
 	DecomposePar   = Step{Program: "decomposePar", Args: []string{"-force"}}
 	SimpleFoam     = Step{Program: "simpleFoam", Parallel: true}
 	ReconstructPar = Step{Program: "reconstructPar", Args: []string{"-latestTime"}}

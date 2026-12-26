@@ -103,7 +103,7 @@ func expectPrograms(t *testing.T, script string) {
 			programs = append(programs, command)
 		}
 	}
-	want := []string{"blockMesh", "snappyHexMesh -overwrite", "checkMesh", "decomposePar -force",
+	want := []string{"blockMesh", "snappyHexMesh -overwrite", "checkMesh -writeSets vtp", "decomposePar -force",
 		"mpirun -np 4 simpleFoam -parallel", "reconstructPar -latestTime"}
 	if !slices.Equal(programs, want) {
 		t.Fatalf("got %q, want %q", programs, want)

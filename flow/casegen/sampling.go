@@ -194,13 +194,17 @@ func surfaces(req SampleRequest, mesh SampledMesh) foamdict.Dict {
 }
 
 func section(p PlaneSample) foamdict.Dict {
-	d := entryType("cuttingPlane").
+	return planeDict("cuttingPlane", p, true, "regularise", false)
+}
+
+func planeDict(kind foamdict.Word, p PlaneSample, interpolate bool, extraKey string, extraVal bool) foamdict.Dict {
+	d := entryType(kind).
 		With("planeType", foamdict.Word("pointAndNormal")).
 		With("pointAndNormalDict", foamdict.Dict{}.
 			With("point", foamdict.Vector(withoutNegativeZero(p.Origin))).
 			With("normal", foamdict.Vector(direction(p.Normal)))).
-		With("interpolate", foamdict.Switch(true)).
-		With("regularise", foamdict.Switch(false))
+		With("interpolate", foamdict.Switch(interpolate)).
+		With(extraKey, foamdict.Switch(extraVal))
 	if p.SizeM > 0 {
 		low, high := planeBox(p)
 		d = d.With("bounds", foamdict.Sequence{foamdict.Vector(low), foamdict.Vector(high)})

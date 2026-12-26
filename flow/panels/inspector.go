@@ -283,11 +283,13 @@ func (f form) mesh() wire.PanelControlSpec {
 	if f.study.EstimatedCells > 0 {
 		estimate = "at most " + countText(f.study.EstimatedCells)
 	}
-	return section("mesh", "Mesh", []field{
+	fields := []field{
 		{"Cells across the opening", f.number("cells", strconv.Itoa(mesh.CellsAcrossOpening))},
 		{"Layers at the walls", f.number("layers", strconv.Itoa(mesh.Layers))},
 		readout("estimate", "Cells", estimate),
-	})
+	}
+	extraFields, below := f.meshRunControls()
+	return section("mesh", "Mesh", append(fields, extraFields...), below...)
 }
 
 func (f form) solve() wire.PanelControlSpec {

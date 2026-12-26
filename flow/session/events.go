@@ -137,7 +137,7 @@ func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
 }
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
-	return s.studio.request(failedDelete, func() error { return s.studio.answered(e.ID, e.Answer) })
+	return func() { s.studio.handlePrompt(e.ID, e.Answer) }
 }
 
 func (s *Session) manipulatorDragged(e wire.ManipulatorDragEvent) func() {

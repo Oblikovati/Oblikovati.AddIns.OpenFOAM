@@ -129,7 +129,7 @@ func (e Engine) execute(ctx context.Context, c casegen.Case, s study.Study, scal
 	if err != nil {
 		return report, err
 	}
-	report.SurfaceCellM, report.Warnings = c.SurfaceCellM, noticeTexts(c.Notices)
+	report.SurfaceCellM, report.Warnings, report.MeshKey = c.SurfaceCellM, noticeTexts(c.Notices), casegen.MeshKey(c, e.Runtime.Version().API)
 	run := &caseRun{engine: e, lock: lock, folder: folder, made: c, study: s, scale: scale, rule: rule, report: report}
 	return keepReport(folder, run.stages(ctx)), nil
 }
