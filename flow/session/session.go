@@ -146,6 +146,10 @@ func (s *Session) tellFailure() {
 // The sum is 5 min 20 s, when no program obeys. Usually a run ends in some seconds. Only a disk
 // that does not answer has no limit, because the system gives none.
 //
+// TestShutdownEndsAlsoWithoutAnAnswerOfTheSolver measures the sum with the real limits before each
+// kill and of the host, and TestKillEndsInAMinute of foamrun adds the limits of the 60 s. Both fail
+// when a limit changes. The numbers of the other workers come only from the code.
+//
 //	flow.Shutdown()
 func (s *Session) Shutdown() {
 	s.mail.close()

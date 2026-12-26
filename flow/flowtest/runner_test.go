@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/foamrun"
@@ -54,6 +56,34 @@ func TestScriptedRunnerObeysACancel(t *testing.T) {
 	}
 	if _, _, err := runScript(t, ctx, runner, ladder, "simpleFoam"); err == nil || len(runner.Commands()) != 1 {
 		t.Fatalf("got the error %v and the commands %q, want no start after the cancel", err, runner.Commands())
+	}
+}
+
+func TestScriptedRunnerUsesEachLimitOfTheLadder(t *testing.T) {
+	const grace, killAfter, killTime = 3 * time.Second, 5 * time.Second, 7 * time.Second
+	for name, c := range map[string]struct {
+		trigger func() error
+		want    time.Duration
+	}{
+		"solver": {func() error { return nil }, grace + killAfter + killTime},
+		"other":  {nil, killAfter + killTime},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				runner := &flowtest.ScriptedRunner{Scripts: map[string]flowtest.Script{
+					"simpleFoam": {UntilCancel: true, KillTime: killTime, Files: map[string]string{"87/U": "text"}, AtStart: func(string) { cancel() }},
+				}}
+				begin := time.Now()
+				folder, exit, err := runScript(t, ctx, runner, foamrun.StopLadder{Trigger: c.trigger, Grace: grace, KillAfter: killAfter}, "simpleFoam")
+				if waited := time.Since(begin); err != nil || waited != c.want || exit != (foamrun.Exit{Code: -1, StoppedBy: "kill"}) {
+					t.Errorf("got %+v after %v and the error %v, want a kill after %v", exit, waited, err, c.want)
+				}
+				if _, err := os.Stat(filepath.Join(folder, "87", "U")); err != nil {
+					t.Errorf("got %v, want the earlier result", err)
+				}
+			})
+		})
 	}
 }
 

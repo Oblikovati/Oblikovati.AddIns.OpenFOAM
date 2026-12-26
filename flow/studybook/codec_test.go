@@ -57,10 +57,14 @@ func TestEmptyTextIsAnEmptyBook(t *testing.T) {
 
 func TestNewerBookIsRefusedByNumber(t *testing.T) {
 	for name, raw := range map[string]string{
-		"book":             `{"format":2,"newField":true}`,
-		"study":            `{"format":1,"entries":[{"study":{"format":2,"newField":true}}]}`,
-		"after a bad one":  `{"format":1,"entries":[{"study":{"format":1,"colour":"red"}},{"study":{"format":2}}]}`,
-		"after a good one": `{"format":1,"entries":[{"study":{"format":1,"id":"S1"}},{"study":{"format":2,"id":"S2"}}]}`,
+		"book":                           `{"format":2,"newField":true}`,
+		"study":                          `{"format":1,"entries":[{"study":{"format":2,"newField":true}}]}`,
+		"after a bad one":                `{"format":1,"entries":[{"study":{"format":1,"colour":"red"}},{"study":{"format":2}}]}`,
+		"with a new field of the book":   `{"format":1,"colours":3,"entries":[{"study":{"format":2}}]}`,
+		"with a new field of the entry":  `{"format":1,"entries":[{"study":{"format":2},"colour":"red"}]}`,
+		"with a new field of the run":    `{"format":1,"entries":[{"study":{"format":2},"run":{"colour":"red"}}]}`,
+		"after an entry of a wrong form": `{"format":1,"entries":[7,{"study":"text","bodyKey":7},{"study":{"format":2}}]}`,
+		"after a good one":               `{"format":1,"entries":[{"study":{"format":1,"id":"S1"}},{"study":{"format":2,"id":"S2"}}]}`,
 	} {
 		_, err := studybook.Decode(raw)
 		if newer, isNewer := errors.AsType[study.NewerFormatError](err); !isNewer || newer != (study.NewerFormatError{Found: 2, Supported: 1}) {

@@ -110,6 +110,26 @@ func checkFormat(raw []byte) error {
 	if envelope.Format < 1 {
 		return fmt.Errorf("decode study book: format %d: expected format %d", envelope.Format, Format)
 	}
+	return checkStudyFormats(raw)
+}
+
+// checkStudyFormats looks for a study of a newer Flow before each other fault. Such a Flow can also
+// add a field to the entry, and a damaged entry can be before the study. In both cases, the two
+// format numbers tell the user more than the name of a field.
+func checkStudyFormats(raw []byte) error {
+	var envelope struct {
+		Entries []struct {
+			Study struct {
+				Format int `json:"format"`
+			} `json:"study"`
+		} `json:"entries"`
+	}
+	_ = json.Unmarshal(raw, &envelope) // it reads what has the correct form, and the strict decoder tells the faults
+	for i, e := range envelope.Entries {
+		if e.Study.Format > study.EnvelopeFormat {
+			return fmt.Errorf("decode study book: entry %d: %w", i, study.NewerFormatError{Found: e.Study.Format, Supported: study.EnvelopeFormat})
+		}
+	}
 	return nil
 }
 
@@ -136,20 +156,14 @@ func toStored(b Book) (storedBook, error) {
 	return stored, nil
 }
 
-// fromStored reads each entry also after a fault, because a study of a newer Flow behind a
-// damaged one tells the user more.
 func fromStored(stored storedBook) (Book, error) {
 	b := Book{Format: stored.Format}
-	var faults []error
 	for i, e := range stored.Entries {
 		s, err := study.Decode(e.Study)
 		if err != nil {
-			faults = append(faults, fmt.Errorf("decode study book: entry %d: %w", i, err))
+			return Book{}, fmt.Errorf("decode study book: entry %d: %w", i, err)
 		}
 		b.Entries = append(b.Entries, Entry{Study: s, BodyKey: e.BodyKey, Fluid: e.Fluid, Run: e.Run})
-	}
-	if len(faults) != 0 {
-		return Book{}, errors.Join(faults...)
 	}
 	return b, nil
 }

@@ -274,6 +274,32 @@ func TestDocumentClosedDuringARun(t *testing.T) {
 	})
 }
 
+// A book from before the unit of the pressure has the same result as the report on this computer.
+func TestResultWithoutItsUnitIsNotOfferedAgain(t *testing.T) {
+	solving(t, func(b solverBench) {
+		b.press("Flow.Solve")
+		b.expectOutcome("Complete")
+		older := b.book().Entries[0]
+		if older.Run.PressureUnit == "" {
+			t.Fatal("the run has no unit, want one to remove")
+		}
+		older.Run.PressureUnit = ""
+		b.store(encoded(t, older))
+		b.press("Flow.Finish")
+		b.press("Flow.Open")
+		b.expectOutcome("Complete")
+		if offer, offered := findControl(b.inspector(), "found"); offered {
+			t.Errorf("got the offer %+v for the result of the document", offer)
+		}
+		older.Run.Reason = "a different result"
+		b.store(encoded(t, older))
+		b.press("Flow.Finish")
+		b.press("Flow.Open")
+		b.pause(time.Second)
+		b.control("found")
+	})
+}
+
 func (b bench) inspector() []wire.PanelControlSpec {
 	window, _ := b.desk.Window("flow.inspector")
 	return window.Controls

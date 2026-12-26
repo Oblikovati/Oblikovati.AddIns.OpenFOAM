@@ -12,7 +12,10 @@ import (
 	"oblikovati.org/flow/flow/study"
 )
 
-// Format is the newest book format that this package reads.
+// Format is the newest book format that this package reads. After the first release, each new field
+// of the book, of an entry, of its fluid, or of its run needs a new number here, also an optional
+// field. A Flow that does not know a field refuses the book, and only a new number lets it tell the
+// user that a newer Flow wrote it. A new field of a study needs a new study.EnvelopeFormat.
 const Format = 1
 
 // LargeBook is the size in bytes above which the session shows a warning.
