@@ -39,7 +39,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, the check of each result against the part, the queue of the runs and their results, new openings by a pick, marks in the view, the pressure on the walls with its samples, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
-| `boundary` | tests that the module imports only the standard library and itself, that only the host packages import `oblikovati.org/api`, that each goroutine and each function for the host has a guard, and that the workflow files hold the rules of security |
+| `boundary` | tests that the module imports only the standard library and itself, that only the host packages import `oblikovati.org/api`, that each package has only its permitted imports, that each goroutine and each function for the host has a guard, and that the workflow files hold the rules of security |
 | `tools/build` | the tasks of the checks and of a release: `go run ./tools/build help` |
 | `tools/build/program` | the only start of programs in the build, with an argument list. `programtest` has its fake |
 | `tools/build/platform` | the six platforms of a release, and the runner of GitHub for each |
@@ -49,7 +49,26 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `solvertest` | tests with real OpenFOAM (build tag `solvers`) |
 | `livetest` | harness and tests in the real desktop (build tag `live`): start, part, pictures, real mouse and keys, runs and the pressure on the walls with real OpenFOAM, a crash and a close of the desktop, and the times of large parts and results |
 
-**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. `foamdict`, `foamlog`, and `vtp` import no other package of this module, and `foamrun` imports only `guard`. `fluids` imports only `study`. `studybook` uses `study`, `foamrun`, and `pipeline`. `hostlink` uses `study` and `domain`. `casegen` uses `foamdict`, `pipeline` uses `foamrun`, `foamlog`, and `vtp`, and `cmd` can use each package except `flowtest`. `guard` imports no other package of this module, and `foamrun`, `pipeline`, `session`, and the root use it. `panels` makes texts and controls from `study`, `domain`, `fluids`, `studybook`, and `pipeline`, `picture` makes graphics from the geometry of `domain` and the shapes of `vtp` and uses the words of `panels` for an outcome and for the freshness of `studybook`, and neither calls the host. `session` uses `hostlink`, `panels`, `picture`, `studybook`, `pipeline`, `casegen`, `foamlog`, `foamrun`, and `vtp`, and only the root uses `session`. `tools/build` imports no package of the product, and no package of the product imports it. Test code of each package can also import `flowtest`.
+**Dependency direction:** `study → domain → casegen → pipeline → cmd`, and an arrow never points back. A package imports only packages above it in this table, and only those of its row. `TestPackagesImportOnlyWhatIsPermitted` has the same list: change both when a new import is necessary.
+
+| Package | Its imports from this module |
+|---|---|
+| `foamdict`, `foamlog`, `guard`, `study`, `vtp` | none |
+| `domain`, `fluids` | `study` |
+| `foamrun` | `guard` |
+| `casegen` | `domain`, `foamdict`, `study` |
+| `pipeline` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `study`, `vtp` |
+| `studybook` | `foamrun`, `pipeline`, `study` |
+| `hostlink` | `domain`, `study` |
+| `panels` | `domain`, `fluids`, `pipeline`, `study`, `studybook` |
+| `picture` | `domain`, `panels`, `pipeline`, `studybook`, `vtp` |
+| `session` | `casegen`, `domain`, `foamlog`, `foamrun`, `guard`, `hostlink`, `panels`, `picture`, `pipeline`, `study`, `studybook`, `vtp` |
+| the root | `foamrun`, `guard`, `pipeline`, `session` |
+| `cmd/flowcase` | `casegen`, `domain`, `foamrun`, `pipeline`, `study`, `vtp` |
+| `flowtest` | `casegen`, `domain`, `foamrun`, `study` |
+| `hosttest` | `domain` |
+
+`panels` and `picture` make texts, controls, and graphics as pure functions, and neither calls the host. Only the root uses `session`. `tools/build` imports no package of the product, and no package of the product imports it. Only test code imports `flowtest` and `hosttest`.
 
 ## Make Targets
 
