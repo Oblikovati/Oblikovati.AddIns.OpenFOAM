@@ -75,7 +75,7 @@ func (l hostLine) Call(method string, req []byte) ([]byte, error) {
 		}
 		return answer.reply, answer.err
 	case <-l.patience.Done():
-		return nil, fmt.Errorf("%s: no answer of the host before the end of the session", method)
+		return nil, fmt.Errorf("%s: no answer of the host before the end of the session, expected one in %v", method, answerLimit)
 	}
 }
 

@@ -46,7 +46,7 @@ func TestPatchAreasRefuseAWrongMesh(t *testing.T) {
 		"cut faces":             {cutAt(cubesFaces, " 10 9)"), cubesPoints, "mesh file faces"},
 		"cut before the end":    {cutAt(cubesFaces, "\n)\n"), cubesPoints, "mesh file faces"},
 		"label is no number":    {strings.Replace(cubesFaces, "3(2 5 11)", "3(2 x 11)", 1), cubesPoints, "\"x\""},
-		"label too high":        {strings.Replace(cubesFaces, "3(2 5 11)", "3(2 5 12)", 1), cubesPoints, "higher label"},
+		"label too high":        {strings.Replace(cubesFaces, "3(2 5 11)", "3(2 5 12)", 1), cubesPoints, "label 12, expected 0 to 11"},
 		"cut points":            {cubesFaces, cutAt(cubesPoints, "(0.002 0.001 1e-03)"), "mesh file points"},
 		"point of 2 numbers":    {cubesFaces, strings.Replace(cubesPoints, "(0.002 0 0)", "(0.002 0)", 1), "0.002 0"},
 		"point not finite":      {cubesFaces, strings.Replace(cubesPoints, "(0.002 0 0)", "(nan 0 0)", 1), "nan"},

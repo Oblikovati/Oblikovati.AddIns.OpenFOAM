@@ -123,7 +123,7 @@ func TestSyncMovesMainOnlyForward(t *testing.T) {
 		moves bool
 		parts []string
 	}{
-		"ahead": {moves: true}, "identical": {}, "behind": {}, "diverged": {parts: []string{"main", "pull request", "automation/api-v0.172.0"}},
+		"ahead": {moves: true}, "identical": {}, "behind": {}, "diverged": {parts: []string{`main is "diverged"`, "expected \"ahead\"", "pull request", "automation/api-v0.172.0"}},
 	} {
 		s := newStage(t)
 		s.answer("gh api repos/"+own+"/compare/main..."+revision, status+"\n")

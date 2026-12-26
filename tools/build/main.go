@@ -11,9 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 
 	"oblikovati.org/flow/tools/build/program"
@@ -26,7 +28,8 @@ const (
 	codeUsage
 )
 
-// errUsage is in the error of a wrong command line.
+// errUsage marks the error of a wrong command line, which gets the exit code 2. The error around
+// it has the value and what the task expects.
 var errUsage = errors.New("wrong command line")
 
 // buildTool is the command line. The fields are what the tests replace.
@@ -54,7 +57,7 @@ func (b buildTool) execute(ctx context.Context, arguments []string) int {
 	}
 	run, found := tasks[name]
 	if !found {
-		return b.refuse(fmt.Errorf("%w: task %q", errUsage, name))
+		return b.refuse(fmt.Errorf("%w: task %q, expected one of %q", errUsage, name, slices.Sorted(maps.Keys(tasks))))
 	}
 	err := run.work(b, ctx, arguments)
 	if errors.Is(err, errUsage) {

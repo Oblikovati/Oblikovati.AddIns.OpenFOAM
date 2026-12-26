@@ -184,7 +184,8 @@ func newCommand(argv []string) (*exec.Cmd, error) {
 	return exec.Command(argv[0], argv[1:]...), nil
 }
 
-// finish waits for the end of a command, and an exit code above 0 is an error.
+// finish waits for the end of a command, and an exit code above 0 is an error. commandFault puts
+// the name of the program before it.
 func (p *program) finish(ctx context.Context) error {
 	var cancelled error
 	select {
@@ -197,7 +198,7 @@ func (p *program) finish(ctx context.Context) error {
 		return err
 	}
 	if !p.cmd.ProcessState.Success() {
-		return errors.New(p.cmd.ProcessState.String())
+		return fmt.Errorf("it ended with %s, expected the exit code 0", p.cmd.ProcessState)
 	}
 	return nil
 }

@@ -4,7 +4,6 @@ package release
 
 import (
 	"context"
-	"errors"
 	"fmt"
 )
 
@@ -40,7 +39,7 @@ func (p Pipeline) moveMain(ctx context.Context, repository, revision string) (st
 	}
 	switch status {
 	case "diverged":
-		return "", errors.New("main has commits that the release does not have")
+		return "", fmt.Errorf("main is %q from %s, expected \"ahead\", \"behind\", or \"identical\": main has commits that the release does not have", status, revision)
 	case "ahead":
 		_, err := p.output(ctx, "gh", "api", "--method", "PATCH", "repos/"+repository+"/git/refs/heads/main",
 			"-f", "sha="+revision, "-F", "force=false")

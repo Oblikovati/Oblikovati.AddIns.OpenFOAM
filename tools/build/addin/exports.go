@@ -84,7 +84,7 @@ func macExports(path string) ([]string, error) {
 	}
 	defer func() { _ = file.Close() }() // read only
 	if file.Symtab == nil {
-		return nil, fmt.Errorf("the file has no table of symbols")
+		return nil, fmt.Errorf("the file has 0 tables of symbols in %d load commands, expected 1", len(file.Loads))
 	}
 	var names []string
 	for _, s := range file.Symtab.Syms {

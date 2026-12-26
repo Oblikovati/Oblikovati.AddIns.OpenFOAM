@@ -42,7 +42,7 @@ func TestSystemProbeNamesACommandThatFails(t *testing.T) {
 	probe := foamrun.NewSystemProbe()
 	folder := t.TempDir()
 	_, err := probe.Output(context.Background(), childCommand(t, "fail", folder)...)
-	if err == nil || !strings.Contains(err.Error(), filepath.Base(os.Args[0])) || !strings.Contains(err.Error(), "no such thing") {
+	if err == nil || !strings.Contains(err.Error(), filepath.Base(os.Args[0])) || !strings.Contains(err.Error(), "no such thing") || !strings.Contains(err.Error(), "expected the exit code 0") {
 		t.Errorf("got %v, want an error with the command and its message", err)
 	}
 	if _, err := probe.Output(context.Background()); err == nil {

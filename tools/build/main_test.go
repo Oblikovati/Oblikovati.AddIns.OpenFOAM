@@ -36,6 +36,12 @@ func (o *office) call(arguments ...string) int {
 	return o.tool.execute(context.Background(), arguments)
 }
 
+// failedCall gives the message of a call.
+func (o *office) failedCall(arguments ...string) string {
+	o.call(arguments...)
+	return o.stderr.String()
+}
+
 func TestMatrixIsTheOnlyTextOnTheStandardOutput(t *testing.T) {
 	o := newOffice(t)
 	if code := o.call("matrix", "--platform", "windows"); code != 0 {
@@ -56,6 +62,9 @@ func TestAWrongCallShowsTheTasks(t *testing.T) {
 		if code := o.call(arguments...); code != 2 || !strings.Contains(o.stderr.String(), "usage:") {
 			t.Errorf("%q: got the code %d and %q, want 2 and the usage", arguments, code, o.stderr.String())
 		}
+	}
+	if first, _, _ := strings.Cut(o.failedCall("deploy"), "\n"); !strings.Contains(first, `task "deploy"`) || !strings.Contains(first, `expected one of ["dup"`) {
+		t.Errorf("got the error %q, want the wrong task and the names of the tasks", first)
 	}
 	if o.call("help"); !strings.Contains(o.stdout.String(), "native") {
 		t.Errorf("got the help %q", o.stdout.String())

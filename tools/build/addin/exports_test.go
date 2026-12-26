@@ -70,6 +70,34 @@ func TestABrokenExportTableIsRefused(t *testing.T) {
 	}
 }
 
+// The text of an error must tell which value is wrong, and what the build expects.
+func TestAFaultOfALibraryNamesItsValue(t *testing.T) {
+	mac, windows := librarytest.Of("darwin", "ObkFree"), librarytest.Of("windows", "ObkFree")
+	noSymbols, small, lost := slices.Clone(mac), slices.Clone(windows), slices.Clone(windows)
+	noSymbols[32] = 0x1b // the kind of the only load command: an ID and no table of symbols
+	copy(small[0x44+16:], []byte{0xe0, 0})
+	header := make([]byte, 0xe0) // the header of 32 bits, with its kind and the number of its directories
+	header[0], header[1], header[92] = 0x0b, 0x01, 16
+	small = slices.Concat(small[:0x58], header, windows[0x148:])
+	copy(lost[0x58+112:], []byte{0, 0, 0, 0x70}) // the address of the export directory
+	for name, c := range map[string]struct {
+		system  string
+		content []byte
+		want    []string
+	}{
+		"no symbols":            {"darwin", noSymbols, []string{"0 tables of symbols", "1 load command", "expected 1"}},
+		"32-bit":                {"windows", small, []string{"OptionalHeader32", "expected a 64-bit library"}},
+		"address in no section": {"windows", lost, []string{"0x70000000", "expected an address in one of the 1 sections"}},
+	} {
+		err := addin.CheckExports(libraryFile(t, c.content), c.system)
+		for _, part := range c.want {
+			if err == nil || !strings.Contains(err.Error(), part) {
+				t.Errorf("%s: got the error %v, want %q in it", name, err, part)
+			}
+		}
+	}
+}
+
 // The list of the build must be the list of the source: export.go marks each function.
 func TestTheABIIsWhatTheSourceExports(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join("..", "..", "..", "export.go"))

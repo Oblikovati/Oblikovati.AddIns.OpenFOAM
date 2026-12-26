@@ -6,7 +6,9 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -99,7 +101,7 @@ func meshPoints(file io.Reader, faces [][]int) (map[int]domain.Point, error) {
 		return nil, err
 	}
 	if len(places) < len(needed) {
-		return nil, fmt.Errorf("mesh file points: it has %d points, and the faces use a point with a higher label", list.count)
+		return nil, fmt.Errorf("mesh file points: the faces use the point with the label %d, expected 0 to %d", slices.Max(slices.Collect(maps.Keys(needed))), list.count-1)
 	}
 	return places, list.end()
 }

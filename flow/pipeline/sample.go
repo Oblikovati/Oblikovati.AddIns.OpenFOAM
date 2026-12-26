@@ -139,7 +139,7 @@ func solvedResult(folder string) (solved Report, time string, err error) {
 		return Report{}, "", fmt.Errorf("the last run is %s, expected %s, %s, or %s", solved.Outcome, Complete, NotConverged, Stopped)
 	}
 	if fields := checkFields(folder); fields.Outcome != Complete {
-		return Report{}, "", fmt.Errorf("the last run is %s and has no fields to sample: %s", solved.Outcome, fields.Text())
+		return Report{}, "", fmt.Errorf("the last run is %s and has no fields to sample, expected the velocity and the pressure of its last iteration: %s", solved.Outcome, fields.Text())
 	}
 	time, err = lastTime(folder)
 	return solved, time, err

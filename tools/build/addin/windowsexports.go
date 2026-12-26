@@ -26,7 +26,7 @@ func windowsExports(path string) ([]string, error) {
 	defer func() { _ = file.Close() }() // read only
 	header, is64 := file.OptionalHeader.(*pe.OptionalHeader64)
 	if !is64 {
-		return nil, fmt.Errorf("the file is no 64-bit library")
+		return nil, fmt.Errorf("the file has the header %T, expected a 64-bit library with %T", file.OptionalHeader, header)
 	}
 	directory, err := bytesAt(file, header.DataDirectory[pe.IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress)
 	if err != nil {
@@ -47,7 +47,7 @@ func bytesAt(file *pe.File, address uint32) ([]byte, error) {
 		}
 		return content[address-section.VirtualAddress:], nil
 	}
-	return nil, fmt.Errorf("the address %#x is in no section", address)
+	return nil, fmt.Errorf("the address %#x is in no section, expected an address in one of the %d sections", address, len(file.Sections))
 }
 
 func exportedNames(file *pe.File, directory []byte) ([]string, error) {
