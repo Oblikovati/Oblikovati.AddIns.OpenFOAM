@@ -42,6 +42,7 @@ type studio struct {
 	opening    *openingTool   // nil when the user adds no opening
 	stream     *streamTool    // nil when the user places no streamline start
 	probe      *probeTool     // nil when the user reads no probe value
+	force      *forceTool     // nil when the user picks no force faces
 	ownCancels map[string]int // per pick ID: picks that Flow ended whose events are on the way
 }
 
@@ -87,7 +88,7 @@ func (s *studio) leave() error {
 	}
 	s.front = nil
 	s.endDisplay()
-	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool())
+	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -109,7 +110,7 @@ func (s *studio) show() error {
 	s.takeResults()
 	s.measure()
 	s.reviewDisplay()
-	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -153,7 +154,7 @@ func (s *studio) view() panels.View {
 		return v
 	}
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
-	v.Run, v.Pressure = s.runView(), s.pressureState()
+	v.Run, v.Pressure, v.SelectedValue = s.runView(), s.pressureState(), b.selectedValue
 	for _, e := range b.book.Entries {
 		shown := b.studyView(e)
 		shown.MissingViews = s.missingViews(b, e)
@@ -170,6 +171,7 @@ func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
 	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Notices: b.notices(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
 	shown.Openings = b.openingViews(e)
+	shown.FaceAxes = b.faceAxesFor(e)
 	if r, known := b.readingFor(e); known {
 		shown.EstimatedCells = r.cells(e.Study)
 	}

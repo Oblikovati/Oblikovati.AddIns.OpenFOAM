@@ -131,6 +131,17 @@ func (v *Views) FindProbe(id string) (*Probe, bool) {
 	return &v.Probes[i], true
 }
 
+// FindForce returns a pointer to the force group with this ID, or nil when none matches.
+//
+//	fg, found := entry.Views.FindForce("V0004")
+func (v *Views) FindForce(id string) (*ForceGroup, bool) {
+	i := slices.IndexFunc(v.Forces, func(f ForceGroup) bool { return f.ID == id })
+	if i < 0 {
+		return nil, false
+	}
+	return &v.Forces[i], true
+}
+
 // Remove deletes the view with this ID from whichever view list holds it, and reports whether
 // one was removed.
 //

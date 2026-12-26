@@ -63,13 +63,17 @@ func (e Engine) Sample(ctx context.Context, studyID string, req casegen.SampleRe
 //	samples, err := engine.TakeSamples(ctx, s, req)
 //	final := samples.Outcome == pipeline.Complete
 func (e Engine) TakeSamples(ctx context.Context, s study.Study, req casegen.SampleRequest) (Samples, error) {
+	return e.sample(ctx, s.ID, req, sameStudyDigest(s))
+}
+
+func sameStudyDigest(s study.Study) func(Report) error {
 	digest := s.Digest() // "" for a study that cannot be encoded
-	return e.sample(ctx, s.ID, req, func(solved Report) error {
+	return func(solved Report) error {
 		if digest == "" || digest != solved.StudyDigest {
 			return errors.New("it has changed after its last run, expected the study of that run: run it again")
 		}
 		return nil
-	})
+	}
 }
 
 // sample asks accept about the last run before it makes something.
@@ -111,24 +115,29 @@ type sampling struct {
 
 // openSampling makes no file and no folder.
 func (e Engine) openSampling(lock *caseLock, studyID string, req casegen.SampleRequest, accept func(Report) error) (*sampling, error) {
-	folder, err := e.Store.CaseFolder(studyID)
+	run, solved, time, mesh, err := e.openSolvedMesh(lock, studyID, accept)
 	if err != nil {
 		return nil, err
+	}
+	file, err := casegen.SamplingFile(req, mesh)
+	return &sampling{run: run, request: req, mesh: mesh, file: file, time: time, solved: solved}, err
+}
+
+func (e Engine) openSolvedMesh(lock *caseLock, studyID string, accept func(Report) error) (*caseRun, Report, string, casegen.SampledMesh, error) {
+	folder, err := e.Store.CaseFolder(studyID)
+	if err != nil {
+		return nil, Report{}, "", casegen.SampledMesh{}, err
 	}
 	solved, time, err := solvedResult(folder)
 	if err == nil {
 		err = accept(solved)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("study %s: %w", studyID, err)
+		return nil, Report{}, "", casegen.SampledMesh{}, fmt.Errorf("study %s: %w", studyID, err)
 	}
 	run := &caseRun{engine: e, lock: lock, folder: folder, study: study.Study{ID: studyID}}
 	mesh, err := run.sampledMesh(solved)
-	if err != nil {
-		return nil, err
-	}
-	file, err := casegen.SamplingFile(req, mesh)
-	return &sampling{run: run, request: req, mesh: mesh, file: file, time: time, solved: solved}, err
+	return run, solved, time, mesh, err
 }
 
 // solvedResult finds the last run of a study and the folder with its last fields. The
@@ -173,17 +182,20 @@ func (s *sampling) path(name string) string {
 // prepare removes the results of an equal request, so that a program that writes
 // nothing cannot look like a success.
 func (s *sampling) prepare() error {
-	folders := casegen.SampleFolders(s.file, s.request)
+	return preparePostProcess(s.run.folder, casegen.SampleFolders(s.file, s.request), s.file)
+}
+
+func preparePostProcess(caseFolder string, folders []string, file casegen.File) error {
 	for _, folder := range folders {
-		if err := os.RemoveAll(s.path(folder)); err != nil {
+		if err := os.RemoveAll(filepath.Join(caseFolder, filepath.FromSlash(folder))); err != nil {
 			return fmt.Errorf("remove the old samples: %w", err)
 		}
 	}
-	if err := os.MkdirAll(s.path(folders[0]), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(caseFolder, filepath.FromSlash(folders[0])), 0o700); err != nil {
 		return fmt.Errorf("folder for the samples: %w", err)
 	}
-	if err := os.WriteFile(s.path(s.file.Path), s.file.Content, 0o600); err != nil {
-		return fmt.Errorf("sample request %q: %w", s.file.Path, err)
+	if err := os.WriteFile(filepath.Join(caseFolder, filepath.FromSlash(file.Path)), file.Content, 0o600); err != nil {
+		return fmt.Errorf("sample request %q: %w", file.Path, err)
 	}
 	return nil
 }

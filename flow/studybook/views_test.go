@@ -105,6 +105,12 @@ func TestFindSectionAndRemoveView(t *testing.T) {
 	if _, ok := v.FindSection("V9999"); ok {
 		t.Error("found unknown section")
 	}
+	if fg, ok := v.FindForce("V0004"); !ok || fg.Name != "Bore" {
+		t.Fatalf("got force %+v (ok=%v), want Bore", fg, ok)
+	}
+	if _, ok := v.FindForce("V9999"); ok {
+		t.Error("found unknown force group")
+	}
 	if v.Remove("") || v.Remove("V9999") {
 		t.Error("Remove returned true for empty or unknown ID")
 	}

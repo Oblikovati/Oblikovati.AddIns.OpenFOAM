@@ -243,7 +243,7 @@ func (s *studio) removeView() error {
 		return s.bench.say(sayNoView)
 	}
 	b.forgetViewTexts(entry.Study.ID, viewID)
-	removeProbeValues(b, entry, viewID)
+	s.removeViewValues(b, entry, viewID)
 	b.repairSelection()
 	return s.saveAndShow(b)
 }

@@ -301,13 +301,17 @@ func (r SampleRequest) names() []string {
 // checkSampleNames compares without case, because a name is a file name and some
 // file systems have one file for "Mid" and "mid".
 func checkSampleNames(req SampleRequest) error {
+	return checkUniqueNames(req.names(), "plane, set of streamlines, and surface")
+}
+
+func checkUniqueNames(names []string, scope string) error {
 	used := map[string]bool{}
-	for _, name := range req.names() {
+	for _, name := range names {
 		if name == "" || len(name) > maxNameLength || strings.ContainsFunc(name, refusedInName) {
 			return fmt.Errorf("sample name %q: expected 1 to %d ASCII letters, digits, and the character _", name, maxNameLength)
 		}
 		if used[strings.ToLower(name)] {
-			return fmt.Errorf("sample name %q is used two times, expected a different name for each plane, set of streamlines, and surface", name)
+			return fmt.Errorf("sample name %q is used two times, expected a different name for each %s", name, scope)
 		}
 		used[strings.ToLower(name)] = true
 	}

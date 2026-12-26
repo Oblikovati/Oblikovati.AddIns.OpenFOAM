@@ -13,6 +13,7 @@ import (
 	"oblikovati.org/api/wire"
 
 	"oblikovati.org/flow/flow/fluids"
+	"oblikovati.org/flow/flow/studybook"
 )
 
 // InspectorWidth is the width of the inspector in pixels, from the design system.
@@ -88,6 +89,7 @@ func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
 	if len(controls) != 0 {
 		controls = slices.Insert(controls, 1, f.pressure()...) // below the outcome, where nobody must scroll
+		controls = insertValueDefinition(controls, f.study.Entry, f.view.SelectedValue)
 	}
 	if found := f.study.Found; found != nil {
 		controls = append(controls,
@@ -99,6 +101,19 @@ func (f form) results() []wire.PanelControlSpec {
 		return nil
 	}
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
+}
+
+func insertValueDefinition(controls []wire.PanelControlSpec, entry studybook.Entry, selectedKey string) []wire.PanelControlSpec {
+	def, ok := valueDefinitionControl(entry, selectedKey)
+	if !ok {
+		return controls
+	}
+	i := slices.IndexFunc(controls, func(c wire.PanelControlSpec) bool { return c.ID == ControlValues })
+	if i < 0 {
+		return controls
+	}
+	controls[i].Value = selectedKey
+	return slices.Insert(controls, i+1, def)
 }
 
 // pressure has the display button and view controls for the last run.
@@ -189,7 +204,7 @@ func (f form) typed(control wire.PanelControlSpec) wire.PanelControlSpec {
 }
 
 func (f form) problem(control, text string) string {
-	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings}, f.study.Entry, f.view.Bodies); err != nil {
+	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes}, f.study.Entry, f.view.Bodies); err != nil {
 		return err.Error()
 	}
 	return textDraft

@@ -46,6 +46,7 @@ var flowCommands = []flowCommand{
 	{panels.CommandAddStreamlines, "Add streamlines", "Add streamlines from the selected opening", "Results & Probes", false, failedStream, (*studio).addStreamlines},
 	{panels.CommandAddStreamPoint, "Streamlines from point", "Click a section to start streamlines from a point or a line", "Results & Probes", false, failedStream, (*studio).addStreamPoint},
 	{panels.CommandAddProbe, "Read a value", "Click a wall, section, or streamline to read its value", "Results & Probes", false, failedProbe, (*studio).addProbe},
+	{panels.CommandAddForce, "Add force", "Click faces to calculate fluid forces and moments", "Results & Probes", false, failedForce, (*studio).addForce},
 	{panels.CommandRemoveView, "Remove view", "Remove the selected result view", "Results & Probes", false, failedRemoveView, (*studio).removeView},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
 }

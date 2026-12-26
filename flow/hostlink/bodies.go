@@ -139,6 +139,45 @@ func (l Link) ReadShape(s study.Study, b Body) (domain.Snapshot, error) {
 	return domain.FromCentimetres(b.Key, faces), nil
 }
 
+// ReadFaceAxes returns the CAD axis in metres for each cylindrical or conical face among
+// faceKeys on bodyKey. Faces without a round axis or not on the body are omitted.
+//
+//	axes, err := link.ReadFaceAxes("pipe", []string{"bore"})
+func (l Link) ReadFaceAxes(bodyKey string, faceKeys []string) (map[string]domain.Axis, error) {
+	if len(faceKeys) == 0 {
+		return nil, nil
+	}
+	b, err := l.solidBody(bodyKey)
+	if err != nil {
+		return nil, err
+	}
+	axes := map[string]domain.Axis{}
+	for _, key := range slices.Compact(slices.Sorted(slices.Values(faceKeys))) {
+		if !slices.Contains(b.FaceKeys, key) {
+			continue
+		}
+		if err := l.addFaceAxis(b, key, axes); err != nil {
+			return nil, err
+		}
+	}
+	return axes, nil
+}
+
+func (l Link) addFaceAxis(b Body, key string, axes map[string]domain.Axis) error {
+	axis, err := l.axis(b, key)
+	if err != nil {
+		return fmt.Errorf("read the geometry of face %q of body %q: %w", key, b.Name, err)
+	}
+	if axis == nil {
+		return nil
+	}
+	axes[key] = domain.Axis{
+		Origin:    domain.Point{axis.Origin[0] / centimetresPerMetre, axis.Origin[1] / centimetresPerMetre, axis.Origin[2] / centimetresPerMetre},
+		Direction: axis.Direction,
+	}
+	return nil
+}
+
 func (l Link) facesForStudy(s study.Study, b Body) ([]domain.Face, error) {
 	diagonal, err := l.diagonalCM(b)
 	if err != nil {

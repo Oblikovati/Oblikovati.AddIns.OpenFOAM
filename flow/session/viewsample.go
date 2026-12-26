@@ -16,27 +16,31 @@ import (
 // viewJob samples the views that are missing from the cache for one run. Only its worker
 // accesses it after start. The studio compares, cancels, and inspects asked.
 type viewJob struct {
-	key           runKey
-	study         study.Study // deep copy of the study of the run
-	run           studybook.RunSummary
-	views         studybook.Views
-	targets       []viewTarget
-	toSample      []viewTarget
-	carry         map[sampleKey]cachedSample
-	missing       map[string]string
-	program       foamrun.Runtime
-	asked         bool
-	drag          *dragMove      // non-nil while sampling a provisional section drag
-	pendingStream *pendingStream // non-nil while sampling a newly added streamline set
-	cancel        context.CancelFunc
+	key            runKey
+	study          study.Study // deep copy of the study of the run
+	run            studybook.RunSummary
+	views          studybook.Views
+	targets        []viewTarget
+	toSample       []viewTarget
+	carry          map[sampleKey]cachedSample
+	forcesToSample []studybook.ForceGroup
+	forceCarry     map[string]cachedForce
+	missing        map[string]string
+	program        foamrun.Runtime
+	asked          bool
+	drag           *dragMove      // non-nil while sampling a provisional section drag
+	pendingStream  *pendingStream // non-nil while sampling a newly added streamline set
+	cancel         context.CancelFunc
 }
 
 type jobResult struct {
 	cache        map[sampleKey]cachedSample
+	forces       map[string]cachedForce
 	missing      map[string]string
 	picture      *resultPicture
 	surfaceCellM float64
 	probeValues  []pipeline.ReportedValue
+	forceValues  []pipeline.ReportedValue
 }
 
 // take runs outside the mailbox goroutine and samples every needed view sequentially.
@@ -50,25 +54,39 @@ func (j *viewJob) take(ctx context.Context, deps Deps) (jobResult, error) {
 		return jobResult{}, err
 	}
 	engine := pipeline.Engine{Runtime: j.program, Window: deps.Window, Runner: deps.Runner, Store: store}
-	cache, missing := cloneJobState(j.carry, j.missing)
+	cache, forces, missing := cloneJobState(j.carry, j.forceCarry, j.missing)
 	if err := j.sampleAll(ctx, engine, deps.StoreRoot, report.SurfaceCellM, cache, missing); err != nil {
 		return jobResult{}, err
 	}
-	probeValues, probeMissing := evaluateProbes(j.views.Probes, j.run, j.study, cache, report.SurfaceCellM)
-	maps.Copy(missing, probeMissing)
-	pic, err := buildPicture(j.run, j.study, j.views.EffectiveQuantity(), keepPresent(j.targets, cache), cache)
-	return jobResult{cache: cache, missing: missing, picture: pic, surfaceCellM: report.SurfaceCellM, probeValues: probeValues}, err
+	if err := j.sampleForces(ctx, engine, deps.StoreRoot, forces, missing); err != nil {
+		return jobResult{}, err
+	}
+	return j.finishResult(report.SurfaceCellM, cache, forces, missing)
 }
 
-func cloneJobState(carry map[sampleKey]cachedSample, missing map[string]string) (map[sampleKey]cachedSample, map[string]string) {
-	c, m := maps.Clone(carry), maps.Clone(missing)
+func (j *viewJob) finishResult(surfaceCellM float64, cache map[sampleKey]cachedSample, forces map[string]cachedForce, missing map[string]string) (jobResult, error) {
+	probeValues, probeMissing := evaluateProbes(j.views.Probes, j.run, j.study, cache, surfaceCellM)
+	maps.Copy(missing, probeMissing)
+	forceValues := evaluateForces(j.views.Forces, j.run, j.study, forces)
+	pic, err := buildPicture(j.run, j.study, j.views.EffectiveQuantity(), keepPresent(j.targets, cache), cache)
+	return jobResult{
+		cache: cache, forces: forces, missing: missing, picture: pic,
+		surfaceCellM: surfaceCellM, probeValues: probeValues, forceValues: forceValues,
+	}, err
+}
+
+func cloneJobState(carry map[sampleKey]cachedSample, forceCarry map[string]cachedForce, missing map[string]string) (map[sampleKey]cachedSample, map[string]cachedForce, map[string]string) {
+	c, f, m := maps.Clone(carry), maps.Clone(forceCarry), maps.Clone(missing)
 	if c == nil {
 		c = map[sampleKey]cachedSample{}
+	}
+	if f == nil {
+		f = map[string]cachedForce{}
 	}
 	if m == nil {
 		m = map[string]string{}
 	}
-	return c, m
+	return c, f, m
 }
 
 func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRoot func() (string, error), surfaceCellM float64, cache map[sampleKey]cachedSample, missing map[string]string) error {

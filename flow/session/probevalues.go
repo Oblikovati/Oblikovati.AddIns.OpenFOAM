@@ -163,31 +163,6 @@ func formatMM(metres float64) string {
 	return strconv.FormatFloat(rounded, 'f', -1, 64)
 }
 
-func (s *studio) storeProbeValues(key runKey, run studybook.RunSummary, values []pipeline.ReportedValue) error {
-	b, open := s.books[key.document]
-	if !open {
-		return nil
-	}
-	updatePendingProbeValues(b, key.study, run, values)
-	entry, found := b.book.Find(key.study)
-	if !found || entry.Run == nil || !sameRun(*entry.Run, run) {
-		return nil
-	}
-	merged := replaceProbeValues(entry.Run.ViewValues, values)
-	if slices.Equal(entry.Run.ViewValues, merged) {
-		return nil
-	}
-	entry.Run.ViewValues = merged
-	return s.persistProbeValues(b, key.study, merged)
-}
-
-func updatePendingProbeValues(b *openBook, studyID string, run studybook.RunSummary, values []pipeline.ReportedValue) {
-	if res, waiting := b.results[studyID]; waiting && sameRun(res.summary, run) {
-		res.summary.ViewValues = replaceProbeValues(res.summary.ViewValues, values)
-		b.results[studyID] = res
-	}
-}
-
 func (s *studio) persistProbeValues(b *openBook, studyID string, merged []pipeline.ReportedValue) error {
 	if t := s.typing; t != nil && t.book == b && t.study == studyID && t.before.Run != nil {
 		t.before.Run.ViewValues = slices.Clone(merged)
@@ -199,18 +174,11 @@ func (s *studio) persistProbeValues(b *openBook, studyID string, merged []pipeli
 	return s.save(b)
 }
 
-func replaceProbeValues(existing, probeValues []pipeline.ReportedValue) []pipeline.ReportedValue {
-	kept := make([]pipeline.ReportedValue, 0, len(existing)+len(probeValues))
-	for _, v := range existing {
-		if !strings.HasPrefix(v.Name, "probe.") {
-			kept = append(kept, v)
-		}
-	}
-	return append(kept, probeValues...)
+func removeProbeValues(b *openBook, entry *studybook.Entry, viewID string) {
+	stripViewPrefix(b, entry, "probe."+viewID+".")
 }
 
-func removeProbeValues(b *openBook, entry *studybook.Entry, viewID string) {
-	prefix := "probe." + viewID + "."
+func stripViewPrefix(b *openBook, entry *studybook.Entry, prefix string) {
 	strip := func(vals []pipeline.ReportedValue) []pipeline.ReportedValue {
 		return slices.DeleteFunc(slices.Clone(vals), func(v pipeline.ReportedValue) bool {
 			return strings.HasPrefix(v.Name, prefix)

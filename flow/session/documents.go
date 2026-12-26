@@ -21,18 +21,20 @@ const (
 // openBook is the studies of one open document. The ID of the document finds it, because two
 // documents can have one name.
 type openBook struct {
-	document hostlink.Document
-	book     studybook.Book
-	raw      string                       // the text in the document, as Flow last read or wrote it
-	read     bool                         // raw is known
-	locked   string                       // why nothing can change, or ""
-	selected string                       // study ID
-	row      string                       // the selected row of the tree
-	bodies   []panels.BodyChoice          // nil while they are not known
-	change   int                          // the number of the last change of the part
-	readings map[string]reading           // for each study that was selected or has a run
-	texts    map[string]map[string]string // study ID and control to the text as the user typed it
-	results  map[string]runResult         // of runs that ended, until they are in the document
+	document      hostlink.Document
+	book          studybook.Book
+	raw           string                       // the text in the document, as Flow last read or wrote it
+	read          bool                         // raw is known
+	locked        string                       // why nothing can change, or ""
+	selected      string                       // study ID
+	row           string                       // the selected row of the tree
+	bodies        []panels.BodyChoice          // nil while they are not known
+	change        int                          // the number of the last change of the part
+	readings      map[string]reading           // for each study that was selected or has a run
+	texts         map[string]map[string]string // study ID and control to the text as the user typed it
+	results       map[string]runResult         // of runs that ended, until they are in the document
+	forceCache    map[string]runForceCache     // cached origin forces per study for the last run
+	selectedValue string                       // selected row key in Results table (view state only)
 }
 
 // look finds the document in front and reads its studies.
@@ -59,7 +61,10 @@ func (s *studio) look() error {
 func (s *studio) bookOf(document hostlink.Document) *openBook {
 	b, known := s.books[document.ID]
 	if !known {
-		b = &openBook{row: panels.RootRow, readings: map[string]reading{}, results: map[string]runResult{}}
+		b = &openBook{
+			row: panels.RootRow, readings: map[string]reading{},
+			results: map[string]runResult{}, forceCache: map[string]runForceCache{},
+		}
 		s.books[document.ID] = b
 	}
 	b.document = document
@@ -227,6 +232,9 @@ func (b *openBook) choose(row string) bool {
 	if _, viewID, isView := panels.ParseViewRow(row); isView && !entry.Views.HasID(viewID) {
 		return false
 	}
+	if b.selected != id {
+		b.selectedValue = ""
+	}
 	b.row, b.selected = row, id
 	return true
 }
@@ -251,7 +259,7 @@ func (b *openBook) repairSelection() {
 
 // selectNear selects the study at a place of the book, or the last one before it.
 func (b *openBook) selectNear(place int) {
-	b.selected, b.row = "", panels.RootRow
+	b.selected, b.row, b.selectedValue = "", panels.RootRow, ""
 	if count := len(b.book.Entries); count != 0 {
 		b.selected = b.book.Entries[min(place, count-1)].Study.ID
 		b.row = panels.StudyRow(b.selected)

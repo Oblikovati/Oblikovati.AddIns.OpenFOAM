@@ -28,9 +28,10 @@ const (
 // basis is all that a reading of the part depends on. A reading with an equal basis is still
 // correct.
 type basis struct {
-	change  int // the number of the change of the part
-	bodyKey string
-	shape   study.Study // only its domain, faces, and openings
+	change     int // the number of the change of the part
+	bodyKey    string
+	shape      study.Study // only its domain, faces, and openings
+	forceFaces []string    // sorted face keys whose CAD axes are needed by ForceGroups
 }
 
 // reading is what Flow knows about the geometry of one study. After a reading that failed, it
@@ -39,6 +40,7 @@ type reading struct {
 	of          basis
 	fingerprint string
 	faces       map[string]bool // the keys of the body
+	faceAxes    map[string]domain.Axis
 	diameterM   map[study.PatchID]float64
 	areaM2      map[study.PatchID]float64
 	lids        map[study.PatchID]domain.Face
@@ -52,7 +54,7 @@ func (b *openBook) basisOf(e studybook.Entry) basis {
 	return basis{change: b.change, bodyKey: e.BodyKey, shape: study.Study{
 		Domain: e.Study.Domain, Faces: slices.Clone(e.Study.Faces), NextFace: e.Study.NextFace,
 		Openings: slices.Clone(e.Study.Openings), NextLid: e.Study.NextLid,
-	}}
+	}, forceFaces: forceFaceKeys(e)}
 }
 
 // partChanged starts the pause again.
@@ -144,13 +146,19 @@ func (b *openBook) isFor(id string, of basis) bool {
 // front at the end makes the reading worthless.
 func readGeometry(link hostlink.Link, document uint64, of basis) (got reading, inFront bool, err error) {
 	snap, readErr := readShape(link, of)
+	var axes map[string]domain.Axis
+	if readErr == nil && len(snap.Faces) > 0 && len(of.forceFaces) > 0 {
+		axes, readErr = link.ReadFaceAxes(of.bodyKey, of.forceFaces)
+	}
 	if inFront, err = isInFront(link, document); err != nil || !inFront {
 		return reading{of: of}, false, err
 	}
 	if readErr != nil || len(snap.Faces) == 0 {
 		return reading{of: of}, true, readErr
 	}
-	return readingOf(of, snap), true, nil
+	got = readingOf(of, snap)
+	got.faceAxes = axes
+	return got, true, nil
 }
 
 func isInFront(link hostlink.Link, document uint64) (bool, error) {
@@ -359,8 +367,8 @@ func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.Op
 		return shown
 	}
 	if lid, hasLid := r.lids[patch]; hasLid {
-		_, outward := domain.LidAxis(lid)
-		shown.Normal = outward
+		center, outward := domain.LidAxis(lid)
+		shown.Origin, shown.Normal = center, outward
 	}
 	if r.diameterM[patch] == 0 {
 		return shown
@@ -369,4 +377,23 @@ func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.Op
 	shown.Reynolds, shown.Known = e.Study.OpeningReynolds(patch, shown.DiameterM, r.areaM2[patch])
 	shown.SpeedMS = shown.Reynolds * e.Study.Fluid.KinematicViscosityM2S / shown.DiameterM
 	return shown
+}
+
+func (b *openBook) faceAxesFor(e studybook.Entry) map[study.PatchID]domain.Axis {
+	r, known := b.readingFor(e)
+	if !known || len(r.faceAxes) == 0 {
+		return nil
+	}
+	var axes map[study.PatchID]domain.Axis
+	for _, f := range e.Study.Faces {
+		ax, ok := r.faceAxes[f.FaceKey]
+		if !ok {
+			continue
+		}
+		if axes == nil {
+			axes = map[study.PatchID]domain.Axis{}
+		}
+		axes[f.Patch] = ax
+	}
+	return axes
 }

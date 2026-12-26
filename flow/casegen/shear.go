@@ -26,12 +26,16 @@ const (
 //	step := casegen.SampleStep(request, req.Fields)
 func SampleStep(request File, fields []string) Step {
 	if needsShear(fields) {
-		return Step{
-			Program: "simpleFoam",
-			Args:    []string{"-postProcess", "-dict", request.Path, "-fields", "(" + FieldPressure + " " + FieldVelocity + " phi)", "-latestTime"},
-		}
+		return solverPostProcess(request)
 	}
 	return PostProcess(request)
+}
+
+func solverPostProcess(request File) Step {
+	return Step{
+		Program: "simpleFoam",
+		Args:    []string{"-postProcess", "-dict", request.Path, "-fields", "(" + FieldPressure + " " + FieldVelocity + " phi)", "-latestTime"},
+	}
 }
 
 // ShearStressPa changes a kinematic wall shear stress from m²/s² into Pa.

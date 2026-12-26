@@ -116,6 +116,8 @@ func (s *Session) picked(e wire.ViewportPickedEvent) func() {
 		return s.studio.request(failedStream, func() error { return s.studio.streamPicked(e) })
 	case panels.ProbeTaskPanel:
 		return s.studio.request(failedProbe, func() error { return s.studio.probePicked(e) })
+	case panels.ForceTaskPanel:
+		return s.studio.request(failedForce, func() error { return s.studio.forcePicked(e) })
 	}
 	return nil
 }
@@ -128,6 +130,8 @@ func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
 		return s.studio.request(failedStream, func() error { return s.studio.streamPanelClosed(e.Accepted) })
 	case panels.ProbeTaskPanel:
 		return s.studio.request(failedProbe, func() error { return s.studio.probePanelClosed(e.Accepted) })
+	case panels.ForceTaskPanel:
+		return s.studio.request(failedForce, func() error { return s.studio.forcePanelClosed(e.Accepted) })
 	}
 	return nil
 }

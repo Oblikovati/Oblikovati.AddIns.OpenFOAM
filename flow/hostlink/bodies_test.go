@@ -290,6 +290,24 @@ func TestReadShapeHasTheSameFingerprint(t *testing.T) {
 	}
 }
 
+func TestReadFaceAxes(t *testing.T) {
+	desk, _ := pipeDesk()
+	link := hostlink.New(desk)
+	if axes, err := link.ReadFaceAxes("pipe", nil); err != nil || len(axes) != 0 {
+		t.Fatalf("empty keys: got %v, %v", axes, err)
+	}
+	axes, err := link.ReadFaceAxes("pipe", []string{"bore", "end-0", "missing", "bore"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(axes) != 1 {
+		t.Fatalf("got %d axes %+v, want only bore", len(axes), axes)
+	}
+	if ax := axes["bore"]; !isNear(ax.Origin[0], 0.02) || ax.Direction != (domain.Point{1, 0, 0}) {
+		t.Errorf("got bore axis %+v, want origin X=0.02 m along +X", ax)
+	}
+}
+
 // toleranceLog keeps the tolerance of each request for facets, in centimetres.
 type toleranceLog struct {
 	client.Caller

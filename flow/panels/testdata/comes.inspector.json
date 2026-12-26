@@ -107,6 +107,12 @@
      "commandId": "Flow.AddProbe"
     },
     {
+     "kind": 1,
+     "id": "addForce",
+     "text": "Add force",
+     "commandId": "Flow.AddForce"
+    },
+    {
      "kind": 14,
      "id": "values",
      "tableColumns": [

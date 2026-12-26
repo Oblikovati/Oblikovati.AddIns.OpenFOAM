@@ -18,7 +18,7 @@ import (
 )
 
 // flowCommands is the number of the commands of Flow.
-const flowCommands = 19
+const flowCommands = 20
 
 func TestStartRegistersOnlyTheMissingCommands(t *testing.T) {
 	desk := hosttest.NewDesk()

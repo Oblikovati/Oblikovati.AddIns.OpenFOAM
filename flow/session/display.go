@@ -35,6 +35,7 @@ type display struct {
 	sample       *viewJob // goes on, or nil
 	picture      *resultPicture
 	cache        map[sampleKey]cachedSample
+	forces       map[string]cachedForce
 	cacheRun     studybook.RunSummary
 	runStudy     study.Study
 	surfaceCellM float64
@@ -101,7 +102,10 @@ func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
 		return nil
 	}
 	if s.display != nil && s.display.key == r.key {
-		s.display.cache = nil // the new run replaced the case folder
+		s.display.cache, s.display.forces = nil, nil // the new run replaced the case folder
+	}
+	if b, open := s.books[r.key.document]; open {
+		delete(b.forceCache, r.key.study)
 	}
 	return s.planAndStart(r.key, studybook.Summarize(report, r.entry.Study), r.entry.Study, entry.Views, r.program, false)
 }
@@ -124,14 +128,17 @@ func (s *studio) planAndStart(key runKey, run studybook.RunSummary, of study.Stu
 	}
 	d := s.display
 	carry := d.carryFor(run)
+	forceCarry := s.forceCarryFor(key, run)
 	targets, missing := planTargets(views, of)
 	toSample := uncachedTargets(combinedTargets(targets, planProbeTargets(views)), carry)
-	if len(toSample) == 0 {
-		return s.applyFromCache(d, run, of, views, targets, carry, missing)
+	forcesToSample := uncachedForces(views.Forces, forceCarry)
+	if len(toSample) == 0 && len(forcesToSample) == 0 {
+		return s.applyFromCache(d, run, of, views, targets, carry, forceCarry, missing)
 	}
 	job := &viewJob{
 		key: key, run: run, views: cloneViews(views), targets: targets,
-		toSample: toSample, carry: carry, missing: missing, program: program, asked: asked,
+		toSample: toSample, carry: carry, forcesToSample: forcesToSample, forceCarry: forceCarry,
+		missing: missing, program: program, asked: asked,
 	}
 	return s.startSample(job, of)
 }
@@ -153,24 +160,34 @@ func uncachedTargets(targets []viewTarget, cache map[sampleKey]cachedSample) []v
 	return needed
 }
 
-func (s *studio) applyFromCache(d *display, run studybook.RunSummary, of study.Study, views studybook.Views, targets []viewTarget, cache map[sampleKey]cachedSample, missing map[string]string) error {
+func (s *studio) applyFromCache(d *display, run studybook.RunSummary, of study.Study, views studybook.Views, targets []viewTarget, cache map[sampleKey]cachedSample, forces map[string]cachedForce, missing map[string]string) error {
 	d.endSample()
 	pic, err := buildPicture(run, of, views.EffectiveQuantity(), targets, cache)
 	if err != nil {
 		return err
 	}
 	probeValues, probeMissing := evaluateProbes(views.Probes, run, of, cache, d.surfaceCellM)
-	if len(probeMissing) > 0 {
-		if missing == nil {
-			missing = map[string]string{}
-		}
-		maps.Copy(missing, probeMissing)
-	}
-	d.picture, d.views, d.missing = pic, cloneViews(views), missing
+	forceValues := evaluateForces(views.Forces, run, of, forces)
+	d.picture, d.views, d.missing = pic, cloneViews(views), mergeMissing(missing, probeMissing)
 	if d.cache == nil {
 		d.cache, d.cacheRun, d.runStudy = cache, run, of
 	}
-	return s.storeProbeValues(d.key, run, probeValues)
+	if len(forces) > 0 {
+		d.forces = forces
+		s.keepForceCache(d.key, run, of, forces)
+	}
+	return s.storeViewValues(d.key, run, probeValues, forceValues)
+}
+
+func mergeMissing(base, extra map[string]string) map[string]string {
+	if len(extra) == 0 {
+		return base
+	}
+	if base == nil {
+		base = map[string]string{}
+	}
+	maps.Copy(base, extra)
+	return base
 }
 
 // startSample returns at once. The sample ends also when the session ends, and the shutdown
@@ -226,11 +243,12 @@ func (s *studio) acceptSample(j *viewJob, made jobResult, err error) error {
 	if j.pendingStream != nil {
 		return s.applyPendingStream(j, made)
 	}
-	s.display.picture, s.display.cache = made.picture, made.cache
+	s.display.picture, s.display.cache, s.display.forces = made.picture, made.cache, made.forces
 	s.display.cacheRun, s.display.runStudy = j.run, j.study
 	s.display.surfaceCellM = made.surfaceCellM
 	s.display.views, s.display.missing = j.views, made.missing
-	return s.storeProbeValues(j.key, j.run, made.probeValues)
+	s.keepForceCache(j.key, j.run, j.study, made.forces)
+	return s.storeViewValues(j.key, j.run, made.probeValues, made.forceValues)
 }
 
 // endSample is also for a new run of the study, which needs the case folder.
@@ -302,8 +320,10 @@ func (s *studio) tryRefreshDisplay(b *openBook, entry studybook.Entry) error {
 	of := d.studyFor(entry)
 	targets, missing := planTargets(entry.Views, of)
 	carry := d.carryFor(*last)
-	if len(uncachedTargets(combinedTargets(targets, planProbeTargets(entry.Views)), carry)) == 0 {
-		return s.applyFromCache(d, *last, of, entry.Views, targets, carry, missing)
+	forceCarry := s.forceCarryFor(d.key, *last)
+	if len(uncachedTargets(combinedTargets(targets, planProbeTargets(entry.Views)), carry)) == 0 &&
+		len(uncachedForces(entry.Views.Forces, forceCarry)) == 0 {
+		return s.applyFromCache(d, *last, of, entry.Views, targets, carry, forceCarry, missing)
 	}
 	program, reason := s.programs.toRun()
 	if reason != "" {

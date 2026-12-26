@@ -113,6 +113,13 @@
      "text": "Read a value",
      "commandId": "Flow.AddProbe",
      "enabled": false
+    },
+    {
+     "kind": 1,
+     "id": "addForce",
+     "text": "Add force",
+     "commandId": "Flow.AddForce",
+     "enabled": false
     }
    ]
   },

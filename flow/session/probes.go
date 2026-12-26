@@ -50,7 +50,7 @@ func (s *studio) addProbe() error {
 	if s.display == nil || s.display.key != b.keyOf(entry.Study.ID) || s.display.cache == nil {
 		return s.bench.say(sayNeedResultsForProbe)
 	}
-	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool())
+	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 	t := &probeTool{book: b, study: entry.Study.ID}
 	s.probe = t
 	if err := errors.Join(endErr, s.show(), s.beginProbePick(t)); err != nil {
@@ -266,7 +266,7 @@ func (s *studio) fillCachedProbeValues(b *openBook, entry *studybook.Entry) {
 	}
 	vals, _ := evaluateProbes(entry.Views.Probes, *entry.Run, d.studyFor(*entry), d.cache, d.surfaceCellM)
 	if len(vals) > 0 {
-		entry.Run.ViewValues = replaceProbeValues(entry.Run.ViewValues, vals)
+		entry.Run.ViewValues = replacePrefixValues(entry.Run.ViewValues, "probe.", vals)
 	}
 }
 

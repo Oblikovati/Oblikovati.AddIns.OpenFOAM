@@ -42,7 +42,7 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	}
 	if rows := valueRows(e, f, names.openings); len(rows) != 0 {
 		controls = append(controls, wire.PanelControlSpec{
-			Kind: types.PanelTable, ID: "values", TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
+			Kind: types.PanelTable, ID: ControlValues, TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
 		})
 	}
 	return append(controls, warningList(e.Run.Warnings, names)...)
@@ -167,8 +167,23 @@ func valueName(v pipeline.ReportedValue, names map[study.PatchID]string, views s
 		return "Out, " + opening
 	case "probe":
 		return probeTableName(rest, views.Probes)
+	case "force":
+		return forceTableName(rest, views.Forces)
 	}
 	return v.Name
+}
+
+func valueDefinitionControl(e studybook.Entry, selectedKey string) (wire.PanelControlSpec, bool) {
+	if e.Run == nil || selectedKey == "" {
+		return wire.PanelControlSpec{}, false
+	}
+	combined := slices.Concat(e.Run.Values, e.Run.ViewValues)
+	i := slices.IndexFunc(combined, func(v pipeline.ReportedValue) bool { return v.Name == selectedKey })
+	if i < 0 || combined[i].Definition == "" {
+		return wire.PanelControlSpec{}, false
+	}
+	names := userNames{e.Study, openingNames(openingsOf(e.Study))}
+	return client.PanelLabel("valueDefinition", engineSentence(combined[i].Definition, names)), true
 }
 
 // CauseRow gives the row of the tree where the user can repair the fault of the last run. It is

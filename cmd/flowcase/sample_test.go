@@ -219,3 +219,22 @@ func TestSampleTellsOfLinesThatCanBeCut(t *testing.T) {
 	b.replaceSamples(t, "sets/*/87/track0.vtp", flowtest.LongTrackFile(6780))
 	b.expect(t, 0, `"warnings":["streamlines \"jet\": 1 of 2 lines`, "warning: streamlines", "sample", b.study, "-streamlines", jetLines)
 }
+
+func TestSampleTakesForceGroups(t *testing.T) {
+	b := newSolvedBench(t)
+	b.expect(t, 0, `"outcome":"Complete"`, "", "sample", b.study, "-force", "bore:F0001", "-force", "all")
+	var got sampleResult
+	if err := json.Unmarshal(b.stdout.Bytes(), &got); err != nil || len(got.Forces) != 2 {
+		t.Fatalf("got %s and err %v, want 2 forces", b.stdout.String(), err)
+	}
+	if got.Forces[0].Name != "bore" || math.Abs(got.Forces[0].Total.ForceN[0]-flowtest.PipeForceX) > 1e-12 ||
+		math.Abs(got.Forces[0].Viscous.ForceN[0]-flowtest.PipeForceViscousX) > 1e-12 {
+		t.Errorf("got bore force %+v, want axial force %g / viscous %g", got.Forces[0], flowtest.PipeForceX, flowtest.PipeForceViscousX)
+	}
+	if got.Forces[1].Name != "all" {
+		t.Errorf("got second force %+v, want all", got.Forces[1])
+	}
+	b.expect(t, 2, "", "NAME[:PATCH,PATCH,...]", "sample", b.study, "-force", "bore:")
+	b.expect(t, 2, "", "NAME[:PATCH,PATCH,...]", "sample", b.study, "-force", "bore:F0001:extra")
+	b.expect(t, 2, `"error":`, "F0002", "sample", b.study, "-force", "outer:F0002")
+}

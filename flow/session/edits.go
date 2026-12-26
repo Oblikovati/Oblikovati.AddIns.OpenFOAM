@@ -52,6 +52,10 @@ func (s *studio) edited(control, text string) error {
 		s.programs.choose(text)
 		return errors.Join(s.flush(), s.show())
 	}
+	if control == panels.ControlValues {
+		b.selectedValue = text
+		return errors.Join(s.flush(), s.show())
+	}
 	entry, found := b.book.Find(b.selected)
 	if !found {
 		return nil
@@ -72,11 +76,14 @@ func (s *studio) choice(b *openBook, entry *studybook.Entry, control, text strin
 	if !found {
 		return nil
 	}
-	changed, err := panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text, Openings: b.openingViews(*entry)}, *entry, b.bodies)
+	changed, err := panels.Apply(panels.Edit{
+		StudyID: id, Control: control, Text: text, Openings: b.openingViews(*entry), FaceAxes: b.faceAxesFor(*entry),
+	}, *entry, b.bodies)
 	if err != nil {
 		return errors.Join(err, s.show())
 	}
 	*entry = changed
+	s.reprojectCachedForces(b, entry)
 	for _, one := range replacedControls(control) {
 		delete(b.texts[id], one)
 	}
@@ -110,7 +117,9 @@ func (s *studio) key(b *openBook, entry *studybook.Entry, control, text string) 
 	s.waitForMore(s.typing)
 	b.keepText(id, control, text)
 	// The error is not for the status bar. The view shows it at the control.
-	*entry, _ = panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text, Openings: b.openingViews(s.typing.before)}, s.typing.before, b.bodies)
+	*entry, _ = panels.Apply(panels.Edit{
+		StudyID: id, Control: control, Text: text, Openings: b.openingViews(s.typing.before), FaceAxes: b.faceAxesFor(s.typing.before),
+	}, s.typing.before, b.bodies)
 	return nil
 }
 
@@ -200,9 +209,9 @@ func (b *openBook) forgetViewTexts(studyID, viewID string) {
 // user must correct.
 func (b *openBook) sortTexts(e studybook.Entry) (typed, drafts map[string]string) {
 	typed, drafts = map[string]string{}, map[string]string{}
-	openings := b.openingViews(e)
+	openings, axes := b.openingViews(e), b.faceAxesFor(e)
 	for control, text := range b.texts[e.Study.ID] {
-		if _, err := panels.Apply(panels.Edit{StudyID: e.Study.ID, Control: control, Text: text, Openings: openings}, e, b.bodies); err != nil {
+		if _, err := panels.Apply(panels.Edit{StudyID: e.Study.ID, Control: control, Text: text, Openings: openings, FaceAxes: axes}, e, b.bodies); err != nil {
 			drafts[control] = text
 			continue
 		}

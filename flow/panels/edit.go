@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/fluids"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
@@ -24,11 +25,12 @@ const (
 // LongestName is the number of letters that the name of a study can have.
 const LongestName = 80
 
-// Edit is one change of a control. Text is what the user typed or selected. Openings supplies
-// opening names and normals when editing a section's direction.
+// Edit is one change of a control. Text is what the user typed or selected. Openings and
+// FaceAxes supply opening and round-face axes when editing a section or force group.
 type Edit struct {
 	StudyID, Control, Text string
 	Openings               []OpeningView
+	FaceAxes               map[study.PatchID]domain.Axis
 }
 
 // editFields changes one entry for each control that names no condition.
@@ -59,21 +61,27 @@ var conditionEdits = map[string]func(c *study.Condition, text string) error{
 //
 //	changed, err := panels.Apply(panels.Edit{Control: "cells", Text: "16"}, entry, bodies)
 func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry, error) {
-	changed := entry
-	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
-	changed.Views.Sections = slices.Clone(entry.Views.Sections)
-	changed.Views.Probes = slices.Clone(entry.Views.Probes)
-	if len(entry.Views.Streams) > 0 {
-		changed.Views.Streams = make([]studybook.Stream, len(entry.Views.Streams))
-		for i, s := range entry.Views.Streams {
-			s.PointsM = slices.Clone(s.PointsM)
-			changed.Views.Streams[i] = s
-		}
-	}
+	changed := cloneEntry(entry)
 	if err := apply(e, &changed, bodies); err != nil {
 		return entry, err
 	}
 	return changed, nil
+}
+
+func cloneEntry(entry studybook.Entry) studybook.Entry {
+	changed := entry
+	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed.Views.Sections = slices.Clone(entry.Views.Sections)
+	changed.Views.Probes = slices.Clone(entry.Views.Probes)
+	changed.Views.Streams = slices.Clone(entry.Views.Streams)
+	for i := range changed.Views.Streams {
+		changed.Views.Streams[i].PointsM = slices.Clone(changed.Views.Streams[i].PointsM)
+	}
+	changed.Views.Forces = slices.Clone(entry.Views.Forces)
+	for i := range changed.Views.Forces {
+		changed.Views.Forces[i].Walls = slices.Clone(changed.Views.Forces[i].Walls)
+	}
+	return changed
 }
 
 // IsTyped tells if the user types the text of a control. The text can then be incomplete. The
@@ -126,7 +134,10 @@ func editView(entry *studybook.Entry, e Edit) (bool, error) {
 	if handled, err := editStream(entry, e); handled {
 		return true, err
 	}
-	return editProbe(entry, e)
+	if handled, err := editProbe(entry, e); handled {
+		return true, err
+	}
+	return editForce(entry, e)
 }
 
 func editName(entry *studybook.Entry, text string) error {
