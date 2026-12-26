@@ -128,7 +128,7 @@ The `Makefile` sets `GOWORK=off` and `CGO_ENABLED=0`. Use the same values for `g
 - **Decisions** → [`docs/adr/`](docs/adr/)
 - **Releases** → [`RELEASING.md`](RELEASING.md)
 - **Order of the work** → [`docs/superpowers/plans/2026-12-24-roadmap.md`](docs/superpowers/plans/2026-12-24-roadmap.md)
-- **Current plan** → [`docs/superpowers/plans/2026-12-26-flow-results.md`](docs/superpowers/plans/2026-12-26-flow-results.md) (plan 2b, complete). Next is plan 2c (not written yet)
+- **Current plan** → [`docs/superpowers/plans/2026-12-26-flow-control.md`](docs/superpowers/plans/2026-12-26-flow-control.md) (plan 2c, in progress). Plan 2b is complete; next is plan 2d (not written yet)
 - **State of the host and its gaps** → [F12.3](docs/features/12-host-integration-and-verification.md#f123--host-prerequisites)
 
 ## Code style
