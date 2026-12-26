@@ -8,8 +8,8 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 - **The study is the source.** The case is a deterministic output. Never read a case back into a study (ADR-0004).
 - **One region for each CAD face.** Use face keys and patch IDs. Never match a face by position or normal (ADR-0006).
 - **Evidence gives the outcome.** An exit code of 0 proves nothing. Each number carries its outcome (ADR-0009).
-- **The host thread is free.** Host exports return at once. Do host calls, file work, and process work on workers in a wait group.
-- **A panic never leaves Flow.** Start each goroutine through `flow/guard`, and run each function that the host calls in it. A panic would end the desktop with the unsaved work of the user.
+- **The host thread is free.** Host exports return at once. Do host calls, file work, and process work on workers in a wait group. One exception: `ObkAddInDeactivate` waits for the end of each worker, because the ABI wants it ("stop the add-in and join its goroutines") and a solver must not stay. Give each wait of a worker a limit after the cancel. The sum of the limits is 5 min 20 s, in the comment of `Session.Shutdown`.
+- **A panic never leaves Flow.** Start each goroutine through `flow/guard`, and run each function that the host calls in it, also one that only gives a constant (a test in `boundary` finds an export without it). A panic would end the desktop with the unsaved work of the user.
 - **Only `oblikovati.org/api` and the standard library.** Use `api/client` for each host call. A missing host function starts in `../Oblikovati.API`.
 - **No text from outside becomes a program.** Start programs with an argument list from the permitted list. Refuse dynamic dictionary code (ADR-0005).
 - **License:** GPL-3.0-or-later. Do not copy code from the GPL-2.0-only Elmer and CalculiX add-ins without the permission of the owner (ADR-0002).
@@ -39,7 +39,7 @@ Communicate with the user in **ASD-STE100 Simplified Technical English** at all 
 | `flow/session` | mailbox, state of the workbench, studies of the open documents, edits, the check of each result against the part, the queue of the runs and their results, new openings by a pick, marks in the view, the pressure on the walls with its samples, events of the host, start and shutdown |
 | the root | library for the desktop (`export.go`, `hostcaller.go`, cgo) and module for the browser (`export_wasm.go`). The logic is in `lifecycle.go` and `browser.go`, which need no cgo |
 | `cmd/flowcase` | command line: runtimes, check, export, run, sample |
-| `boundary` | tests that the module imports only the standard library and itself, that only the host packages import `oblikovati.org/api`, and that the workflow files hold the rules of security |
+| `boundary` | tests that the module imports only the standard library and itself, that only the host packages import `oblikovati.org/api`, that each goroutine and each function for the host has a guard, and that the workflow files hold the rules of security |
 | `tools/build` | the tasks of the checks and of a release: `go run ./tools/build help` |
 | `tools/build/program` | the only start of programs in the build, with an argument list. `programtest` has its fake |
 | `tools/build/platform` | the six platforms of a release, and the runner of GitHub for each |

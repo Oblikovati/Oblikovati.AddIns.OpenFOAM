@@ -102,6 +102,33 @@ func TestShutdownEndsTheRun(t *testing.T) {
 	}, pipeEntry(), named(pipeEntry(), "S2", "Second"))
 }
 
+// slowestEnd is the longest time from the kill of a program to the end of its run: 10 s for each of
+// the client of the stop, the command that kills the container and its client, the processes, and
+// the command that removes the container and its client.
+const slowestEnd = 60 * time.Second
+
+// The host waits in the deactivation, so each part of the end has a limit. In this run no program
+// obeys, and the solver has 2 ranks: 105 s for the solver and 195 s for the last result.
+func TestShutdownEndsAlsoWithoutAnAnswerOfTheSolver(t *testing.T) {
+	solving(t, func(b solverBench) {
+		b.change("simpleFoam", func(s *flowtest.Script) {
+			s.UntilCancel, s.BeforeEnd = true, func(string) { time.Sleep(45*time.Second + slowestEnd) }
+		})
+		b.change("reconstructPar", func(s *flowtest.Script) {
+			s.UntilCancel, s.BeforeEnd = true, func(string) { time.Sleep(15*time.Second + slowestEnd) }
+		})
+		b.press("Flow.Solve")
+		begin := time.Now()
+		b.flow.Shutdown()
+		if waited := time.Since(begin); waited != 5*time.Minute {
+			t.Errorf("got a shutdown of %v, want 5 minutes as in its comment", waited)
+		}
+		if events := b.runner.Events(); !strings.Contains(events[len(events)-1], "end reconstructPar") {
+			t.Errorf("got the events %q, want the end of the last program", events)
+		}
+	})
+}
+
 func TestNoRuntimeKeepsSetupAvailable(t *testing.T) {
 	inTime(t, func(b bench) {
 		b.command("Flow.Solve")

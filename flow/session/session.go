@@ -131,9 +131,20 @@ func (s *Session) tellFailure() {
 	}
 }
 
-// Shutdown ends all work and then removes each surface of Flow from the desktop. It waits
-// without a limit for the workers, because a solver must not stay. It waits only a limited
-// time for the host: the host calls it on the thread that all add-ins share.
+// Shutdown ends all work and then removes each surface of Flow from the desktop. The ABI asks for
+// this wait: "stop the add-in and join its goroutines" (oblikovati_addin.h). The host waits on the
+// thread that all add-ins share, but a solver must not stay, so the wait is for the end of each
+// worker. Each step has a limit after the cancel:
+//
+//   - The solver: 30 s to write its result, 15 s after the end signal, and 60 s for the kill of
+//     its container and its processes.
+//   - The join of the last result of the ranks: 2 min, 15 s, and 60 s.
+//   - The other workers go at the same time and need less: a search for programs or a sample at
+//     most 75 s, and an answer of the host 20 s.
+//   - The surfaces: 20 s for the host.
+//
+// The sum is 5 min 20 s, when no program obeys. Usually a run ends in some seconds. Only a disk
+// that does not answer has no limit, because the system gives none.
 //
 //	flow.Shutdown()
 func (s *Session) Shutdown() {
