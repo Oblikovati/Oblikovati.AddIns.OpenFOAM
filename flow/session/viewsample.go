@@ -32,9 +32,11 @@ type viewJob struct {
 }
 
 type jobResult struct {
-	cache   map[sampleKey]cachedSample
-	missing map[string]string
-	picture *resultPicture
+	cache        map[sampleKey]cachedSample
+	missing      map[string]string
+	picture      *resultPicture
+	surfaceCellM float64
+	probeValues  []pipeline.ReportedValue
 }
 
 // take runs outside the mailbox goroutine and samples every needed view sequentially.
@@ -43,26 +45,35 @@ func (j *viewJob) take(ctx context.Context, deps Deps) (jobResult, error) {
 	if err != nil {
 		return jobResult{}, err
 	}
-	engine := pipeline.Engine{Runtime: j.program, Window: deps.Window, Runner: deps.Runner, Store: store}
-	cache := maps.Clone(j.carry)
-	if cache == nil {
-		cache = map[sampleKey]cachedSample{}
-	}
-	missing := maps.Clone(j.missing)
-	if missing == nil {
-		missing = map[string]string{}
-	}
-	if err := j.sampleAll(ctx, engine, deps.StoreRoot, cache, missing); err != nil {
+	report, err := j.readRunReport(deps.StoreRoot)
+	if err != nil {
 		return jobResult{}, err
 	}
-	present := keepPresent(j.targets, cache)
-	pic, err := buildPicture(j.run, j.study, j.views.EffectiveQuantity(), present, cache)
-	return jobResult{cache: cache, missing: missing, picture: pic}, err
+	engine := pipeline.Engine{Runtime: j.program, Window: deps.Window, Runner: deps.Runner, Store: store}
+	cache, missing := cloneJobState(j.carry, j.missing)
+	if err := j.sampleAll(ctx, engine, deps.StoreRoot, report.SurfaceCellM, cache, missing); err != nil {
+		return jobResult{}, err
+	}
+	probeValues, probeMissing := evaluateProbes(j.views.Probes, j.run, j.study, cache, report.SurfaceCellM)
+	maps.Copy(missing, probeMissing)
+	pic, err := buildPicture(j.run, j.study, j.views.EffectiveQuantity(), keepPresent(j.targets, cache), cache)
+	return jobResult{cache: cache, missing: missing, picture: pic, surfaceCellM: report.SurfaceCellM, probeValues: probeValues}, err
 }
 
-func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRoot func() (string, error), cache map[sampleKey]cachedSample, missing map[string]string) error {
+func cloneJobState(carry map[sampleKey]cachedSample, missing map[string]string) (map[sampleKey]cachedSample, map[string]string) {
+	c, m := maps.Clone(carry), maps.Clone(missing)
+	if c == nil {
+		c = map[sampleKey]cachedSample{}
+	}
+	if m == nil {
+		m = map[string]string{}
+	}
+	return c, m
+}
+
+func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRoot func() (string, error), surfaceCellM float64, cache map[sampleKey]cachedSample, missing map[string]string) error {
 	for _, target := range j.toSample {
-		sample, err := j.sampleOne(ctx, engine, storeRoot, target)
+		sample, err := j.sampleOne(ctx, engine, storeRoot, surfaceCellM, target)
 		if err == nil {
 			cache[target.key()] = sample
 			continue
@@ -70,15 +81,22 @@ func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRo
 		if target.kind == viewWalls || ctx.Err() != nil {
 			return err
 		}
-		if runErr := j.isOfThisRun(storeRoot); runErr != nil {
+		if _, runErr := j.readRunReport(storeRoot); runErr != nil {
 			return runErr
 		}
 		if refusal := j.provisionalRefusal(target.id, err); refusal != nil {
 			return refusal
 		}
-		missing[target.id] = err.Error()
+		missing[target.id] = missingMessage(target.kind, err)
 	}
 	return nil
+}
+
+func missingMessage(kind viewKind, err error) string {
+	if kind == viewProbe {
+		return sayProbeNotInFluid
+	}
+	return err.Error()
 }
 
 func (j *viewJob) provisionalRefusal(targetID string, err error) error {
@@ -91,10 +109,10 @@ func (j *viewJob) provisionalRefusal(targetID string, err error) error {
 	return nil
 }
 
-func (j *viewJob) sampleOne(ctx context.Context, engine pipeline.Engine, storeRoot func() (string, error), target viewTarget) (cachedSample, error) {
-	samples, err := engine.TakeSamples(ctx, j.study, target.request())
+func (j *viewJob) sampleOne(ctx context.Context, engine pipeline.Engine, storeRoot func() (string, error), surfaceCellM float64, target viewTarget) (cachedSample, error) {
+	samples, err := engine.TakeSamples(ctx, j.study, target.request(surfaceCellM))
 	if err == nil {
-		err = j.isOfThisRun(storeRoot)
+		_, err = j.readRunReport(storeRoot)
 	}
 	if err != nil {
 		return cachedSample{}, err
@@ -103,18 +121,17 @@ func (j *viewJob) sampleOne(ctx context.Context, engine pipeline.Engine, storeRo
 	return cachedSample{target: target, shape: samples.Shapes[target.id], warnings: samples.Warnings}, nil
 }
 
-// isOfThisRun compares the part. The engine compares the study, but a copy of a document has a
-// study with the same ID, and the two have one case folder.
-func (j *viewJob) isOfThisRun(storeRoot func() (string, error)) error {
+// readRunReport verifies the case matches the last run and returns its report (with SurfaceCellM).
+func (j *viewJob) readRunReport(storeRoot func() (string, error)) (pipeline.Report, error) {
 	root, err := storeRoot()
 	if err != nil {
-		return err
+		return pipeline.Report{}, err
 	}
 	report, found, err := pipeline.LastReport(root, j.study.ID)
 	if err != nil || !found || report.Fingerprint != j.run.Fingerprint {
-		return pipeline.NotReadyError{Cause: errors.Join(errors.New("the case is not that of the last run, expected a case of the same part"), err)}
+		return pipeline.Report{}, pipeline.NotReadyError{Cause: errors.Join(errors.New("the case is not that of the last run, expected a case of the same part"), err)}
 	}
-	return nil
+	return report, nil
 }
 
 func keepPresent(targets []viewTarget, cache map[sampleKey]cachedSample) []viewTarget {

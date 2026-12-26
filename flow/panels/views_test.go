@@ -225,3 +225,82 @@ func TestStreamTaskPanelStates(t *testing.T) {
 		t.Errorf("two-point draft: got %+v", two)
 	}
 }
+
+func studyWithProbe() panels.StudyView {
+	s := studyWithViews()
+	s.Entry.Run.PressureUnit = "bar"
+	s.Entry.Views.Probes[0] = studybook.Probe{
+		ID: "V0003", Name: "Wall point", AtM: [3]float64{0.05, 0.005, 0}, OnWall: true,
+	}
+	s.Entry.Run.ViewValues = []pipeline.ReportedValue{
+		{Name: "probe.V0003.pressure", Unit: "Pa", Value: 101325, Outcome: pipeline.Complete},
+		{Name: "probe.V0003.speed", Unit: "m/s", Value: 0.004, Outcome: pipeline.Complete},
+		{Name: "probe.V0003.shear", Unit: "Pa", Value: 0.0016, Outcome: pipeline.Complete},
+	}
+	return s
+}
+
+func TestProbePanelAndResultsLabels(t *testing.T) {
+	v := viewOf(studyWithProbe())
+	v.Row = panels.ViewRow("S1", "V0003")
+	controls := panels.Inspector(v).Controls
+
+	if c := controlOf(t, controls, "addProbe"); c.CommandID != panels.CommandAddProbe || c.Text != "Read a value" {
+		t.Errorf("got addProbe button %+v", c)
+	}
+	for id, want := range map[string]string{
+		panels.ProbeNameControl("V0003"): "Wall point",
+		"probePlace.V0003":               "Wall",
+		"probeValue.V0003.shear":         "0.0016 Pa",
+	} {
+		c := controlOf(t, controls, id)
+		if c.Value != want && c.Text != want {
+			t.Errorf("%s: got %+v, want %q", id, c, want)
+		}
+	}
+	gotRows := map[string][]string{}
+	for _, row := range controlOf(t, controls, "values").TableRows {
+		gotRows[row.Key] = row.Cells
+	}
+	if want := []string{"Wall point, shear", "0.0016 Pa", "Complete"}; !slices.Equal(gotRows["probe.V0003.shear"], want) {
+		t.Errorf("got shear row %q, want %q", gotRows["probe.V0003.shear"], want)
+	}
+	if want := []string{"Wall point, U", "0.004 m/s", "Complete"}; !slices.Equal(gotRows["probe.V0003.speed"], want) {
+		t.Errorf("got speed row %q, want %q", gotRows["probe.V0003.speed"], want)
+	}
+}
+
+func TestProbeEdits(t *testing.T) {
+	entry := studyWithProbe().Entry
+	changed, err := panels.Apply(panels.Edit{Control: panels.ProbeNameControl("V0003"), Text: "Bore mid"}, entry, twoBodies)
+	if err != nil || changed.Views.Probes[0].Name != "Bore mid" {
+		t.Fatalf("rename probe: got %+v, %v", changed.Views.Probes[0], err)
+	}
+	if _, err := panels.Apply(panels.Edit{Control: panels.ProbeNameControl("V0003"), Text: "   "}, entry, twoBodies); err == nil {
+		t.Error("blank probe name was accepted")
+	}
+	if !panels.IsTyped(panels.ProbeNameControl("V0003")) {
+		t.Error("ProbeNameControl is not typed")
+	}
+}
+
+func TestProbeTaskPanelStates(t *testing.T) {
+	empty := panels.ProbePanel(panels.ProbeDraft{Problem: "Click a result."})
+	if empty.ID != panels.ProbeTaskPanel || empty.OKLabel != "Keep" || !empty.OKDisabled {
+		t.Fatalf("empty probe panel: got %+v, want Keep disabled", empty)
+	}
+	filled := panels.ProbePanel(panels.ProbeDraft{
+		HasPoint: true, AtM: [3]float64{0.05, 0, 0}, DistanceM: 0.00025,
+		PressureUnit: "Pa", HasPressure: true, PressurePa: 0.0345,
+		HasSpeed: true, SpeedMS: 0.004, HasShear: true, ShearPa: 0.0016,
+	})
+	if filled.OKDisabled {
+		t.Error("filled probe panel disabled Keep")
+	}
+	if got := controlOf(t, filled.Controls, "speed").Text; got != "0.004 m/s" {
+		t.Errorf("got speed readout %q, want 0.004 m/s", got)
+	}
+	if got := controlOf(t, filled.Controls, "shear").Text; got != "0.0016 Pa" {
+		t.Errorf("got shear readout %q, want 0.0016 Pa", got)
+	}
+}

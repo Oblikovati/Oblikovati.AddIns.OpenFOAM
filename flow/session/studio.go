@@ -41,6 +41,7 @@ type studio struct {
 
 	opening    *openingTool   // nil when the user adds no opening
 	stream     *streamTool    // nil when the user places no streamline start
+	probe      *probeTool     // nil when the user reads no probe value
 	ownCancels map[string]int // per pick ID: picks that Flow ended whose events are on the way
 }
 
@@ -86,7 +87,7 @@ func (s *studio) leave() error {
 	}
 	s.front = nil
 	s.endDisplay()
-	return errors.Join(s.endOpening(), s.endStreamTool())
+	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -108,7 +109,7 @@ func (s *studio) show() error {
 	s.takeResults()
 	s.measure()
 	s.reviewDisplay()
-	return errors.Join(s.showOpening(), s.showStreamTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the

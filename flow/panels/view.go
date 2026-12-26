@@ -36,6 +36,7 @@ const (
 	CommandAddSection     = "Flow.AddSection"
 	CommandAddStreamlines = "Flow.AddStreamlines"
 	CommandAddStreamPoint = "Flow.AddStreamPoint"
+	CommandAddProbe       = "Flow.AddProbe"
 	CommandRemoveView     = "Flow.RemoveView"
 )
 

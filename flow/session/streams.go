@@ -75,7 +75,7 @@ func (s *studio) addStreamPoint() error {
 	if entry.Views.EffectiveQuantity() == studybook.Shear {
 		return s.bench.say(sayStreamOnShear)
 	}
-	endErr := errors.Join(s.endOpening(), s.endStreamTool())
+	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool())
 	t := &streamTool{book: b, study: entry.Study.ID}
 	s.stream = t
 	if err := errors.Join(endErr, s.show(), s.beginStreamPick(t)); err != nil {
@@ -85,29 +85,11 @@ func (s *studio) addStreamPoint() error {
 }
 
 func (s *studio) beginStreamPick(t *streamTool) error {
-	if t.picking {
-		return nil
-	}
-	_, err := s.bench.link.Client().Interaction().BeginPick(wire.BeginPickArgs{
-		PickID: panels.StreamTaskPanel, Prompt: sayPickSection, Accepts: []string{"clientGraphics"}, Multi: true,
-	})
-	t.picking = wasSent(err)
-	if err == nil {
-		s.bench.said = sayPickSection
-	}
-	return err
+	return s.beginGraphicPick(&t.picking, panels.StreamTaskPanel, sayPickSection)
 }
 
 func (s *studio) endStreamPick(t *streamTool) {
-	if !t.picking {
-		return
-	}
-	t.picking = false
-	if _, err := s.bench.link.Client().Interaction().CancelPick(panels.StreamTaskPanel); err != nil {
-		s.deps.Log.Warn("the pick of a section point did not end", "error", err)
-		return
-	}
-	s.noteCancel(panels.StreamTaskPanel)
+	s.endGraphicPick(&t.picking, panels.StreamTaskPanel, "the pick of a section point did not end")
 }
 
 func (s *studio) endStreamTool() error {

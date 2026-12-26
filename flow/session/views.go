@@ -30,6 +30,7 @@ const (
 	viewWalls viewKind = iota
 	viewSection
 	viewStream
+	viewProbe
 )
 
 type sampleKey struct {
@@ -43,6 +44,7 @@ type viewTarget struct {
 	shear   bool
 	section studybook.Section
 	stream  studybook.Stream
+	probe   studybook.Probe
 }
 
 type cachedSample struct {
@@ -58,27 +60,37 @@ func (t viewTarget) sameRequest(other viewTarget) bool {
 		t.section == other.section &&
 		t.stream.Opening == other.stream.Opening &&
 		t.stream.Count == other.stream.Count &&
-		slices.Equal(t.stream.PointsM, other.stream.PointsM)
+		slices.Equal(t.stream.PointsM, other.stream.PointsM) &&
+		t.probe.ID == other.probe.ID &&
+		t.probe.AtM == other.probe.AtM &&
+		t.probe.Normal == other.probe.Normal &&
+		t.probe.OnWall == other.probe.OnWall
 }
 
-func (t viewTarget) request() casegen.SampleRequest {
+func (t viewTarget) request(surfaceCellM float64) casegen.SampleRequest {
+	if t.kind == viewProbe {
+		return probePlaneRequest(t.probe, surfaceCellM)
+	}
 	fields := []string{casegen.FieldPressure, casegen.FieldVelocity}
 	if t.shear {
 		fields = []string{casegen.FieldShear}
 	}
 	switch t.kind {
 	case viewSection:
-		p := casegen.PlaneSample{
-			Name:   t.id,
-			Origin: domain.Point(t.section.AtM),
-			Normal: domain.Point(t.section.Normal),
-			SizeM:  t.section.SizeM,
-		}
-		return casegen.SampleRequest{Planes: []casegen.PlaneSample{p}, Fields: fields}
+		return casegen.SampleRequest{Planes: []casegen.PlaneSample{t.planeSample()}, Fields: fields}
 	case viewStream:
 		return casegen.SampleRequest{Streamlines: []casegen.StreamlineSample{streamRequest(t.id, t.stream)}, Fields: fields}
 	default:
 		return casegen.SampleRequest{Patches: []casegen.PatchSample{{Name: t.id}}, Fields: fields}
+	}
+}
+
+func (t viewTarget) planeSample() casegen.PlaneSample {
+	return casegen.PlaneSample{
+		Name:   t.id,
+		Origin: domain.Point(t.section.AtM),
+		Normal: domain.Point(t.section.Normal),
+		SizeM:  t.section.SizeM,
 	}
 }
 
@@ -152,6 +164,25 @@ func planTargets(views studybook.Views, of study.Study) (targets []viewTarget, m
 		}
 	}
 	return targets, missing
+}
+
+// combinedTargets appends extra targets (such as probe samples) without duplicating keys.
+func combinedTargets(visible, extra []viewTarget) []viewTarget {
+	if len(extra) == 0 {
+		return visible
+	}
+	seen := make(map[sampleKey]bool, len(visible))
+	combined := slices.Clone(visible)
+	for _, t := range visible {
+		seen[t.key()] = true
+	}
+	for _, t := range extra {
+		if !seen[t.key()] {
+			seen[t.key()] = true
+			combined = append(combined, t)
+		}
+	}
+	return combined
 }
 
 func cloneViews(v studybook.Views) studybook.Views {

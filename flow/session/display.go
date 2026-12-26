@@ -31,14 +31,15 @@ const (
 // caches samples of one run by view ID, and ends when the user looks at something else.
 // A new result replaces an old picture only when all its views are sampled (ADR-0010).
 type display struct {
-	key      runKey
-	sample   *viewJob // goes on, or nil
-	picture  *resultPicture
-	cache    map[sampleKey]cachedSample
-	cacheRun studybook.RunSummary
-	runStudy study.Study
-	views    studybook.Views
-	missing  map[string]string
+	key          runKey
+	sample       *viewJob // goes on, or nil
+	picture      *resultPicture
+	cache        map[sampleKey]cachedSample
+	cacheRun     studybook.RunSummary
+	runStudy     study.Study
+	surfaceCellM float64
+	views        studybook.Views
+	missing      map[string]string
 }
 
 // showPressure is the command of the user. A picture that is on its way comes only one time.
@@ -99,6 +100,9 @@ func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
 	if entry == nil || !report.Outcome.CanSample() {
 		return nil
 	}
+	if s.display != nil && s.display.key == r.key {
+		s.display.cache = nil // the new run replaced the case folder
+	}
 	return s.planAndStart(r.key, studybook.Summarize(report, r.entry.Study), r.entry.Study, entry.Views, r.program, false)
 }
 
@@ -121,7 +125,7 @@ func (s *studio) planAndStart(key runKey, run studybook.RunSummary, of study.Stu
 	d := s.display
 	carry := d.carryFor(run)
 	targets, missing := planTargets(views, of)
-	toSample := uncachedTargets(targets, carry)
+	toSample := uncachedTargets(combinedTargets(targets, planProbeTargets(views)), carry)
 	if len(toSample) == 0 {
 		return s.applyFromCache(d, run, of, views, targets, carry, missing)
 	}
@@ -155,11 +159,18 @@ func (s *studio) applyFromCache(d *display, run studybook.RunSummary, of study.S
 	if err != nil {
 		return err
 	}
+	probeValues, probeMissing := evaluateProbes(views.Probes, run, of, cache, d.surfaceCellM)
+	if len(probeMissing) > 0 {
+		if missing == nil {
+			missing = map[string]string{}
+		}
+		maps.Copy(missing, probeMissing)
+	}
 	d.picture, d.views, d.missing = pic, cloneViews(views), missing
 	if d.cache == nil {
 		d.cache, d.cacheRun, d.runStudy = cache, run, of
 	}
-	return nil
+	return s.storeProbeValues(d.key, run, probeValues)
 }
 
 // startSample returns at once. The sample ends also when the session ends, and the shutdown
@@ -217,8 +228,9 @@ func (s *studio) acceptSample(j *viewJob, made jobResult, err error) error {
 	}
 	s.display.picture, s.display.cache = made.picture, made.cache
 	s.display.cacheRun, s.display.runStudy = j.run, j.study
+	s.display.surfaceCellM = made.surfaceCellM
 	s.display.views, s.display.missing = j.views, made.missing
-	return nil
+	return s.storeProbeValues(j.key, j.run, made.probeValues)
 }
 
 // endSample is also for a new run of the study, which needs the case folder.
@@ -290,7 +302,7 @@ func (s *studio) tryRefreshDisplay(b *openBook, entry studybook.Entry) error {
 	of := d.studyFor(entry)
 	targets, missing := planTargets(entry.Views, of)
 	carry := d.carryFor(*last)
-	if len(uncachedTargets(targets, carry)) == 0 {
+	if len(uncachedTargets(combinedTargets(targets, planProbeTargets(entry.Views)), carry)) == 0 {
 		return s.applyFromCache(d, *last, of, entry.Views, targets, carry, missing)
 	}
 	program, reason := s.programs.toRun()

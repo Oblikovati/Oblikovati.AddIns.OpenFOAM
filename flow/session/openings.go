@@ -51,7 +51,7 @@ func (s *studio) startOpening(inlet bool) error {
 	if entry == nil || err != nil {
 		return err
 	}
-	endErr := s.endStreamTool()
+	endErr := errors.Join(s.endStreamTool(), s.endProbeTool())
 	t := &openingTool{book: b, study: entry.Study.ID, draft: panels.NewOpeningDraft(inlet)}
 	if before := s.opening; before != nil {
 		before.stopPause()

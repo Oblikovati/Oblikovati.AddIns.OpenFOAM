@@ -120,6 +120,17 @@ func (v *Views) FindStream(id string) (*Stream, bool) {
 	return &v.Streams[i], true
 }
 
+// FindProbe returns a pointer to the probe with this ID, or nil when none matches.
+//
+//	p, found := entry.Views.FindProbe("V0003")
+func (v *Views) FindProbe(id string) (*Probe, bool) {
+	i := slices.IndexFunc(v.Probes, func(p Probe) bool { return p.ID == id })
+	if i < 0 {
+		return nil, false
+	}
+	return &v.Probes[i], true
+}
+
 // Remove deletes the view with this ID from whichever view list holds it, and reports whether
 // one was removed.
 //

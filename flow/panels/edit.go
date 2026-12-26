@@ -62,6 +62,7 @@ func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry,
 	changed := entry
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
 	changed.Views.Sections = slices.Clone(entry.Views.Sections)
+	changed.Views.Probes = slices.Clone(entry.Views.Probes)
 	if len(entry.Views.Streams) > 0 {
 		changed.Views.Streams = make([]studybook.Stream, len(entry.Views.Streams))
 		for i, s := range entry.Views.Streams {
@@ -106,10 +107,7 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
 	}
-	if handled, err := editSection(entry, e); handled {
-		return err
-	}
-	if handled, err := editStream(entry, e); handled {
+	if handled, err := editView(entry, e); handled {
 		return err
 	}
 	for prefix, edit := range conditionEdits {
@@ -119,6 +117,16 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 		}
 	}
 	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+}
+
+func editView(entry *studybook.Entry, e Edit) (bool, error) {
+	if handled, err := editSection(entry, e); handled {
+		return true, err
+	}
+	if handled, err := editStream(entry, e); handled {
+		return true, err
+	}
+	return editProbe(entry, e)
 }
 
 func editName(entry *studybook.Entry, text string) error {

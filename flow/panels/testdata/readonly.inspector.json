@@ -106,6 +106,13 @@
      "text": "Streamlines from point",
      "commandId": "Flow.AddStreamPoint",
      "enabled": false
+    },
+    {
+     "kind": 1,
+     "id": "addProbe",
+     "text": "Read a value",
+     "commandId": "Flow.AddProbe",
+     "enabled": false
     }
    ]
   },

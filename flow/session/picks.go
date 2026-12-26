@@ -59,6 +59,32 @@ func (s *studio) endPick(t *openingTool) {
 	s.noteCancel(panels.OpeningTaskPanel)
 }
 
+func (s *studio) beginGraphicPick(picking *bool, pickID, prompt string) error {
+	if *picking {
+		return nil
+	}
+	_, err := s.bench.link.Client().Interaction().BeginPick(wire.BeginPickArgs{
+		PickID: pickID, Prompt: prompt, Accepts: []string{"clientGraphics"}, Multi: true,
+	})
+	*picking = wasSent(err)
+	if err == nil {
+		s.bench.said = prompt
+	}
+	return err
+}
+
+func (s *studio) endGraphicPick(picking *bool, pickID, warn string) {
+	if !*picking {
+		return
+	}
+	*picking = false
+	if _, err := s.bench.link.Client().Interaction().CancelPick(pickID); err != nil {
+		s.deps.Log.Warn(warn, "error", err)
+		return
+	}
+	s.noteCancel(pickID)
+}
+
 func (s *studio) noteCancel(pickID string) {
 	if s.ownCancels == nil {
 		s.ownCancels = map[string]int{}

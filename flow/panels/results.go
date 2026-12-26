@@ -123,7 +123,7 @@ func valueRows(e studybook.Entry, f studybook.Freshness, names map[study.PatchID
 	slices.SortStableFunc(shown, func(a, b pipeline.ReportedValue) int { return cmp.Compare(rankOf(a), rankOf(b)) })
 	rows, unit := make([]wire.TableRow, len(shown)), pressureUnit(e)
 	for i, v := range shown {
-		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names), shownValue(v, unit), stateOf(v.Outcome, f)}}
+		rows[i] = wire.TableRow{Key: v.Name, Cells: []string{valueName(v, names, e.Views), shownValue(v, unit), stateOf(v.Outcome, f)}}
 	}
 	return rows
 }
@@ -150,9 +150,9 @@ func rankOf(v pipeline.ReportedValue) int {
 // valueName keeps the name of a value that this Flow does not know. The three columns have the
 // same width, approximately 14 letters, and the host cuts a longer text. The unit in the next
 // column thus tells the pressure from the flow.
-func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string {
-	sort, patch, _ := strings.Cut(v.Name, ".")
-	opening := cmp.Or(names[study.PatchID(patch)], "earlier opening")
+func valueName(v pipeline.ReportedValue, names map[study.PatchID]string, views studybook.Views) string {
+	sort, rest, _ := strings.Cut(v.Name, ".")
+	opening := cmp.Or(names[study.PatchID(rest)], "earlier opening")
 	switch sort {
 	case "pressureDrop":
 		return "Pressure drop"
@@ -165,6 +165,8 @@ func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string 
 			return "In, " + opening
 		}
 		return "Out, " + opening
+	case "probe":
+		return probeTableName(rest, views.Probes)
 	}
 	return v.Name
 }
