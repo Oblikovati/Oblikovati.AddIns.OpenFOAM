@@ -26,6 +26,7 @@ type viewJob struct {
 	missing  map[string]string
 	program  foamrun.Runtime
 	asked    bool
+	drag     *dragMove // non-nil while sampling a provisional section drag
 	cancel   context.CancelFunc
 }
 
@@ -70,6 +71,9 @@ func (j *viewJob) sampleAll(ctx context.Context, engine pipeline.Engine, storeRo
 		}
 		if runErr := j.isOfThisRun(storeRoot); runErr != nil {
 			return runErr
+		}
+		if j.drag != nil && target.id == j.drag.viewID {
+			return dragRefusedError{reason: err.Error()}
 		}
 		missing[target.id] = err.Error()
 	}

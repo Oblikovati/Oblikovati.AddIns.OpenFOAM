@@ -22,17 +22,19 @@ const (
 
 // The commands that a surface starts.
 const (
-	CommandFinish    = "Flow.Finish"
-	CommandNewStudy  = "Flow.NewStudy"
-	CommandAddInlet  = "Flow.AddInlet"
-	CommandAddOutlet = "Flow.AddOutlet"
-	CommandSolve     = "Flow.Solve"
-	CommandStop      = "Flow.Stop"
-	CommandStopOther = "Flow.StopOther"      // ends the run of RunView.ClosedRun
-	CommandShowCause = "Flow.ShowCause"      // selects what the user must repair after a run
-	CommandUseFound  = "Flow.UseFoundResult" // takes the result of StudyView.Found
-	CommandShow      = "Flow.ShowPressure"
-	CommandHide      = "Flow.HideResult"
+	CommandFinish     = "Flow.Finish"
+	CommandNewStudy   = "Flow.NewStudy"
+	CommandAddInlet   = "Flow.AddInlet"
+	CommandAddOutlet  = "Flow.AddOutlet"
+	CommandSolve      = "Flow.Solve"
+	CommandStop       = "Flow.Stop"
+	CommandStopOther  = "Flow.StopOther"      // ends the run of RunView.ClosedRun
+	CommandShowCause  = "Flow.ShowCause"      // selects what the user must repair after a run
+	CommandUseFound   = "Flow.UseFoundResult" // takes the result of StudyView.Found
+	CommandShow       = "Flow.ShowPressure"
+	CommandHide       = "Flow.HideResult"
+	CommandAddSection = "Flow.AddSection"
+	CommandRemoveView = "Flow.RemoveView"
 )
 
 // The items of the menus in the tree.
@@ -110,6 +112,7 @@ type OpeningView struct {
 	DiameterM float64
 	SpeedMS   float64
 	Reynolds  float64
+	Normal    [3]float64 // outward unit normal of the lid, or zero when not known
 	Known     bool
 }
 

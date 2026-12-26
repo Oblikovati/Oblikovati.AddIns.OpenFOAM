@@ -42,6 +42,8 @@ var flowCommands = []flowCommand{
 	{panels.CommandUseFound, "Use the found result", "Put the result on this computer into the study", "", false, failedResult, (*studio).useFound},
 	{panels.CommandShow, "Show results", "Show the results of the last run", "Results & Probes", false, failedPressure, (*studio).showPressure},
 	{panels.CommandHide, "Hide results", "Remove the results and their legend from the view", "Results & Probes", false, failedPressure, (*studio).hideResult},
+	{panels.CommandAddSection, "Add section", "Add a section plane through the fluid", "Results & Probes", false, failedSection, (*studio).addSection},
+	{panels.CommandRemoveView, "Remove view", "Remove the selected result view", "Results & Probes", false, failedRemoveView, (*studio).removeView},
 	{panels.CommandFinish, finishLabel, "Leave the Flow workbench and hide its result", "Finish", false, failedClose, (*studio).finish},
 }
 
@@ -76,7 +78,7 @@ var menuCommands = map[string]flowCommand{
 	panels.MenuNew:    commandWith(panels.CommandNewStudy),
 	panels.MenuFinish: commandWith(panels.CommandFinish),
 	panels.MenuDelete: commandWith(commandDeleteStudy),
-	panels.MenuRemove: commandWith(commandRemoveCondition),
+	panels.MenuRemove: {failure: failedRemove, work: (*studio).removeRow},
 	panels.MenuCopy:   {failure: "the study cannot be copied", work: (*studio).copyStudy},
 }
 

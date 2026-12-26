@@ -64,6 +64,9 @@ var methods = map[string]answer{
 
 	wire.MethodInteractionBeginPick:  does((*Desk).beginPick),
 	wire.MethodInteractionCancelPick: does((*Desk).cancelPick),
+
+	wire.MethodManipulatorsSet:    does((*Desk).setManipulators),
+	wire.MethodManipulatorsRemove: does((*Desk).removeManipulators),
 }
 
 type noArguments struct{}
@@ -81,7 +84,8 @@ type request interface {
 		wire.ShowTaskPanelArgs | wire.UpdateTaskPanelArgs | wire.CloseTaskPanelArgs |
 		wire.SetClientGraphicsArgs | wire.DeleteClientGraphicsArgs | wire.SetViewportLegendArgs | wire.DeleteViewportLegendArgs |
 		wire.BeginPickArgs | wire.CancelPickArgs | wire.ShowPromptArgs |
-		wire.CreateHighlightSetArgs | wire.HighlightSetItemsArgs | wire.HighlightSetRefArgs
+		wire.CreateHighlightSetArgs | wire.HighlightSetItemsArgs | wire.HighlightSetRefArgs |
+		wire.SetManipulatorsArgs | wire.RemoveManipulatorsArgs
 }
 
 // reply is each result type that the desk writes.

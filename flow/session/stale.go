@@ -343,11 +343,26 @@ func (b *openBook) notices(e studybook.Entry) []study.Finding {
 	})
 }
 
+func (b *openBook) openingViews(e studybook.Entry) []panels.OpeningView {
+	views := make([]panels.OpeningView, 0, len(e.Study.Openings))
+	for _, o := range e.Study.Openings {
+		views = append(views, b.openingView(e, o.Patch))
+	}
+	return views
+}
+
 func (b *openBook) openingView(e studybook.Entry, patch study.PatchID) panels.OpeningView {
 	shown := panels.OpeningView{Patch: patch}
 	shown.Condition, _ = e.Study.ConditionOn(patch)
 	r, known := b.readingFor(e)
-	if !known || r.diameterM[patch] == 0 {
+	if !known {
+		return shown
+	}
+	if lid, hasLid := r.lids[patch]; hasLid {
+		_, outward := domain.LidAxis(lid)
+		shown.Normal = outward
+	}
+	if r.diameterM[patch] == 0 {
 		return shown
 	}
 	shown.DiameterM = r.diameterM[patch]

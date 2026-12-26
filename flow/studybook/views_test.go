@@ -95,3 +95,22 @@ func TestValuesOfTheViewsStayAfterSaveAndOpen(t *testing.T) {
 		t.Fatalf("got %+v, %v; want %+v", got, err, b)
 	}
 }
+
+func TestFindSectionAndRemoveView(t *testing.T) {
+	v := sampleViews()
+	sec, ok := v.FindSection("V0001")
+	if !ok || sec.Name != "Mid" {
+		t.Fatalf("got section %+v (ok=%v), want Mid", sec, ok)
+	}
+	if _, ok := v.FindSection("V9999"); ok {
+		t.Error("found unknown section")
+	}
+	if v.Remove("") || v.Remove("V9999") {
+		t.Error("Remove returned true for empty or unknown ID")
+	}
+	for _, id := range []string{"V0001", "V0002", "V0003", "V0004"} {
+		if !v.Remove(id) || v.HasID(id) {
+			t.Errorf("Remove(%q) failed or left view present", id)
+		}
+	}
+}

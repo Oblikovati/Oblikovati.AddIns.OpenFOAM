@@ -17,7 +17,7 @@ import (
 type hostEvent interface {
 	wire.CommandStartedEvent | wire.EnvironmentChangedEvent | wire.BrowserNodeEvent | wire.DockableWindowChangedEvent |
 		wire.ModelChangedEvent | wire.PanelValueChangedEvent | wire.PromptAnsweredEvent |
-		wire.ViewportPickedEvent | wire.TaskPanelClosedEvent | documentEvent
+		wire.ViewportPickedEvent | wire.TaskPanelClosedEvent | wire.ManipulatorDragEvent | documentEvent
 }
 
 // documentEvent is document.activated and document.closed. The contract has no type for them.
@@ -43,6 +43,7 @@ func (s *Session) eventReaders() map[string]eventReader {
 		wire.EventViewportPicked:        reads(s.picked),
 		wire.EventTaskPanelClosed:       reads(s.panelClosed),
 		wire.EventDockableWindowChanged: reads(s.windowChanged),
+		wire.EventManipulatorDrag:       reads(s.manipulatorDragged),
 	}
 }
 
@@ -123,6 +124,13 @@ func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
 
 func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
 	return s.studio.request(failedDelete, func() error { return s.studio.answered(e.ID, e.Answer) })
+}
+
+func (s *Session) manipulatorDragged(e wire.ManipulatorDragEvent) func() {
+	if e.Gizmo != sectionGizmo || e.Handle != sectionHandle || e.Phase != "end" {
+		return nil
+	}
+	return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {

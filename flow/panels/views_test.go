@@ -99,3 +99,67 @@ func TestApplyViewControls(t *testing.T) {
 		}
 	}
 }
+
+func studyWithSection() panels.StudyView {
+	s := studyWithViews()
+	s.Entry.Views.Sections[0] = studybook.Section{
+		ID: "V0001", Name: "Mid", AtM: [3]float64{0.05, 0, 0}, Normal: [3]float64{1, 0, 0}, SizeM: 0.04,
+	}
+	s.Openings[0].Normal = [3]float64{-1, 0, 0}
+	s.Openings[1].Normal = [3]float64{1, 0, 0}
+	return s
+}
+
+func TestSectionPanel(t *testing.T) {
+	v := viewOf(studyWithSection())
+	v.Row = panels.ViewRow("S1", "V0001")
+	controls := panels.Inspector(v).Controls
+
+	for id, wantCmd := range map[string]string{"addSection": panels.CommandAddSection, "removeView": panels.CommandRemoveView} {
+		if c := controlOf(t, controls, id); c.CommandID != wantCmd {
+			t.Errorf("%s: got %+v, want command %s", id, c, wantCmd)
+		}
+	}
+	for id, wantVal := range map[string]string{
+		panels.SectionNameControl("V0001"): "Mid", panels.SectionPositionControl("V0001"): "50", panels.SectionLimitControl("V0001"): "40",
+	} {
+		if c := controlOf(t, controls, id); c.Value != wantVal {
+			t.Errorf("%s: got %q, want %q", id, c.Value, wantVal)
+		}
+	}
+	dir := controlOf(t, controls, panels.SectionDirectionControl("V0001"))
+	if dir.Value != "X" || !slices.Equal(dir.Options, []string{"X", "Y", "Z", "Inlet 1", "Outlet 1"}) {
+		t.Errorf("got direction %+v", dir)
+	}
+	row := rowOf(t, panels.Tree(v).Nodes, panels.ViewRow("S1", "V0001"))
+	if len(row.Menu) != 1 || row.Menu[0].ID != panels.MenuRemove {
+		t.Errorf("got view row menu %+v, want Remove", row.Menu)
+	}
+}
+
+func TestSectionEdits(t *testing.T) {
+	s := studyWithSection()
+	changed, err := panels.Apply(panels.Edit{Control: panels.SectionDirectionControl("V0001"), Text: "Inlet 1", Openings: s.Openings}, s.Entry, twoBodies)
+	if err != nil || changed.Views.Sections[0].Normal != [3]float64{-1, 0, 0} {
+		t.Fatalf("direction Inlet 1: got %+v, %v", changed.Views.Sections[0], err)
+	}
+	changed, err = panels.Apply(panels.Edit{Control: panels.SectionPositionControl("V0001"), Text: "75", Openings: s.Openings}, s.Entry, twoBodies)
+	if err != nil || changed.Views.Sections[0].AtM[0] != 0.075 {
+		t.Fatalf("position 75: got %+v, %v", changed.Views.Sections[0], err)
+	}
+	changed, err = panels.Apply(panels.Edit{Control: panels.SectionLimitControl("V0001"), Text: ""}, s.Entry, twoBodies)
+	if err != nil || changed.Views.Sections[0].SizeM != 0 {
+		t.Fatalf("empty limit: got %+v, %v", changed.Views.Sections[0], err)
+	}
+	if _, err := panels.Apply(panels.Edit{Control: panels.SectionLimitControl("V0001"), Text: "-5"}, s.Entry, twoBodies); err == nil {
+		t.Error("negative limit was accepted")
+	}
+	for ctrl, want := range map[string]bool{
+		panels.SectionPositionControl("V0001"): true, panels.SectionLimitControl("V0001"): true,
+		panels.SectionNameControl("V0001"): true, panels.SectionDirectionControl("V0001"): false,
+	} {
+		if panels.IsTyped(ctrl) != want {
+			t.Errorf("IsTyped(%q) = %v, want %v", ctrl, !want, want)
+		}
+	}
+}

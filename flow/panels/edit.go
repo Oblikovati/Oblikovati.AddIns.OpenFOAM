@@ -24,8 +24,12 @@ const (
 // LongestName is the number of letters that the name of a study can have.
 const LongestName = 80
 
-// Edit is one change of a control. Text is what the user typed or selected.
-type Edit struct{ StudyID, Control, Text string }
+// Edit is one change of a control. Text is what the user typed or selected. Openings supplies
+// opening names and normals when editing a section's direction.
+type Edit struct {
+	StudyID, Control, Text string
+	Openings               []OpeningView
+}
 
 // editFields changes one entry for each control that names no condition.
 var editFields = map[string]func(entry *studybook.Entry, text string) error{
@@ -57,6 +61,7 @@ var conditionEdits = map[string]func(c *study.Condition, text string) error{
 func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry, error) {
 	changed := entry
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed.Views.Sections = slices.Clone(entry.Views.Sections)
 	if err := apply(e, &changed, bodies); err != nil {
 		return entry, err
 	}
@@ -72,7 +77,7 @@ func IsTyped(control string) bool {
 	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
 		return true
 	}
-	return strings.HasPrefix(control, controlValue)
+	return strings.HasPrefix(control, controlValue) || isTypedSectionControl(control)
 }
 
 // ValueOfKind gives the control of the value that belongs to the choice of a kind. A new kind
@@ -93,6 +98,9 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	}
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
+	}
+	if handled, err := editSection(entry, e); handled {
+		return err
 	}
 	for prefix, edit := range conditionEdits {
 		id, matches := strings.CutPrefix(e.Control, prefix)

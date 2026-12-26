@@ -185,24 +185,33 @@ func (s *studio) sampled(j *viewJob, made jobResult, err error) error {
 		return nil
 	}
 	s.display.sample = nil
-	if err == nil {
-		s.display.picture = made.picture
-		s.display.cache = made.cache
-		s.display.cacheRun = j.run
-		s.display.runStudy = j.study
-		s.display.views = j.views
-		s.display.missing = made.missing
-	}
+	saveErr := s.acceptSample(j, made, err)
 	s.request(failedShow, s.show)() // its fault is not one of the pressure
+	if refused, isDrag := errors.AsType[dragRefusedError](err); isDrag {
+		return s.bench.say(singleLine(refused.reason))
+	}
 	refusal, refused := errors.AsType[pipeline.NotReadyError](err)
 	if !refused {
-		return err
+		return errors.Join(saveErr, err)
 	}
 	if !j.asked && j.run.Outcome == pipeline.Stopped { // stopped early, it has no fields, and that is no news
 		return nil
 	}
 	s.deps.Log.Info("the last run has no pressure to show", "error", refusal)
 	return s.bench.say(sayNoFields)
+}
+
+func (s *studio) acceptSample(j *viewJob, made jobResult, err error) error {
+	if err != nil {
+		return nil
+	}
+	if j.drag != nil {
+		return s.applyDragResult(j, made)
+	}
+	s.display.picture, s.display.cache = made.picture, made.cache
+	s.display.cacheRun, s.display.runStudy = j.run, j.study
+	s.display.views, s.display.missing = j.views, made.missing
+	return nil
 }
 
 // endSample is also for a new run of the study, which needs the case folder.
@@ -246,7 +255,18 @@ func (s *studio) reviewDisplay() {
 	}
 	if d.sample == nil && d.picture != nil && !reflect.DeepEqual(d.views, entry.Views) {
 		s.refreshDisplay(s.front, *entry)
+		return
 	}
+	if d.sample != nil && !reflect.DeepEqual(d.sampleViews(), entry.Views) {
+		s.refreshDisplay(s.front, *entry)
+	}
+}
+
+func (d *display) sampleViews() studybook.Views {
+	if d.sample.drag != nil {
+		return d.views
+	}
+	return d.sample.views
 }
 
 func (s *studio) refreshDisplay(b *openBook, entry studybook.Entry) {

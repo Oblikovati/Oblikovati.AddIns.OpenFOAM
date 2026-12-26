@@ -34,13 +34,8 @@ func shortcomings(s StudyView) []shortcoming {
 	var all []shortcoming
 	names := openingNames(s)
 	add := func(part, field, text string) {
-		if patch, isOpening := strings.CutPrefix(part, openingPrefix); isOpening {
-			field = names[study.PatchID(patch)]
-		}
-		if field != "" {
-			text = field + ": " + text
-		}
-		if one := (shortcoming{part, text}); !slices.Contains(all, one) {
+		one := shortcoming{part, shortcomingText(part, field, text, names)}
+		if !slices.Contains(all, one) {
 			all = append(all, one)
 		}
 	}
@@ -48,9 +43,21 @@ func shortcomings(s StudyView) []shortcoming {
 		add(partOfTarget(f.Target, s.Entry.Study), "", findingText(f))
 	}
 	for _, control := range slices.Sorted(maps.Keys(s.Drafts)) {
-		add(partOfControl(control, s.Entry.Study), typedFields[control].name, textDraft)
+		if _, isView := ViewOf(control); !isView {
+			add(partOfControl(control, s.Entry.Study), typedFields[control].name, textDraft)
+		}
 	}
 	return all
+}
+
+func shortcomingText(part, field, text string, names map[study.PatchID]string) string {
+	if patch, isOpening := strings.CutPrefix(part, openingPrefix); isOpening {
+		field = names[study.PatchID(patch)]
+	}
+	if field != "" {
+		return field + ": " + text
+	}
+	return text
 }
 
 // FirstMissing gives the row where the user repairs the first thing that a run needs, and its

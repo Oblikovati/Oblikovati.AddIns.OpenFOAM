@@ -72,19 +72,25 @@ func (s *studio) choice(b *openBook, entry *studybook.Entry, control, text strin
 	if !found {
 		return nil
 	}
-	changed, err := panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text}, *entry, b.bodies)
+	changed, err := panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text, Openings: b.openingViews(*entry)}, *entry, b.bodies)
 	if err != nil {
 		return errors.Join(err, s.show())
 	}
 	*entry = changed
-	replaced := replacedTexts[control]
-	if value, isKind := panels.ValueOfKind(control); isKind {
-		replaced = []string{value}
-	}
-	for _, one := range replaced {
+	for _, one := range replacedControls(control) {
 		delete(b.texts[id], one)
 	}
 	return s.saveAndShow(b)
+}
+
+func replacedControls(control string) []string {
+	if value, isKind := panels.ValueOfKind(control); isKind {
+		return []string{value}
+	}
+	if pos, isDir := panels.PositionOfDirection(control); isDir {
+		return []string{pos}
+	}
+	return replacedTexts[control]
 }
 
 // key shows nothing. The end of the pause does it.
@@ -104,7 +110,7 @@ func (s *studio) key(b *openBook, entry *studybook.Entry, control, text string) 
 	s.waitForMore(s.typing)
 	b.keepText(id, control, text)
 	// The error is not for the status bar. The view shows it at the control.
-	*entry, _ = panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text}, s.typing.before, b.bodies)
+	*entry, _ = panels.Apply(panels.Edit{StudyID: id, Control: control, Text: text, Openings: b.openingViews(s.typing.before)}, s.typing.before, b.bodies)
 	return nil
 }
 
@@ -182,12 +188,21 @@ func (b *openBook) forgetTexts(of study.Study) {
 	})
 }
 
+// forgetViewTexts drops the texts of a removed view so stale entries cannot linger.
+func (b *openBook) forgetViewTexts(studyID, viewID string) {
+	maps.DeleteFunc(b.texts[studyID], func(control, _ string) bool {
+		id, isView := panels.ViewOf(control)
+		return isView && id == viewID
+	})
+}
+
 // sortTexts divides the texts of the user into those that are in the study and those that the
 // user must correct.
 func (b *openBook) sortTexts(e studybook.Entry) (typed, drafts map[string]string) {
 	typed, drafts = map[string]string{}, map[string]string{}
+	openings := b.openingViews(e)
 	for control, text := range b.texts[e.Study.ID] {
-		if _, err := panels.Apply(panels.Edit{StudyID: e.Study.ID, Control: control, Text: text}, e, b.bodies); err != nil {
+		if _, err := panels.Apply(panels.Edit{StudyID: e.Study.ID, Control: control, Text: text, Openings: openings}, e, b.bodies); err != nil {
 			drafts[control] = text
 			continue
 		}

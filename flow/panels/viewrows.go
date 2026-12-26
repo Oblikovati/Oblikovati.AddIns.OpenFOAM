@@ -71,7 +71,10 @@ func viewNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 	nodes := make([]wire.BrowserNodeSpec, len(items))
 	for i, item := range items {
 		row := ViewRow(s.Entry.Study.ID, item.id)
-		node := wire.BrowserNodeSpec{ID: row, Label: item.name, IconSVG: item.icon, Selected: v.Row == row}
+		node := wire.BrowserNodeSpec{
+			ID: row, Label: item.name, IconSVG: item.icon, Selected: v.Row == row,
+			Menu: []wire.BrowserMenuItem{{ID: MenuRemove, Label: "Remove", Disabled: v.ReadOnly != ""}},
+		}
 		if reason := s.MissingViews[item.id]; reason != "" {
 			node.Status, node.BadgeText, node.Tooltip = types.BrowserStatusWarning, "Missing", reason
 		}

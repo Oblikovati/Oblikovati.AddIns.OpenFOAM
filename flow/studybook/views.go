@@ -98,6 +98,33 @@ func (v Views) HasID(id string) bool {
 		slices.ContainsFunc(v.Forces, func(f ForceGroup) bool { return f.ID == id })
 }
 
+// FindSection returns a pointer to the section with this ID, or nil when none matches.
+//
+//	sec, found := entry.Views.FindSection("V0001")
+func (v *Views) FindSection(id string) (*Section, bool) {
+	i := slices.IndexFunc(v.Sections, func(s Section) bool { return s.ID == id })
+	if i < 0 {
+		return nil, false
+	}
+	return &v.Sections[i], true
+}
+
+// Remove deletes the view with this ID from whichever view list holds it, and reports whether
+// one was removed.
+//
+//	removed := entry.Views.Remove("V0001")
+func (v *Views) Remove(id string) bool {
+	if id == "" {
+		return false
+	}
+	before := len(v.Sections) + len(v.Streams) + len(v.Probes) + len(v.Forces)
+	v.Sections = slices.DeleteFunc(v.Sections, func(s Section) bool { return s.ID == id })
+	v.Streams = slices.DeleteFunc(v.Streams, func(s Stream) bool { return s.ID == id })
+	v.Probes = slices.DeleteFunc(v.Probes, func(p Probe) bool { return p.ID == id })
+	v.Forces = slices.DeleteFunc(v.Forces, func(f ForceGroup) bool { return f.ID == id })
+	return len(v.Sections)+len(v.Streams)+len(v.Probes)+len(v.Forces) < before
+}
+
 // clone returns a deep copy of v that shares no slices with the receiver.
 func (v Views) clone() Views {
 	copied := Views{

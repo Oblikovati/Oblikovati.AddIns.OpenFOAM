@@ -94,6 +94,7 @@ func (f form) results() []wire.PanelControlSpec {
 			callout("found", "A result is on this computer", "Outcome: "+OutcomeText(found.Outcome)+". It is for this study and this part.", types.CalloutInfo),
 			client.PanelButton("useFound", "Use the result", CommandUseFound))
 	}
+	controls = append(controls, selectedViewControls(f)...)
 	if len(controls) == 0 {
 		return nil
 	}
@@ -188,7 +189,7 @@ func (f form) typed(control wire.PanelControlSpec) wire.PanelControlSpec {
 }
 
 func (f form) problem(control, text string) string {
-	if _, err := Apply(Edit{Control: control, Text: text}, f.study.Entry, f.view.Bodies); err != nil {
+	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings}, f.study.Entry, f.view.Bodies); err != nil {
 		return err.Error()
 	}
 	return textDraft
