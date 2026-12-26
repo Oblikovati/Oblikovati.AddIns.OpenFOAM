@@ -241,10 +241,22 @@ func (b *openBook) offer(e studybook.Entry) *studybook.RunSummary {
 		return nil
 	}
 	found := studybook.Summarize(*r.found, e.Study)
-	if e.Run != nil && reflect.DeepEqual(*e.Run, found) {
+	if isSaved(e.Run, found) {
 		return nil
 	}
 	return &found
+}
+
+// isSaved tells if the document has the result. A run of an older book has no unit for the
+// display, and this does not make it a different result.
+func isSaved(saved *studybook.RunSummary, found studybook.RunSummary) bool {
+	if saved == nil {
+		return false
+	}
+	if saved.PressureUnit == "" {
+		found.PressureUnit = ""
+	}
+	return reflect.DeepEqual(*saved, found)
 }
 
 // useFound is the button below the offer.
