@@ -31,7 +31,7 @@
 - Unit tests run without OpenFOAM and without the network. Solver tests have the build tag `solvers` and run for each version in the window.
 - Each physics model has an analytic case or a published case before a user can select it: laminar pipe (M1), turbulent flat plate and pipe friction (M2), heated channel (M4), rotating cylinder (M5).
 - The documentation shows, for each case: expected value, obtained value, mesh, and version.
-- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-25, both limits were kept: `make cover` gives 96.9 % of the statements of `./flow/...` and 89.9 % of `./tools/...`, and `make dup` finds 0.31 % duplicated lines in all Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
+- Coverage is more than 80 %, and duplication is less than 3 %. On 2026-12-26, both limits were kept: `make cover` gives 96.9 % of the statements of `./flow/...` and 90.8 % of `./tools/...`, and `make dup` finds 0.31 % duplicated lines in all Go files, also in the tests. [AGENTS.md](../../AGENTS.md#make-targets) has the commands.
 
 ---
 

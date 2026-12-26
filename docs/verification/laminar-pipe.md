@@ -11,6 +11,8 @@ This page compares the engine with analytic values. The numbers come from the te
 
 Later on the same day, the suite had two more tests: [divided end faces](#divided-end-faces) and [pressure on the wall](#pressure-on-the-wall). With the code of commit 8c58a58, 28 of 28 tests passed on v2606 (694 s) and on v2612 (591 s). The two sections have the numbers of that run. All other numbers are from the runs in the table.
 
+On 2026-12-26, with the corrections of the review of pull request 1 (code of commit df268ae), 28 of 28 tests passed on v2606 (590 s). Nobody ran this code on v2612.
+
 **Run the tests on v2612 again when an official package exists.** The result of our own build is no evidence for the build of a different person.
 
 To run the tests:
