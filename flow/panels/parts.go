@@ -25,6 +25,7 @@ var typedFields = map[string]struct{ part, name string }{
 	"viscosity":    {fluidPart, "Viscosity"},
 	"cells":        {meshPart, "Cells across the opening"},
 	"layers":       {meshPart, "Layers at the walls"},
+	"layerGrowth":  {meshPart, "Layer growth"},
 	"iterations":   {solvePart, "Iterations"},
 }
 

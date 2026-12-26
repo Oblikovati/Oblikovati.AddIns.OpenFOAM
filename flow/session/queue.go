@@ -8,10 +8,12 @@ import (
 	"maps"
 	"slices"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/hostlink"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
@@ -49,13 +51,14 @@ const (
 // flowRun is one Solve of the user, with the study, the part, and the program of that moment.
 // Later changes of the document thus have no effect on it.
 type flowRun struct {
-	key     runKey
-	entry   studybook.Entry // shares no memory with the book
-	of      basis
-	program foamrun.Runtime
-	facets  *runFacets // nil until a worker read them
-	phase   runPhase
-	cancel  context.CancelFunc // nil before the start
+	key             runKey
+	entry           studybook.Entry // shares no memory with the book
+	of              basis
+	program         foamrun.Runtime
+	facets          *runFacets // nil until a worker read them
+	phase           runPhase
+	confirmedMemory bool
+	cancel          context.CancelFunc // nil before the start
 	progress
 }
 
@@ -63,6 +66,9 @@ type flowRun struct {
 type runFacets struct {
 	snapshot domain.Snapshot
 	reading  reading
+	cores    int
+	availMem int64
+	hasAvail bool
 }
 
 // runQueue has the runs of all documents. One run goes at a time, because each one uses almost
@@ -134,13 +140,13 @@ func (s *studio) solve() error {
 	if reason != "" {
 		return s.bench.say(reason)
 	}
-	return s.enqueue(b, *entry, program)
+	return s.checkMemoryAndEnqueue(b, *entry, program)
 }
 
 func (b *openBook) keyOf(studyID string) runKey { return runKey{b.document.ID, studyID} }
 
-func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime) error {
-	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program}
+func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime, confirmedMemory bool) error {
+	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program, confirmedMemory: confirmedMemory}
 	var err error
 	if r.entry.Study, err = ownCopy(entry.Study); err != nil {
 		return err
@@ -168,14 +174,15 @@ func ownCopy(of study.Study) (study.Study, error) {
 // front, and the user means the part of this moment.
 func (s *studio) readFacets(r *flowRun) {
 	link, key, of, entry := s.bench.link, r.key, r.of, r.entry
+	coresFn, availFn := s.deps.Cores, s.deps.AvailableMemory
 	s.aside("the facets of a run", func() func() {
-		facets, err := facetsForRun(link, key.document, of, entry)
+		facets, err := facetsForRun(link, key.document, of, entry, coresFn, availFn)
 		return s.request(failedSolve, func() error { return s.facetsRead(r, facets, err) })
 	})
 }
 
 // facetsForRun gives nil when a different document came to the front.
-func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook.Entry) (*runFacets, error) {
+func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook.Entry, coresFn func() int, availFn func() (int64, bool)) (*runFacets, error) {
 	snapshot, readErr := link.ReadForStudy(entry.Study, entry.BodyKey)
 	inFront, err := isInFront(link, document)
 	if err != nil || !inFront {
@@ -184,7 +191,8 @@ func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook
 	if readErr != nil {
 		return nil, readErr
 	}
-	return &runFacets{snapshot: snapshot, reading: readingOf(of, snapshot)}, nil
+	avail, hasAvail := availFn()
+	return &runFacets{snapshot: snapshot, reading: readingOf(of, snapshot), cores: readCores(coresFn), availMem: avail, hasAvail: hasAvail}, nil
 }
 
 // facetsRead does nothing for a run that the user stopped during the reading.
@@ -193,20 +201,42 @@ func (s *studio) facetsRead(r *flowRun, facets *runFacets, err error) error {
 		return nil
 	}
 	if facets == nil {
-		s.runs.drop(r)
-		s.startNext()
-		if err == nil {
-			err = s.bench.say(sayPartBehind)
-		}
-		return errors.Join(err, s.show())
+		return s.dropUnreadableRun(r, err)
 	}
 	r.facets = facets
 	if row, reason := s.gapOf(r); reason != "" {
 		return s.refuse(r, row, reason)
 	}
+	if need, over := needsMemoryConfirm(r); over {
+		s.runs.drop(r)
+		s.startNext()
+		return errors.Join(s.promptHighMemory(r.key.document, r.key.study, need, facets.availMem), s.show())
+	}
 	r.entry.Study = withFaces(r.entry.Study, facets.snapshot)
 	s.startNext()
 	return s.show()
+}
+
+func (s *studio) dropUnreadableRun(r *flowRun, err error) error {
+	s.runs.drop(r)
+	s.startNext()
+	if err == nil {
+		err = s.bench.say(sayPartBehind)
+	}
+	return errors.Join(err, s.show())
+}
+
+func needsMemoryConfirm(r *flowRun) (int64, bool) {
+	if r.confirmedMemory || !r.facets.hasAvail || r.facets.availMem <= 0 {
+		return 0, false
+	}
+	size, ok := r.facets.reading.sizing(r.entry.Study)
+	if !ok {
+		return 0, false
+	}
+	ranks := pipeline.DefaultRanks(r.facets.cores, size.EstimatedCells)
+	need := casegen.EstimateMemoryBytes(size, ranks)
+	return need, need > r.facets.availMem
 }
 
 // gapOf looks again with the facets of the run, because the part can have changed a moment
@@ -221,7 +251,7 @@ func (s *studio) gapOf(r *flowRun) (row, reason string) {
 		now.found = before.found // the user can stop this run before its start
 	}
 	b.readings[r.key.study] = now
-	view := b.studyView(r.entry)
+	view := b.studyView(r.entry, s.cores)
 	view.Drafts = nil // the user can type already the next value
 	row, reason, _ = panels.FirstMissing(view)
 	return row, reason

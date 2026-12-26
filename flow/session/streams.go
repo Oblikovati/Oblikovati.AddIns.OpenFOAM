@@ -75,7 +75,7 @@ func (s *studio) addStreamPoint() error {
 	if entry.Views.EffectiveQuantity() == studybook.Shear {
 		return s.bench.say(sayStreamOnShear)
 	}
-	endErr := errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	endErr := s.endPickTools()
 	t := &streamTool{book: b, study: entry.Study.ID}
 	s.stream = t
 	if err := errors.Join(endErr, s.show(), s.beginStreamPick(t)); err != nil {

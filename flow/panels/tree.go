@@ -171,9 +171,20 @@ func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 		part(fluidPart, iconFluid, missing(counts[fluidPart])),
 		openings,
 		wallsPartNode(v, s, counts),
-		part(meshPart, iconMesh, missing(counts[meshPart])),
+		meshPartNode(v, s, counts),
 		part(solvePart, iconSolve, missing(counts[solvePart])),
 		results,
+	}
+}
+
+func meshPartNode(v View, s StudyView, counts map[string]int) wire.BrowserNodeSpec {
+	row := partRow(s.Entry.Study.ID, meshPart)
+	state := missing(counts[meshPart])
+	children := localMeshNodes(v, s)
+	return wire.BrowserNodeSpec{
+		ID: row, Label: partLabels[meshPart], IconSVG: iconMesh,
+		Status: state.status, BadgeText: state.badge,
+		Selected: v.Row == row, Expanded: len(children) > 0, Children: children,
 	}
 }
 

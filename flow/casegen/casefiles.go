@@ -135,7 +135,7 @@ func meshDictionaries(in Input, size Sizing) ([]File, error) {
 	return renderFiles([]dictionaryFile{
 		{"system", "dictionary", "blockMeshDict", blockMeshDict(in.Surface, size)},
 		{"system", "dictionary", "snappyHexMeshDict", snappyHexMeshDict(in, size)},
-		{"system", "dictionary", "meshQualityDict", meshQualityDict(size)},
+		{"system", "dictionary", "meshQualityDict", meshQualityDict(finestCellM(in.Study.Mesh, size.SurfaceM))},
 	})
 }
 

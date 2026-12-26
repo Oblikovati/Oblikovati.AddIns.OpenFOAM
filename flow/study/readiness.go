@@ -86,6 +86,7 @@ func Check(s Study) []Finding {
 		checkPressureReference(s),
 		checkFlowBalance(s),
 		checkMesh(s.Mesh),
+		checkLocalSizes(s),
 		checkStop(s.Stop),
 	))
 }
@@ -347,6 +348,58 @@ func checkMesh(m MeshRequest) []Finding {
 		}
 	}
 	return findings
+}
+
+func checkLocalSizes(s Study) []Finding {
+	var findings []Finding
+	seen, minLevel := map[string]int{}, max(1, s.Mesh.SurfaceLevel)
+	for i, ls := range s.Mesh.LocalSizes {
+		target := localSizeTarget(ls.ID, i)
+		findings = append(findings, checkLocalSizeID(ls.ID, target, seen)...)
+		findings = append(findings, checkLocalSizePatches(s, ls, target)...)
+		findings = append(findings, checkLocalSizeLevel(ls, minLevel, target)...)
+	}
+	return findings
+}
+
+func localSizeTarget(id string, index int) string {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Sprintf("mesh.local.%d", index)
+	}
+	return "mesh.local." + id
+}
+
+func checkLocalSizeID(id, target string, seen map[string]int) []Finding {
+	if strings.TrimSpace(id) == "" {
+		return []Finding{{CodeMeshRange, target, "local mesh size has an empty ID: expected a non-empty unique ID"}}
+	}
+	seen[id]++
+	if seen[id] == 2 {
+		return []Finding{{CodeMeshRange, target, fmt.Sprintf("local mesh size ID %q is used more than once: expected unique IDs", id)}}
+	}
+	return nil
+}
+
+func checkLocalSizePatches(s Study, ls LocalMeshSize, target string) []Finding {
+	if len(ls.Patches) == 0 {
+		return []Finding{{CodeMeshRange, target, fmt.Sprintf("local mesh size %q has no patches: expected one or more faces or openings", ls.ID)}}
+	}
+	var findings []Finding
+	for _, p := range ls.Patches {
+		if !s.hasFace(p) && !s.hasOpening(p) {
+			msg := fmt.Sprintf("local mesh size %q names unknown patch %q: expected a face or opening of the study", ls.ID, p)
+			findings = append(findings, Finding{CodeMeshRange, target, msg})
+		}
+	}
+	return findings
+}
+
+func checkLocalSizeLevel(ls LocalMeshSize, minLevel int, target string) []Finding {
+	if ls.Level >= minLevel && ls.Level <= 6 {
+		return nil
+	}
+	msg := fmt.Sprintf("local mesh size %q has level %d: expected %d to 6", ls.ID, ls.Level, minLevel)
+	return []Finding{{CodeMeshRange, target, msg}}
 }
 
 func checkStop(r StopRules) []Finding {

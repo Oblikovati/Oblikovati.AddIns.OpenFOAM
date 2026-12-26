@@ -63,9 +63,10 @@ var findingTexts = map[string]string{
 	domain.CodeLoopChanged:        "The holes of the face changed. Remove the opening and select it again.",
 	domain.CodeFrontInPart: "The space in front of this opening is within the outer limits of the part, and Flow does not calculate the flow there. " +
 		"If the channel goes on there, select the opening at its end.",
-	CodeFaceLost:     "The face is not in the part any more. Remove the opening and select it again.",
-	CodeBodyLost:     "The body of this study is not in the part any more. Select a body.",
-	CodeMeshTooLarge: "The mesh has too many cells. Use fewer cells across the opening.",
+	CodeFaceLost:        "The face is not in the part any more. Remove the opening and select it again.",
+	CodeBodyLost:        "The body of this study is not in the part any more. Select a body.",
+	CodeMeshTooLarge:    "The mesh has too many cells. Use fewer cells across the opening.",
+	study.CodeMeshRange: "Check the mesh settings and local mesh sizes.",
 }
 
 // rangeTexts are for the fields that have limits. The key is the target of the finding.

@@ -106,14 +106,23 @@ type Condition struct {
 	Origin    [3]float64    `json:"origin,omitzero"`
 }
 
+// LocalMeshSize sets a finer surface refinement level on one or more patches.
+type LocalMeshSize struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Patches []PatchID `json:"patches"`
+	Level   int       `json:"level"`
+}
+
 // MeshRequest is the mesh that the user asks for.
 type MeshRequest struct {
-	CellsAcrossOpening int     `json:"cellsAcrossOpening"`
-	SurfaceLevel       int     `json:"surfaceLevel"`
-	Layers             int     `json:"layers"`
-	MaxCells           int     `json:"maxCells"`
-	LayerGrowth        float64 `json:"layerGrowth"`
-	RefusedMesh        string  `json:"refusedMesh,omitempty"` // the key of a mesh that the user permits
+	CellsAcrossOpening int             `json:"cellsAcrossOpening"`
+	SurfaceLevel       int             `json:"surfaceLevel"`
+	Layers             int             `json:"layers"`
+	MaxCells           int             `json:"maxCells"`
+	LayerGrowth        float64         `json:"layerGrowth"`
+	LocalSizes         []LocalMeshSize `json:"localSizes,omitempty"`
+	RefusedMesh        string          `json:"refusedMesh,omitempty"` // the key of a mesh that the user permits
 }
 
 // StopRules tell when the solver stops.

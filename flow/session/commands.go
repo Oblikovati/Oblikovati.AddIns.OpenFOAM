@@ -41,6 +41,8 @@ var flowCommands = []flowCommand{
 	{commandRemoveCondition, "Remove opening", "Remove the selected opening or wall condition", "Boundary Conditions", false, failedRemove, (*studio).removeCondition},
 	{panels.CommandShowMesh, "Show mesh", "Show the mesh edges and any bad faces in the view", "Mesh", false, failedMeshView, (*studio).showMesh},
 	{panels.CommandHideMesh, "Hide mesh", "Remove the mesh from the view", "Mesh", false, failedMeshView, (*studio).hideMesh},
+	{panels.CommandAddLocalMesh, "Add local size", "Click faces to set a finer mesh size", "Mesh", false, failedLocalMesh, (*studio).addLocalMesh},
+	{panels.CommandRemoveLocalMesh, "Remove local size", "Remove the selected local mesh size", "Mesh", false, failedRemoveLocalMesh, (*studio).removeLocalMesh},
 	{panels.CommandRunRefusedMesh, "Run with this mesh", "Permit the refused mesh and run the study", "", false, failedSolve, (*studio).askRunRefusedMesh},
 	{panels.CommandSolve, "Solve", "Run the selected study", "Solve", false, failedSolve, (*studio).solve},
 	{panels.CommandStop, "Stop", "Stop the run and keep its results", "Solve", false, failedStop, (*studio).stop},

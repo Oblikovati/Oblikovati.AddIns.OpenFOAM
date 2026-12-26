@@ -172,3 +172,33 @@ func TestDecodeAcceptsIDsUpToTheCounters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLocalMeshSizeAffectsDigestAndChecks(t *testing.T) {
+	s := pipeStudy()
+	bore := s.BindFace("bore")
+	base := s.Digest()
+	s.Mesh.LocalSizes = []study.LocalMeshSize{{ID: "M1", Name: "Bore", Patches: []study.PatchID{bore}, Level: 2}}
+	if s.Digest() == base {
+		t.Fatal("adding LocalMeshSize did not change Digest")
+	}
+	if findings := study.Check(s); len(findings) != 0 {
+		t.Fatalf("valid LocalMeshSize got findings %+v", findings)
+	}
+	// Duplicate ID, empty ID, empty patches, unknown patch, and out-of-range level all report CodeMeshRange.
+	bad := pipeStudy()
+	bad.BindFace("bore")
+	bad.Mesh.LocalSizes = []study.LocalMeshSize{
+		{ID: "", Patches: []study.PatchID{"F0001"}, Level: 2},
+		{ID: "M1", Patches: nil, Level: 0},
+		{ID: "M1", Patches: []study.PatchID{"F9999"}, Level: 7},
+	}
+	findings := study.Check(bad)
+	if len(findings) < 5 {
+		t.Fatalf("expected >=5 findings for invalid local sizes, got %+v", findings)
+	}
+	for _, f := range findings {
+		if f.Code != study.CodeMeshRange {
+			t.Errorf("got code %q for %+v, want %q", f.Code, f, study.CodeMeshRange)
+		}
+	}
+}

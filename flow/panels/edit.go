@@ -44,6 +44,7 @@ var editFields = map[string]func(entry *studybook.Entry, text string) error{
 	"viscosity":      editViscosity,
 	"cells":          editCells,
 	"layers":         editLayers,
+	"layerGrowth":    editLayerGrowth,
 	"iterations":     editIterations,
 	ControlQuantity:  editQuantity,
 	ControlShowWalls: editShowWalls,
@@ -76,6 +77,7 @@ func cloneEntry(entry studybook.Entry) studybook.Entry {
 		changed.Study.InsidePointM = &point
 	}
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed.Study.Mesh.LocalSizes = cloneLocalSizes(entry.Study.Mesh.LocalSizes)
 	changed.Views.Sections = slices.Clone(entry.Views.Sections)
 	changed.Views.Probes = slices.Clone(entry.Views.Probes)
 	changed.Views.Streams = slices.Clone(entry.Views.Streams)
@@ -89,13 +91,21 @@ func cloneEntry(entry studybook.Entry) studybook.Entry {
 	return changed
 }
 
+func cloneLocalSizes(sizes []study.LocalMeshSize) []study.LocalMeshSize {
+	cloned := slices.Clone(sizes)
+	for i := range cloned {
+		cloned[i].Patches = slices.Clone(cloned[i].Patches)
+	}
+	return cloned
+}
+
 // IsTyped tells if the user types the text of a control. The text can then be incomplete. The
 // other controls are choices, which are always complete.
 //
 //	typed := panels.IsTyped("cells") // true
 func IsTyped(control string) bool {
 	switch control {
-	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "iterations":
+	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "layerGrowth", "iterations":
 		return true
 	}
 	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
@@ -122,6 +132,9 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	}
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
+	}
+	if handled, err := editLocalMesh(entry, e); handled {
+		return err
 	}
 	if handled, err := editView(entry, e); handled {
 		return err
@@ -281,6 +294,15 @@ func editCells(entry *studybook.Entry, text string) error {
 
 func editLayers(entry *studybook.Entry, text string) error {
 	return editCount(&entry.Study.Mesh.Layers, text, 3)
+}
+
+func editLayerGrowth(entry *studybook.Entry, text string) error {
+	growth, err := parseNumber(text)
+	if err != nil {
+		return err
+	}
+	entry.Study.Mesh.LayerGrowth = growth
+	return nil
 }
 
 func editIterations(entry *studybook.Entry, text string) error {

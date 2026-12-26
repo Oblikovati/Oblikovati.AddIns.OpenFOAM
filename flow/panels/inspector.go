@@ -328,9 +328,12 @@ func (f form) mesh() wire.PanelControlSpec {
 	fields := []field{
 		{"Cells across the opening", f.number("cells", strconv.Itoa(mesh.CellsAcrossOpening))},
 		{"Layers at the walls", f.number("layers", strconv.Itoa(mesh.Layers))},
+		{"Layer growth", f.number("layerGrowth", numberText(mesh.LayerGrowth, -1))},
 		readout("estimate", "Cells", estimate),
+		readout("estimateMemory", "Memory", memoryEstimateText(f.study.EstimatedMemoryBytes)),
 	}
-	extraFields, below := f.meshRunControls()
+	extraFields, runBelow := f.meshRunControls()
+	below := append(f.localMeshControls(), runBelow...)
 	return section("mesh", "Mesh", append(fields, extraFields...), below...)
 }
 

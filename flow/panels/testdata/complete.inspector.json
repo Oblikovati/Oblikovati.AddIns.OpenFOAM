@@ -552,12 +552,29 @@
        "value": "3"
       },
       {
+       "id": "label.layerGrowth",
+       "text": "Layer growth"
+      },
+      {
+       "kind": 4,
+       "id": "layerGrowth",
+       "value": "1.2"
+      },
+      {
        "id": "label.estimate",
        "text": "Cells"
       },
       {
        "id": "estimate",
        "text": "at most 132 456"
+      },
+      {
+       "id": "label.estimateMemory",
+       "text": "Memory"
+      },
+      {
+       "id": "estimateMemory",
+       "text": "not known"
       }
      ],
      "columns": [
@@ -572,6 +589,12 @@
      ],
      "columnGap": 6,
      "rowGap": 4
+    },
+    {
+     "kind": 1,
+     "id": "addLocalMesh",
+     "text": "Add local size",
+     "commandId": "Flow.AddLocalMesh"
     }
    ]
   },

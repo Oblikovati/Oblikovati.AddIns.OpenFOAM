@@ -46,7 +46,7 @@ func (s *studio) addWallCondition() error {
 	if entry == nil || err != nil {
 		return err
 	}
-	endErr := errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	endErr := s.endPickTools()
 	t := &wallTool{
 		book: b, study: entry.Study.ID, draft: panels.NewWallDraft(),
 		axes: map[string]domain.Axis{}, queried: map[string]bool{},

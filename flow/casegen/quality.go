@@ -16,13 +16,13 @@ func MinimumCellVolume(cellM float64) float64 {
 // meshQualityDict has each limit, so that a changed default of a new OpenFOAM
 // version has no effect. The volume is the only limit with a unit: the others are
 // angles and ratios, and -1 switches the limits for areas and lengths off.
-func meshQualityDict(size Sizing) foamdict.Dict {
+func meshQualityDict(cellM float64) foamdict.Dict {
 	return foamdict.Dict{}.
 		With("maxNonOrtho", foamdict.Integer(65)).
 		With("maxBoundarySkewness", foamdict.Integer(20)).
 		With("maxInternalSkewness", foamdict.Integer(4)).
 		With("maxConcave", foamdict.Integer(80)).
-		With("minVol", foamdict.Scalar(MinimumCellVolume(size.SurfaceM))).
+		With("minVol", foamdict.Scalar(MinimumCellVolume(cellM))).
 		With("minTetQuality", foamdict.Scalar(1e-15)).
 		With("minArea", foamdict.Integer(-1)).
 		With("minEdgeLength", foamdict.Integer(-1)).

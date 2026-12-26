@@ -7,8 +7,10 @@ import (
 	"errors"
 	"time"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/studybook"
 )
 
@@ -33,6 +35,7 @@ type studio struct {
 	typing       *typing              // nil when no key waits for a save
 	partPause    *time.Timer          // nil when the part did not change a short time ago
 	reading      bool                 // a worker reads the geometry
+	cores        int                  // physical cores cached from a worker, or 0
 	programs     programs
 	runs         runQueue
 	held         heldResults
@@ -45,6 +48,7 @@ type studio struct {
 
 	opening    *openingTool   // nil when the user adds no opening
 	wall       *wallTool      // nil when the user adds no wall condition
+	localMesh  *localMeshTool // nil when the user adds no local mesh size
 	stream     *streamTool    // nil when the user places no streamline start
 	probe      *probeTool     // nil when the user reads no probe value
 	force      *forceTool     // nil when the user picks no force faces
@@ -96,7 +100,15 @@ func (s *studio) leave() error {
 	s.endMeshView()
 	s.endLeakView()
 	s.endPreview()
-	return errors.Join(s.endOpening(), s.endWallTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	return s.endPickTools()
+}
+
+func (s *studio) endPickTools() error {
+	return errors.Join(s.endOpening(), s.endOtherPickTools())
+}
+
+func (s *studio) endOtherPickTools() error {
+	return errors.Join(s.endWallTool(), s.endLocalMeshTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -121,7 +133,7 @@ func (s *studio) show() error {
 	s.reviewMeshView()
 	s.reviewLeakView()
 	s.reviewPreview()
-	return errors.Join(s.showOpening(), s.showWallTool(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	return errors.Join(s.showOpening(), s.showWallTool(), s.showLocalMeshTool(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -175,7 +187,7 @@ func (s *studio) view() panels.View {
 }
 
 func (s *studio) studyViewOf(b *openBook, e studybook.Entry) panels.StudyView {
-	shown := b.studyView(e)
+	shown := b.studyView(e, s.cores)
 	shown.InsidePointM = s.shownInsidePoint(b, e)
 	shown.Findings = append(shown.Findings, s.insidePointFindings(b, e)...)
 	shown.MissingViews = s.missingViews(b, e)
@@ -186,13 +198,18 @@ func (s *studio) studyViewOf(b *openBook, e studybook.Entry) panels.StudyView {
 	return shown
 }
 
-func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
+func (b *openBook) studyView(e studybook.Entry, cores int) panels.StudyView {
 	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Notices: b.notices(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
 	shown.Openings = b.openingViews(e)
 	shown.FaceAxes = b.faceAxesFor(e)
 	if r, known := b.readingFor(e); known {
-		shown.EstimatedCells = r.cells(e.Study)
+		if size, ok := r.sizing(e.Study); ok {
+			shown.EstimatedCells = size.EstimatedCells
+			ranks := pipeline.DefaultRanks(max(cores, 1), size.EstimatedCells)
+			shown.EstimatedMemoryBytes = casegen.EstimateMemoryBytes(size, ranks)
+		}
+		shown.BackgroundCellM = r.backgroundCellM(e.Study)
 		shown.DefaultWalls = len(r.defaultWalls(e.Study))
 		shown.DefaultWallsKnown = true
 	}
