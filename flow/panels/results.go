@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,12 +39,12 @@ func Results(e studybook.Entry, f studybook.Freshness) []wire.PanelControlSpec {
 	if e.Run == nil {
 		return nil
 	}
-	names := openingNames(openingsOf(e.Study))
+	names := userNames{e.Study, openingNames(openingsOf(e.Study))}
 	controls := []wire.PanelControlSpec{outcomeCallout(*e.Run, f, names)}
 	if row, found := CauseRow(e); found {
-		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names), CommandShowCause))
+		controls = append(controls, client.PanelButton("cause", "Select "+rowName(row, names.openings), CommandShowCause))
 	}
-	if rows := valueRows(e.Run.Values, f, names); len(rows) != 0 {
+	if rows := valueRows(e.Run.Values, f, names.openings); len(rows) != 0 {
 		controls = append(controls, wire.PanelControlSpec{
 			Kind: types.PanelTable, ID: "values", TableColumns: []string{"Result", "Value", "State"}, TableRows: rows,
 		})
@@ -64,12 +63,12 @@ func openingsOf(s study.Study) StudyView {
 	return view
 }
 
-func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names map[study.PatchID]string) wire.PanelControlSpec {
+func outcomeCallout(run studybook.RunSummary, f studybook.Freshness, names userNames) wire.PanelControlSpec {
 	severity, known := outcomeSeverity[run.Outcome]
 	if !known {
 		severity = types.CalloutError
 	}
-	title, text := OutcomeText(run.Outcome), plainText(run.Reason, names)
+	title, text := OutcomeText(run.Outcome), engineSentence(run.Reason, names)
 	if run.Outcome == pipeline.Stopped { // the reason tells only how the program got its end
 		text = textStopped
 	}
@@ -102,13 +101,13 @@ func doubtfulSeverity(of types.CalloutSeverity, f studybook.Freshness) types.Cal
 //	word := panels.OutcomeText(pipeline.NotConverged) // Not converged
 func OutcomeText(o pipeline.Outcome) string { return cmp.Or(outcomeMarks[o].badge, "Not known") }
 
-func warningList(warnings []string, names map[study.PatchID]string) []wire.PanelControlSpec {
+func warningList(warnings []string, names userNames) []wire.PanelControlSpec {
 	if len(warnings) == 0 {
 		return nil
 	}
 	lines := make([]string, len(warnings))
 	for i, warning := range warnings {
-		lines[i] = plainText(warning, names)
+		lines[i] = engineSentence(warning, names)
 	}
 	return []wire.PanelControlSpec{callout("warnings", warningCount(len(warnings)), strings.Join(lines, "\n"), types.CalloutWarning)}
 }
@@ -188,25 +187,6 @@ func valueName(v pipeline.ReportedValue, names map[study.PatchID]string) string 
 		return "Out, " + opening
 	}
 	return v.Name
-}
-
-// The engine puts these parts into its texts. A user knows no ID of a patch or of a face.
-var (
-	dottedCode   = regexp.MustCompile(`^[a-z]+\.[a-zA-Z]+: `)
-	namedThing   = regexp.MustCompile(` \((?:condition|CAD face) "(?:\\.|[^"\\])*"\)`)
-	patchInAText = regexp.MustCompile(`\b[FL][0-9]{4,}\b`)
-)
-
-// plainText makes a sentence for the user from a reason or a warning of the engine.
-func plainText(text string, names map[study.PatchID]string) string {
-	text = namedThing.ReplaceAllLiteralString(dottedCode.ReplaceAllLiteralString(text, ""), "")
-	text = patchInAText.ReplaceAllStringFunc(text, func(patch string) string {
-		return cmp.Or(names[study.PatchID(patch)], "face "+strings.TrimLeft(patch[1:], "0"))
-	})
-	if text == "" {
-		return ""
-	}
-	return strings.ToUpper(text[:1]) + strings.TrimSuffix(text[1:], ".") + "."
 }
 
 // CauseRow gives the row of the tree where the user can repair the fault of the last run. It is

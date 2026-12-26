@@ -150,7 +150,7 @@ func (t *openingTool) judge(of study.Study) {
 
 func faultOf(c domain.Candidate, of study.Study) string {
 	if c.Fault != nil {
-		return c.Fault.Error()
+		return panels.EngineSentence(c.Fault.Error(), of)
 	}
 	for _, o := range of.Openings {
 		if _, taken := of.ConditionOn(o.Patch); taken && o.FaceKey == c.Opening.FaceKey && o.Loop == c.Opening.Loop {

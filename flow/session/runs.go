@@ -28,9 +28,15 @@ const (
 // errLockedBook is for a book that a different program changed during the run.
 var errLockedBook = errors.New("the studies of this document cannot change. Flow keeps the result on this computer")
 
-// refusedRun is the error of a run that gave no report. Its text can name a condition and its
-// value, so the log gets only the fact.
-type refusedRun struct{ error }
+// refusedRun is the error of a run that gave no report. The user sees the text with the names of
+// the openings. It can have a value of the user, so the log gets only the fact.
+type refusedRun struct {
+	error
+	text string
+}
+
+// Error is for the user.
+func (f refusedRun) Error() string { return f.text }
 
 // LogText is for the log of the add-in.
 func (refusedRun) LogText() string { return "the engine refused the study" }
@@ -103,7 +109,7 @@ func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended c
 	engine := pipeline.Engine{Runtime: w.program, Window: w.deps.Window, Runner: w.deps.Runner, Store: store, Progress: w.pulse.beat}
 	report, err := engine.RunOnCores(ctx, w.run.Study, w.facets.snapshot, w.deps.Cores())
 	if _, refused := errors.AsType[pipeline.NotReadyError](err); refused {
-		return report, refusedRun{err}
+		return report, refusedRun{err, panels.EngineText(err.Error(), w.run.Study)}
 	}
 	return report, err
 }

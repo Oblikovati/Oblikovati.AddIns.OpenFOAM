@@ -3,6 +3,7 @@
 package session_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"oblikovati.org/flow/flow/flowtest"
 	"oblikovati.org/flow/flow/pipeline"
+	"oblikovati.org/flow/flow/study"
 )
 
 const newerBook = `{"format":2,"studies":[]}`
@@ -29,6 +31,37 @@ func TestResultSurvivesAFailedReading(t *testing.T) {
 			t.Errorf("got the run %+v in the document, want the result", run)
 		}
 	})
+}
+
+// Only the solver knows the flow through an inlet with a pressure. The ID of its condition has
+// the ID of the opening in it (review of pull request 1).
+func TestTurbulentPressureInletIsNamed(t *testing.T) {
+	entry := pipeEntry()
+	entry.Study.Conditions[0] = study.Condition{ID: "C-L0001", Kind: study.ConditionTotalPressureInlet, Patch: "L0001", Value: study.Quantity{Value: 20, Unit: "Pa"}}
+	solving(t, func(b solverBench) {
+		flow := 2500.0 / 20 * flowtest.PipeFlow
+		b.change("simpleFoam", func(s *flowtest.Script) {
+			maps.Copy(s.Files, flowtest.OpeningFiles("L0001", 0.01, -flow))
+			maps.Copy(s.Files, flowtest.OpeningFiles("L0002", 0, flow))
+		})
+		b.press("Flow.Solve")
+		b.expectOutcome("Failed")
+		if text := b.control("outcome").Text; !strings.HasPrefix(text, "Inlet 1 gives Reynolds number 2") {
+			t.Errorf("got the reason %q, want the name of the opening", text)
+		}
+	}, entry)
+}
+
+// Before the start, only the engine sees that this wall would push fluid through itself.
+func TestRefusedRunNamesTheThingsOfTheUser(t *testing.T) {
+	entry := pipeEntry()
+	entry.Study.Conditions = append(entry.Study.Conditions, study.Condition{
+		ID: "C-F0001", Kind: study.ConditionMovingWall, Patch: "F0001", Value: study.Quantity{Value: 1, Unit: "m/s"}, Direction: [3]float64{0, 1, 0},
+	})
+	solving(t, func(b solverBench) {
+		b.press("Flow.Solve")
+		b.expectStatus("expected none: the condition of face 1 moves face 1 in the direction")
+	}, entry)
 }
 
 // The run is good also when the desktop refuses to show it.
