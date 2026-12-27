@@ -3,6 +3,7 @@
 package study_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestNewHasTheDefaults(t *testing.T) {
 	if s.Format != study.EnvelopeFormat || s.ID != "S1" || s.Name != "Pipe" || s.Domain != study.DomainInternal {
 		t.Errorf("got %+v", s)
 	}
-	if s.Mesh != mesh || s.Stop != stop {
+	if !reflect.DeepEqual(s.Mesh, mesh) || s.Stop != stop {
 		t.Errorf("got %+v and %+v, want %+v and %+v", s.Mesh, s.Stop, mesh, stop)
 	}
 }

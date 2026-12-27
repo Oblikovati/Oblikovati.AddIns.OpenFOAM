@@ -183,7 +183,7 @@ func TestInspectorOfACompleteStudy(t *testing.T) {
 func TestTypeWithRealKeys(t *testing.T) {
 	d := Open(t)
 	d.pipeWithWater()
-	d.Mouse(1400, 618, LeftButton) // behind the text 0.1 of the inlet
+	d.Mouse(1400, 646, LeftButton) // behind the text 0.1 of the inlet
 	d.Type("5")
 	d.WaitFor("the saved value", answerLimit, func() bool { return d.inletValue() == 0.15 })
 	d.Type("25")
@@ -217,7 +217,7 @@ func TestSaveDirectlyAfterAKey(t *testing.T) {
 	documents, id := d.Client().Documents(), d.activeDocument()
 	saved, err := documents.SaveAs(id, d.path("early.opd"))
 	d.check("save the document", err)
-	d.Mouse(1400, 618, LeftButton) // behind the text 0.1 of the inlet
+	d.Mouse(1400, 646, LeftButton) // behind the text 0.1 of the inlet
 	d.xdotool("key", "5", "key", "ctrl+s")
 	d.WaitFor("the saved value", answerLimit, func() bool { return d.inletValue() == 0.15 })
 	if _, err := documents.Close(id, false); err == nil || !strings.Contains(err.Error(), "unsaved changes") {

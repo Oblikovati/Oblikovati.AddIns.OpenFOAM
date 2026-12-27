@@ -110,11 +110,15 @@ func fvSchemes() foamdict.Dict {
 		With("snGradSchemes", standard("corrected"))
 }
 
-// velocityRelaxation is lower for a total pressure inlet. The pressure there
-// follows from the velocity of the iteration before, and with 0.9 each iteration
-// makes the error larger: pipes with Reynolds numbers of 190 to 1800 diverged in
-// OpenFOAM v2512. They converged with 0.8, so 0.7 has some margin.
+// velocityRelaxation uses the study override when set, otherwise a lower value for a
+// total pressure inlet. The pressure there follows from the velocity of the iteration
+// before, and with 0.9 each iteration makes the error larger: pipes with Reynolds
+// numbers of 190 to 1800 diverged in OpenFOAM v2512. They converged with 0.8, so 0.7
+// has some margin.
 func velocityRelaxation(s study.Study) float64 {
+	if s.Stop.VelocityRelaxation > 0 {
+		return s.Stop.VelocityRelaxation
+	}
 	if slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.Kind == study.ConditionTotalPressureInlet }) {
 		return 0.7
 	}

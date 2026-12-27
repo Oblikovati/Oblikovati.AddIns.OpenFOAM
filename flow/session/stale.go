@@ -28,10 +28,10 @@ const (
 // basis is all that a reading of the part depends on. A reading with an equal basis is still
 // correct.
 type basis struct {
-	change     int // the number of the change of the part
-	bodyKey    string
-	shape      study.Study // only its domain, faces, and openings
-	forceFaces []string    // sorted face keys whose CAD axes are needed by ForceGroups
+	change    int // the number of the change of the part
+	bodyKey   string
+	shape     study.Study // only its domain, faces, and openings
+	axisFaces []string    // sorted face keys whose CAD axes are needed by ForceGroups or wall conditions
 }
 
 // reading is what Flow knows about the geometry of one study. After a reading that failed, it
@@ -47,6 +47,8 @@ type reading struct {
 	frontRoomM  map[study.PatchID]float64 // see domain.RoomsInFront
 	changed     []study.Finding           // the openings whose hole is a different one, or is not there
 	surface     *domain.Surface           // nil when a face or a hole is not there
+	snap        domain.Snapshot           // geometry snapshot for mesh-key comparison without re-reading
+	meshKey     *meshKeyCache             // last computed mesh key for this reading
 	found       *pipeline.Report          // the result on this computer for this geometry, or nil
 }
 
@@ -54,7 +56,7 @@ func (b *openBook) basisOf(e studybook.Entry) basis {
 	return basis{change: b.change, bodyKey: e.BodyKey, shape: study.Study{
 		Domain: e.Study.Domain, Faces: slices.Clone(e.Study.Faces), NextFace: e.Study.NextFace,
 		Openings: slices.Clone(e.Study.Openings), NextLid: e.Study.NextLid,
-	}, forceFaces: forceFaceKeys(e)}
+	}, axisFaces: axisFaceKeys(e)}
 }
 
 // partChanged starts the pause again.
@@ -114,25 +116,40 @@ func (b *openBook) currentReading(e studybook.Entry) (reading, bool) {
 
 func (s *studio) startReading(b *openBook, id string, of basis) {
 	s.reading = true
-	link, document, storeRoot := s.bench.link, b.document.ID, s.deps.StoreRoot
+	link, document, storeRoot, coresFn := s.bench.link, b.document.ID, s.deps.StoreRoot, s.deps.Cores
 	s.aside("the geometry of a study", func() func() {
 		got, inFront, err := readGeometry(link, document, of)
+		cores := readCores(coresFn)
 		if got.fingerprint != "" {
 			got.found = resultOnDisk(storeRoot, id, got.fingerprint)
 		}
 		return s.request(failedReading, func() error {
-			s.reading = false
-			if !inFront && err == nil {
-				s.readLater()
-				return nil
-			}
-			if !b.isFor(id, of) { // the next reading tells an error that is still there
-				return s.show()
-			}
-			b.readings[id] = got
-			return errors.Join(err, s.show())
+			return s.finishReading(b, id, of, got, cores, inFront, err)
 		})
 	})
+}
+
+func (s *studio) finishReading(b *openBook, id string, of basis, got reading, cores int, inFront bool, err error) error {
+	s.reading = false
+	if cores > 0 {
+		s.cores = cores
+	}
+	if !inFront && err == nil {
+		s.readLater()
+		return nil
+	}
+	if !b.isFor(id, of) { // the next reading tells an error that is still there
+		return s.show()
+	}
+	b.readings[id] = got
+	return errors.Join(err, s.show())
+}
+
+func readCores(fn func() int) int {
+	if fn == nil {
+		return 1
+	}
+	return max(fn(), 1)
 }
 
 // isFor is false for a reading that a change of the part or of the study made old, or whose
@@ -147,8 +164,8 @@ func (b *openBook) isFor(id string, of basis) bool {
 func readGeometry(link hostlink.Link, document uint64, of basis) (got reading, inFront bool, err error) {
 	snap, readErr := readShape(link, of)
 	var axes map[string]domain.Axis
-	if readErr == nil && len(snap.Faces) > 0 && len(of.forceFaces) > 0 {
-		axes, readErr = link.ReadFaceAxes(of.bodyKey, of.forceFaces)
+	if readErr == nil && len(snap.Faces) > 0 && len(of.axisFaces) > 0 {
+		axes, readErr = link.ReadFaceAxes(of.bodyKey, of.axisFaces)
 	}
 	if inFront, err = isInFront(link, document); err != nil || !inFront {
 		return reading{of: of}, false, err
@@ -179,6 +196,7 @@ func readShape(link hostlink.Link, of basis) (domain.Snapshot, error) {
 func readingOf(of basis, snap domain.Snapshot) reading {
 	got := reading{
 		of: of, fingerprint: snap.Fingerprint(), changed: domain.CheckWitnesses(of.shape, snap), surface: surfaceOf(of.shape, snap),
+		snap: snap, meshKey: &meshKeyCache{},
 		faces: map[string]bool{}, diameterM: map[study.PatchID]float64{}, areaM2: map[study.PatchID]float64{},
 		lids: map[study.PatchID]domain.Face{}, frontRoomM: domain.RoomsInFront(of.shape, snap),
 	}
@@ -283,7 +301,7 @@ func (b *openBook) findings(e studybook.Entry) []study.Finding {
 	return append(found, r.flowFindings(e.Study)...)
 }
 
-// lostFaces names the opening, or the condition of a wall. A wall without a condition can go.
+// lostFaces names the opening, wall condition, or local mesh size whose face disappeared.
 func (r reading) lostFaces(s study.Study) []study.Finding {
 	var lost []study.Finding
 	add := func(faceKey, target string) {
@@ -295,12 +313,20 @@ func (r reading) lostFaces(s study.Study) []study.Finding {
 		add(o.FaceKey, string(o.Patch))
 	}
 	for _, c := range s.Conditions {
-		i := slices.IndexFunc(s.Faces, func(b study.PatchBinding) bool { return b.Patch == c.Patch })
-		if i >= 0 {
-			add(s.Faces[i].FaceKey, c.ID)
+		addBoundFace(s, c.Patch, c.ID, add)
+	}
+	for _, ls := range s.Mesh.LocalSizes {
+		for _, patch := range ls.Patches {
+			addBoundFace(s, patch, "mesh.local."+ls.ID, add)
 		}
 	}
 	return lost
+}
+
+func addBoundFace(s study.Study, patch study.PatchID, target string, add func(faceKey, target string)) {
+	if i := slices.IndexFunc(s.Faces, func(b study.PatchBinding) bool { return b.Patch == patch }); i >= 0 {
+		add(s.Faces[i].FaceKey, target)
+	}
 }
 
 // flowFindings leaves out an opening without a size: it has a finding with the reason, or its
@@ -320,14 +346,30 @@ func (r reading) flowFindings(s study.Study) []study.Finding {
 
 // cells is the estimate, or 0 when it is not known or above the limit of the study.
 func (r reading) cells(s study.Study) int {
-	if r.surface == nil {
-		return 0
-	}
-	size, err := casegen.Size(s, *r.surface, r.smallestM())
-	if err != nil {
+	size, ok := r.sizing(s)
+	if !ok {
 		return 0
 	}
 	return size.EstimatedCells
+}
+
+func (r reading) sizing(s study.Study) (casegen.Sizing, bool) {
+	if r.surface == nil {
+		return casegen.Sizing{}, false
+	}
+	size, err := casegen.Size(s, *r.surface, r.smallestM())
+	if err != nil {
+		return casegen.Sizing{}, false
+	}
+	return size, true
+}
+
+func (r reading) backgroundCellM(s study.Study) float64 {
+	smallest := r.smallestM()
+	if !(smallest > 0) || math.IsInf(smallest, 0) {
+		return 0
+	}
+	return casegen.LocalCellM(s.Mesh, smallest, 0)
 }
 
 // smallestM is infinite without an opening.

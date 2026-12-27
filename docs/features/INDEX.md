@@ -4,7 +4,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 
 - **Glossary:** [GLOSSARY.md](../../GLOSSARY.md)
 - **Roadmap:** [2026-12-24-roadmap.md](../superpowers/plans/2026-12-24-roadmap.md)
-- **Implementation plans:** [plan 1, engine](../superpowers/plans/2026-12-24-internal-laminar-flow.md), [plan 2a, workbench](../superpowers/plans/2026-12-25-flow-workbench.md), and [plan 2b, results](../superpowers/plans/2026-12-26-flow-results.md)
+- **Implementation plans:** [plan 1, engine](../superpowers/plans/2026-12-24-internal-laminar-flow.md), [plan 2a, workbench](../superpowers/plans/2026-12-25-flow-workbench.md), [plan 2b, results](../superpowers/plans/2026-12-26-flow-results.md), and [plan 2c, control](../superpowers/plans/2026-12-26-flow-control.md)
 
 ## Architecture Decision Records
 
@@ -27,6 +27,7 @@ Specification of the add-in that brings OpenFOAM flow and heat-transfer studies 
 - [0017 — A Release for Each API Version, Made by a Tool in Go](../adr/0017-a-release-for-each-api-version-from-a-tool-in-go.md)
 - [0018 — Views in the Book, and Samples by Stock Programs](../adr/0018-views-in-the-book-and-samples-by-stock-programs.md)
 - [0019 — A Refused Mesh Runs by Its Key](../adr/0019-a-refused-mesh-runs-by-its-key.md)
+- [0020 — Outermost-Rim Rule for Openings](../adr/0020-outermost-rim-opening-rule.md)
 
 ---
 
@@ -74,15 +75,15 @@ Each feature title has its milestone (M1 to M6). The roadmap describes the miles
 
 ---
 
-## State of the Stories after Plan 2b
+## State of the Stories after Plan 2c
 
-Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in the desktop. Plan 2b added result fields (velocity and wall shear stress), sections, streamlines, probes, forces, mesh inspection with bad faces and refused-mesh confirmation, and leak path display. This is the state on 2026-12-26.
+Plan 1 made the engine and the command `flowcase`. Plan 2a made the workbench in the desktop. Plan 2b added result fields (velocity and wall shear stress), sections, streamlines, probes, forces, mesh inspection with bad faces and refused-mesh confirmation, and leak path display. Plan 2c added mass flow inlets, outflow rate outlets, rotating/moving/slip wall controls, the outermost-rim opening rule ([ADR-0020](../adr/0020-outermost-rim-opening-rule.md)), domain preview and movable inside point, local mesh refinement, layer growth, memory estimation with high-memory confirmation, velocity relaxation control and **Continue** from the last time folder, live reported-value curves and live viewport surface updates during a run, and user-ordered run queue controls. This is the state on 2026-12-26.
 
 - **Done** means that each acceptance criterion that belongs to the story has a test or a picture that somebody looked at. A story with one missing criterion is **partly done**.
-- The 33 solver tests and the 44 live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
+- The 37 top-level solver tests (45 including subtests) and the 48 live tests pass on v2606 (official image) and on v2612 (our own build of the official source tag; run them again when an official package exists). See the pages for the [laminar pipe](../verification/laminar-pipe.md) and the [workbench](../verification/workbench.md).
 - The live tests used private builds of the desktop. No published desktop has the API that Flow needs ([F12.3](12-host-integration-and-verification.md#f123--host-prerequisites)).
 
-Of the 80 stories, 18 are done, 29 are partly done, and 33 are not done.
+Of the 80 stories, 28 are done, 21 are partly done, and 31 are not done.
 
 ### Done
 
@@ -92,14 +93,24 @@ Of the 80 stories, 18 are done, 29 are partly done, and 33 are not done.
 | US-01.04 | The study and its reported values in the document. A save less than 0.4 s after a key does not have the last value | `TestSaveAndOpenKeepsTheValues`, `TestFromAPressureDropToAForce` (live), `TestNewerBookIsNeverWritten` |
 | US-01.06 | **Stale** in the tree for each study with a result, in the legend, and in each row of the table | `TestChangedPartIsStale` (live), `TestNewColorIsNotStale`, `TestLostFaceIsAFindingOfItsOpening` |
 | US-01.07 | Undo for each edit of a study | `TestUndoRestoresADeletedCondition`, `TestTypingMakesOneUndoStep` |
-| US-03.04 | One click on the end face or on the wall of a bore closes the opening. An opening that looks into the part gives a warning | `TestFromAPartToAPressureDrop` and `TestPortIntoAChamberIsTold` (live), `TestOneClickClosesAPipeEnd`, `TestDividedEndFacesAreTheSameFlow` (solver) |
+| US-03.01 | Internal flow domain from the selected solid body with translucent viewport preview before a mesh run and no CAD feature change | `TestDomainPreviewAndInsidePoint` (live, `domain-preview.png`), `TestDomainPreviewShowsWallsAndInsidePoint`, `TestControlWorkflowEndToEnd` (live) |
+| US-03.04 | One click on the end face or on the wall of a bore closes the opening. Laterally enclosed internal rims warn (`opening.frontInPart`), while exterior rims on inner L/U faces do not ([ADR-0020](../adr/0020-outermost-rim-opening-rule.md)) | `TestFromAPartToAPressureDrop` and `TestPortIntoAChamberIsTold` (live), `TestAngleInnerOpeningHasNoFrontWarning`, `TestSteppedAndCounterboreStillWarn`, `TestDividedEndFacesAreTheSameFlow` (solver) |
 | US-03.06 | Conditions that are bound to face keys, and a witness for each opening. The [README](../../README.md#the-two-input-files) has the limits of the witness: a wrong hole can pass | `TestTwoHundredFacesKeepTheirArea` (solver), `TestWitnessFindsASwappedOrder` |
+| US-03.07 | Automatic inside point proven in the fluid, plus 3D drag handle, X/Y/Z inspector fields, and **Reset inside point** with solid-rejection | `TestDomainPreviewAndInsidePoint` (live, `domain-preview-moved.png`), `TestDragInsidePointUpdatesStudy`, `TestDragInsidePointIntoSolidReverts`, `TestCustomInsidePointInSolidIsRefused` |
 | US-03.08 | Leak path shown in the viewport after a leak failure, with **Add inlet** and **Add outlet** buttons below the callout | `TestLeakShowsTheOpenEnd` (live), `TestOpenEndLeaks` (solver), `TestLeakPathShowsAfterTheRun` |
+| US-05.01 | Velocity, volume flow, mass flow, and total pressure inlets plus static pressure and volume/mass outflow rate outlets in user units | `TestAllInletOutletPairs` (solver, all 6 pairs), `TestMassFlowUnits`, `TestMassFlowOutletUsesRhoOutlet`, `TestPressuresInBar` and `TestControlWorkflowEndToEnd` (live) |
 | US-05.02 | An arrow with its value at each opening | `TestArrowsOfTheOpenings`, `TestMarksHaveLidsAndLabels`, live pictures |
 | US-05.03 | Each face without a condition is a wall without slip. The tree has their number, and a click highlights them | `TestEachFaceWithoutAConditionIsAWall`, `TestWallsNodeHighlightsTheDefaultWalls` |
+| US-05.04 | Slip, moving, and rotating wall conditions with workbench pick tool, cylinder-axis selection, tangent check, and persistence | `TestRotatingPipeWall` and `TestWallThatMovesAlongTheAxis` (solver), `TestWallConditions` (live, `walls.png`), `TestAddRotatingWallUsesCylinderAxis` |
+| US-06.01 | Default cell size from the smallest opening, scale-aware quality limits, cell and memory estimates, and pre-solve high-memory confirmation | `TestDefaultMeshIsAccurate` and `TestSmallPipe` (solver), `TestEstimateMemoryBytes`, `TestHighMemoryAsksConfirmationBeforeSolve`, `TestControlWorkflowEndToEnd` (live) |
+| US-06.02 | Global cells, layers, editable layer growth, and local face refinement levels (`Add local size`) with cell size readout in mm | `TestLocalMeshRefinesSelectedFace` (solver), `TestLayerGrowthEditInPanel`, `TestAddAndRemoveLocalMeshInSession`, `TestControlWorkflowEndToEnd` (live) |
 | US-06.04 | Mesh quality report (cells, non-orthogonality, skewness, layers, failed checks), surface and section mesh view, bad faces at their location, and refused-mesh confirmation by mesh key | `TestShowTheMesh` (live), `TestBadFacesAreAtTheirPlace` (solver), `TestRefusedMeshRunsWithItsKey`, `TestLegendSaysBadMesh` |
+| US-07.01 | Background runs using start-time facets, one run at a time, and a user-ordered run queue (**Move up**, **Move down**, **Remove from queue**) | `TestQueueOrderChangesNextRun`, `TestMonitorShowsWaitingQueueOrder`, `TestControlWorkflowEndToEnd` (live, `queue-ordered.png`) |
 | US-07.02 | The number of ranks comes from the physical cores and the counted cells of the mesh | `TestRanksComeFromTheCellsOfTheMesh`, `TestSolveUsesTheRanksOfTheFinalMesh`, `TestCountCoresCountsEachSiblingSetOnce` |
+| US-07.03 | Live residual curves (log scale), live reported-value curves (`Pressure drop`, `Flow error`), and windowed log updated incrementally | `TestMonitorShowsReportedValueCurves`, `TestCaseEyesFollowsContinuedStartTimeFolder`, `TestLiveMonitorCurvesAndSurface` (live, `live-surface.png`) |
+| US-07.04 | Live pressure surface updates in the viewport at write times within the 50,000-triangle budget without overwriting finished results | `TestWallSurfacesUsesVTP`, `TestLiveSurfaceUpdatesViewportDuringRun`, `TestLiveSurfaceNeverOverwritesFinishedResult`, `TestLiveMonitorCurvesAndSurface` (live, `live-surface.png`) |
 | US-07.05 | **Stop** keeps the results, and the end of the desktop stops the solver | `TestStopARun` and `TestClosedWindowLeavesNoSolver` (live), `TestStopKeepsTheFields` (solver) |
+| US-07.06 | Editable **Velocity relaxation** and **Continue** from the last complete time folder without re-meshing when the mesh key matches | `TestContinueAfterStopAndRelaxationChange` (solver, 1-rank and 2-rank), `TestContinueRefusesChangedMeshKey`, `TestControlWorkflowEndToEnd` (live, `continue-complete.png`), MCPBridge continue run |
 | US-07.07 | An outcome from evidence for each run and each value | `TestOnlyCompleteIsASuccess`, `TestMassBalanceIsAPercentageOfTheInflow`, `TestRealDivergenceIsReported` (solver) |
 | US-08.01 | Pressure, velocity, and wall shear stress on walls, sections, and streamlines with a shared legend and 50,000-item budget | `TestPressureOnTheWalls`, `TestManyViewsStayQuick` (live), `TestWallShearStressOfThePipe` (solver), `TestOneRangeForAllLayers` |
 | US-08.02 | Movable section plane with a manipulator handle, optional cube limit, and sampling without a new solve | `TestDragASection` (live), `TestSectionBesideAnOpeningOfADifferentBranch` (solver), `TestDragOutOfTheFluidGoesBack` |
@@ -117,35 +128,26 @@ Of the 80 stories, 18 are done, 29 are partly done, and 33 are not done.
 | US-02.01 | the search for installations and local images, and its result in the tree and in the inspector | the user setting |
 | US-02.02 | the choice in the inspector, and `-runtime LABEL` of `flowcase` | a choice that the study keeps, and the version in the shown results |
 | US-02.04 | a refusal that names the version and the window, also for openfoam.org | the expert setting |
-| US-03.01 | the selection of the body, and the fluid in its holes | the preview of the domain |
-| US-03.02 | the choice **The body** in the inspector, and a solver test of a cylinder | the preview of the domain, and a live test |
-| US-03.05 | one patch for each CAD face, with a check of its area, and named force groups on selected faces | named face groups for conditions and local mesh size |
-| US-03.07 | the engine finds and proves the inside point | a control to move the point |
+| US-03.02 | the choice **The body** in the inspector, domain preview, and a solver test of a cylinder | a live test |
+| US-03.05 | one patch for each CAD face, with a check of its area, named force groups, and local mesh size face groups | custom names for local mesh face groups and multi-face wall condition groups |
 | US-04.01 | water, air, and one oil, with source and temperature range | host materials: they have no viscosity |
 | US-04.02 | the Reynolds number, the diameter, and the speed of each opening, and a refusal above 2000 | a recommendation of a flow model |
-| US-05.01 | volume flow, speed, and pressure in user units | mass flow rate, and flow rate at an outlet |
-| US-05.04 | slip wall and moving wall in the study file, with a solver test in a pipe | rotating wall, and controls in the workbench |
-| US-05.07 | readiness checks before the run, and a check of the flow directions after it | a check before the mesh run for a condition on a face that is not in the fluid, and a solver test for each pair of inlet and outlet kinds |
-| US-06.01 | the number of cells across the opening, and the estimate of the cells | the estimate of the memory, and a question when it is too large |
-| US-06.02 | the number of cells and of layers for all walls | values for one face or zone, and a control for the growth |
-| US-07.01 | runs in the background with their own facets, one after the other | a queue that the user can order |
-| US-07.03 | curves of the residuals and the log, each second | curves of the reported values |
+| US-05.07 | readiness checks (no pressure reference, flow imbalance, duplicate patch, value <= 0), flow-direction check after solve, and solver tests for all 6 valid inlet-outlet pairs (`TestAllInletOutletPairs`) | a check before the mesh run for a condition on a face that is not in the fluid |
 | US-07.08 | the error names the opening, and a button selects it | the original text in the inspector. It is only in the log of the panel **Flow run** and in the case folder |
 | US-08.05 | a table with pressure drop, pressures, flow rates, flow error, probes, and total, pressure, and viscous forces and moments with row definitions | force coefficients (M2 external flow) |
 | US-10.07 | create (a JSON file), run, and read a study from the command line | a tool that makes the snapshot from a CAD model, and the methods `flow.*` |
-| US-10.08 | a run through MCPBridge from a new pipe through solve to a moved section | the methods `flow.*`. MCPBridge has no tool for **OK** in a task panel or for dragging a manipulator handle |
+| US-10.08 | runs through MCPBridge from a new pipe through solve, moved section, and relaxation-changed continue | the methods `flow.*`. MCPBridge has no tool for **OK** in a task panel or for dragging a manipulator handle |
 | US-11.01 | `flowcase export` writes a case with `Allrun`, `patches.txt`, and `README.txt` | a test that runs `Allrun` with real OpenFOAM, and a command in the workbench |
 | US-12.01 | OpenFOAM runs in its own processes, and the live tests stop, close, and crash during a run | the case export in the browser build, and a test in a browser |
 | US-12.03 | the page for the [laminar pipe](../verification/laminar-pipe.md) on v2606 and v2612 | the cases of the later physics models |
 | US-12.04 | the [list of the host items](12-host-integration-and-verification.md#f123--host-prerequisites) with their state | an issue and a host test for each gap |
-| US-12.05 | 44 live tests on v2606 and v2612, and a run through MCPBridge to a moved section with pictures | the click on **OK** and handle drag through MCPBridge, and all [12 points of the Design System](../verification/workbench.md#the-12-points-of-the-design-system): 3 passed, 8 passed partly, and 1 failed |
+| US-12.05 | 48 live tests on v2606 and v2612, and MCPBridge runs through moved section and continue with pictures | the click on **OK** and handle drag through MCPBridge, and all [12 points of the Design System](../verification/workbench.md#the-12-points-of-the-design-system): 3 passed, 8 passed partly, and 1 failed |
 | US-12.06 | the checks of a pull request on GitHub, and all steps of a release as tasks with tests. `make rehearse` does them on a computer | a release. The workflow is off, and [no run on GitHub has proved it](../../RELEASING.md#what-is-not-proved) |
 
 ### Not Done
 
 | Plan | Stories |
 |---|---|
-| 2c | US-07.04, US-07.06 |
 | 2d | US-02.03, US-08.08, US-10.01 |
 | 3 | US-03.03, US-04.03, US-05.05, US-06.03, US-11.02 |
 | 4 | US-03.09, US-06.05, US-08.06, US-08.07, US-09.01 to US-09.04, US-10.02, US-10.05 |

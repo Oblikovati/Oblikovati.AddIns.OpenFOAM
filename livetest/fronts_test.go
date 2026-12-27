@@ -80,7 +80,7 @@ func (d *Desktop) addStepOutlet() {
 	d.execute(panels.CommandAddOutlet)
 	d.clickAlong(types.Point{X: -6, Y: 0.75}, types.Point{X: 4, Y: 0.75})
 	d.Picture("panel")
-	d.Mouse(1105, 345, LeftButton) // the button "OK", below the warning
+	d.Mouse(1105, 371, LeftButton) // the button "OK", below the warning and condition dropdown
 	d.waitForConditions(2)
 	d.expectOpeningAt(1, chamberM)
 }

@@ -121,6 +121,36 @@ func TestSnappyDictionaryHasLeakPoints(t *testing.T) {
 		"setFormat vtk;")
 }
 
+func TestCustomInsidePointIsUsedInSnappy(t *testing.T) {
+	snap := flowtest.PipeSnapshot(0.010, 0.014, 0.100, 64)
+	s := flowtest.PipeStudy(snap)
+	custom := [3]float64{0.05, 0.001, 0}
+	s.InsidePointM = &custom
+	in, err := casegen.NewInput(s, snap, 1)
+	if err != nil {
+		t.Fatalf("NewInput with custom inside point: %v", err)
+	}
+	made, err := casegen.Generate(in)
+	if err != nil {
+		t.Fatalf("Generate with custom inside point: %v", err)
+	}
+	var snappy string
+	for _, f := range made.Files {
+		if f.Path == snappyPath {
+			snappy = string(f.Content)
+		}
+	}
+	wantText(t, snappy, "locationInMesh (0.05 0.001 0);")
+	if got := made.Sources["system/snappyHexMeshDict/castellatedMeshControls/locationInMesh"]; got != (study.Source{Kind: study.SourceField, ID: "domain.insidePoint"}) {
+		t.Errorf("got locationInMesh source %+v, want domain.insidePoint", got)
+	}
+	inSolid := [3]float64{0.05, 0.006, 0}
+	s.InsidePointM = &inSolid
+	if _, err := casegen.NewInput(s, snap, 1); err == nil {
+		t.Error("NewInput accepted custom inside point inside solid wall")
+	}
+}
+
 func TestLidsHaveTypePatchAndNoLayers(t *testing.T) {
 	in, size := pipeMesh(t, func(m *study.MeshRequest) { m.Layers = 5 })
 	snappy := meshFiles(t, in, size)[snappyPath]

@@ -36,3 +36,22 @@ func TestCaseHasTheSizesOfItsOpenings(t *testing.T) {
 		}
 	}
 }
+
+func TestWallSurfacesUsesVTP(t *testing.T) {
+	_, texts := generated(t, flowtest.PipeInput())
+	surfaces := block(t, block(t, texts[controlPath], "functions"), "surfaces")
+	if !strings.Contains(surfaces, "surfaceFormat vtp;") {
+		t.Errorf("surfaces block missing surfaceFormat vtp:\n%s", surfaces)
+	}
+	for _, forbidden := range []string{"surfaceFormat vtk;", "formatOptions"} {
+		if strings.Contains(surfaces, forbidden) {
+			t.Errorf("surfaces block contains %q, want pure vtp:\n%s", forbidden, surfaces)
+		}
+	}
+	if casegen.LiveSurfaceFolder != "postProcessing/surfaces" {
+		t.Errorf("LiveSurfaceFolder = %q, want postProcessing/surfaces", casegen.LiveSurfaceFolder)
+	}
+	if got, want := casegen.LiveSurfaceFile("100"), "postProcessing/surfaces/100/walls.vtp"; got != want {
+		t.Errorf("LiveSurfaceFile(100) = %q, want %q", got, want)
+	}
+}

@@ -7,8 +7,10 @@ import (
 	"errors"
 	"time"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/studybook"
 )
 
@@ -33,16 +35,20 @@ type studio struct {
 	typing       *typing              // nil when no key waits for a save
 	partPause    *time.Timer          // nil when the part did not change a short time ago
 	reading      bool                 // a worker reads the geometry
+	cores        int                  // physical cores cached from a worker, or 0
 	programs     programs
 	runs         runQueue
 	held         heldResults
 	display      *display                        // nil when the user wants no picture of a result
 	meshView     *meshView                       // nil when the user wants no mesh edges in the view
 	leakView     *leakView                       // nil when no leak path is shown or loading
+	preview      *previewView                    // nil when the domain preview is hidden
 	clearedLeaks map[runKey]studybook.RunSummary // leak runs dismissed by a new opening or run
 	questions    map[string]promptAction         // the open questions to the user
 
 	opening    *openingTool   // nil when the user adds no opening
+	wall       *wallTool      // nil when the user adds no wall condition
+	localMesh  *localMeshTool // nil when the user adds no local mesh size
 	stream     *streamTool    // nil when the user places no streamline start
 	probe      *probeTool     // nil when the user reads no probe value
 	force      *forceTool     // nil when the user picks no force faces
@@ -93,7 +99,16 @@ func (s *studio) leave() error {
 	s.endDisplay()
 	s.endMeshView()
 	s.endLeakView()
-	return errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	s.endPreview()
+	return s.endPickTools()
+}
+
+func (s *studio) endPickTools() error {
+	return errors.Join(s.endOpening(), s.endOtherPickTools())
+}
+
+func (s *studio) endOtherPickTools() error {
+	return errors.Join(s.endWallTool(), s.endLocalMeshTool(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
 }
 
 func (s *studio) follow(told string) error {
@@ -117,7 +132,8 @@ func (s *studio) show() error {
 	s.reviewDisplay()
 	s.reviewMeshView()
 	s.reviewLeakView()
-	return errors.Join(s.showOpening(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
+	s.reviewPreview()
+	return errors.Join(s.showOpening(), s.showWallTool(), s.showLocalMeshTool(), s.showStreamTool(), s.showProbeTool(), s.showForceTool(), s.bench.show(s.view()), s.showMonitor(), s.showDrawings())
 }
 
 // selectRow is a click in the tree, which also shows a closed inspector again. A row about the
@@ -163,25 +179,54 @@ func (s *studio) view() panels.View {
 	v.Document, v.ReadOnly, v.Selected, v.Row, v.Bodies = b.document.Name, b.locked, b.selected, b.row, b.bodies
 	v.Run, v.Pressure, v.SelectedValue = s.runView(), s.pressureState(), b.selectedValue
 	v.Mesh, v.MeshPartial = s.meshState()
+	v.Preview = s.previewActive()
 	for _, e := range b.book.Entries {
-		shown := b.studyView(e)
-		shown.MissingViews = s.missingViews(b, e)
-		shown.ViewWarnings = s.viewWarnings(b, e)
-		if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
-			shown.Found = b.offer(e)
-		}
-		v.Studies = append(v.Studies, shown)
+		v.Studies = append(v.Studies, s.studyViewOf(b, e))
 	}
 	return v
 }
 
-func (b *openBook) studyView(e studybook.Entry) panels.StudyView {
+func (s *studio) studyViewOf(b *openBook, e studybook.Entry) panels.StudyView {
+	shown := b.studyView(e, s.cores)
+	shown.InsidePointM = s.shownInsidePoint(b, e)
+	shown.Findings = append(shown.Findings, s.insidePointFindings(b, e)...)
+	shown.MissingViews = s.missingViews(b, e)
+	shown.ViewWarnings = s.viewWarnings(b, e)
+	shown.CanContinue = s.canContinue(b, e)
+	if s.runs.busy(b.keyOf(e.Study.ID)) == nil { // the run replaces the result on this computer
+		shown.Found = b.offer(e)
+	}
+	return shown
+}
+
+func (s *studio) canContinue(b *openBook, e studybook.Entry) bool {
+	if e.Run == nil || e.Run.MeshKey == "" {
+		return false
+	}
+	if e.Run.Outcome != pipeline.Stopped && e.Run.Outcome != pipeline.NotConverged {
+		return false
+	}
+	r, known := b.readingFor(e)
+	if !known {
+		return false
+	}
+	return r.currentMeshKey(e.Study, s.programs.chosenVersion()) == e.Run.MeshKey
+}
+
+func (b *openBook) studyView(e studybook.Entry, cores int) panels.StudyView {
 	shown := panels.StudyView{Entry: e, Findings: b.findings(e), Notices: b.notices(e), Freshness: b.freshness(e)}
 	shown.Typed, shown.Drafts = b.sortTexts(e)
 	shown.Openings = b.openingViews(e)
 	shown.FaceAxes = b.faceAxesFor(e)
 	if r, known := b.readingFor(e); known {
-		shown.EstimatedCells = r.cells(e.Study)
+		if size, ok := r.sizing(e.Study); ok {
+			shown.EstimatedCells = size.EstimatedCells
+			ranks := pipeline.DefaultRanks(max(cores, 1), size.EstimatedCells)
+			shown.EstimatedMemoryBytes = casegen.EstimateMemoryBytes(size, ranks)
+		}
+		shown.BackgroundCellM = r.backgroundCellM(e.Study)
+		shown.DefaultWalls = len(r.defaultWalls(e.Study))
+		shown.DefaultWallsKnown = true
 	}
 	return shown
 }

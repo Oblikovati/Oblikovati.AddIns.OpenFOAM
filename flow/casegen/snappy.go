@@ -28,7 +28,7 @@ func snappyHexMeshDict(in Input, size Sizing) foamdict.Dict {
 		With("castellatedMeshControls", castellatedControls(in)).
 		With("snapControls", snapControls()).
 		With("addLayersControls", layerControls(in)).
-		With("meshQualityControls", meshQualityDict(size)).
+		With("meshQualityControls", meshQualityDict(finestCellM(in.Study.Mesh, size.SurfaceM))).
 		With("setFormat", foamdict.Word("vtk")). // the leak path
 		With("mergeTolerance", foamdict.Scalar(1e-6))
 }
@@ -70,7 +70,7 @@ func castellatedControls(in Input) foamdict.Dict {
 		With("locationsOutsideMesh", foamdict.List{foamdict.Vector(in.Seeds.Outside)})
 }
 
-// surfaceRefinement gives each region the patch type that its use in the study needs.
+// surfaceRefinement gives each region the patch type and refinement level that its use in the study needs.
 func surfaceRefinement(in Input) foamdict.Dict {
 	level := integers(in.Study.Mesh.SurfaceLevel, in.Study.Mesh.SurfaceLevel)
 	isOpening := openingPatches(in.Study)
@@ -81,7 +81,8 @@ func surfaceRefinement(in Input) foamdict.Dict {
 			if isOpening[patch] {
 				patchType = "patch"
 			}
-			return foamdict.Dict{}.With("level", level).With("patchInfo", foamdict.Dict{}.With("type", patchType))
+			lvl := patchLevel(in.Study.Mesh, patch)
+			return foamdict.Dict{}.With("level", integers(lvl, lvl)).With("patchInfo", foamdict.Dict{}.With("type", patchType))
 		}))
 }
 

@@ -4,6 +4,7 @@ package panels
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func Inspector(v View) wire.DockableWindowSpec {
 	f := form{view: v, study: s}
 	window.Controls = append(window.Controls, f.state()...)
 	window.Controls = append(window.Controls, f.results()...)
-	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.mesh(), f.solve())
+	window.Controls = append(window.Controls, f.general(), f.fluid(), f.openings(), f.walls(), f.mesh(), f.solve())
 	return window
 }
 
@@ -88,7 +89,7 @@ type form struct {
 func (f form) results() []wire.PanelControlSpec {
 	controls := Results(f.study.Entry, f.study.Freshness)
 	if len(controls) != 0 {
-		controls = slices.Insert(controls, 1, f.pressure()...) // below the outcome, where nobody must scroll
+		controls = slices.Insert(controls, 1, f.resultActions()...) // below the outcome, where nobody must scroll
 		controls = insertValueDefinition(controls, f.study.Entry, f.view.SelectedValue)
 	}
 	if found := f.study.Found; found != nil {
@@ -101,6 +102,22 @@ func (f form) results() []wire.PanelControlSpec {
 		return nil
 	}
 	return []wire.PanelControlSpec{section("results", "Results", nil, controls...)}
+}
+
+func (f form) resultActions() []wire.PanelControlSpec {
+	var actions []wire.PanelControlSpec
+	if f.canContinue() {
+		actions = append(actions, client.PanelButton("continue", "Continue", CommandContinue))
+	}
+	return append(actions, f.pressure()...)
+}
+
+func (f form) canContinue() bool {
+	if !f.study.CanContinue || f.view.ReadOnly != "" {
+		return false
+	}
+	busy := (f.view.Run.StudyID == f.view.Selected && f.view.Selected != "") || f.view.Run.isWaiting(f.view.Selected)
+	return !busy
 }
 
 func insertValueDefinition(controls []wire.PanelControlSpec, entry studybook.Entry, selectedKey string) []wire.PanelControlSpec {
@@ -150,16 +167,10 @@ func (f form) state() []wire.PanelControlSpec {
 	return []wire.PanelControlSpec{callout("state", missing(len(texts)).badge, strings.Join(texts, "\n"), types.CalloutWarning)}
 }
 
-// waitingState has a button for the run of a closed document, because no other surface shows
-// that run. The text names nothing of the other study.
+// waitingState shows the queue position and order controls, plus a button for the run of a
+// closed document because no other surface shows that run.
 func (f form) waitingState() []wire.PanelControlSpec {
-	if !f.view.Run.ClosedRun {
-		return []wire.PanelControlSpec{callout("state", waiting.badge, textWaiting, types.CalloutInfo)}
-	}
-	return []wire.PanelControlSpec{
-		callout("state", waiting.badge, textClosedRun, types.CalloutInfo),
-		client.PanelButton("stopOther", "Stop the other run", CommandStopOther),
-	}
+	return waitingControls(f.view.Run, f.view.Selected)
 }
 
 // field is one row of a section: the label and its control.
@@ -204,7 +215,8 @@ func (f form) typed(control wire.PanelControlSpec) wire.PanelControlSpec {
 }
 
 func (f form) problem(control, text string) string {
-	if _, err := Apply(Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes}, f.study.Entry, f.view.Bodies); err != nil {
+	edit := Edit{Control: control, Text: text, Openings: f.study.Openings, FaceAxes: f.study.FaceAxes, InsidePointM: f.study.InsidePointM}
+	if _, err := Apply(edit, f.study.Entry, f.view.Bodies); err != nil {
 		return err.Error()
 	}
 	return textDraft
@@ -236,10 +248,50 @@ func (f form) general() wire.PanelControlSpec {
 	})
 	body := f.choice("body", bodyNames(f.view.Bodies), f.bodyName())
 	body.Placeholder = "Select a body"
+	below := append([]wire.PanelControlSpec{client.PanelLabel("label.domain", "The fluid is"), domains}, f.domainPreviewControls()...)
 	return section("study", "Study", []field{
 		{"Name", f.typed(client.PanelTextBox("name", "", entry.Study.Name))},
 		{"Body", body},
-	}, client.PanelLabel("label.domain", "The fluid is"), domains)
+	}, below...)
+}
+
+func (f form) domainPreviewControls() []wire.PanelControlSpec {
+	previewBtn := client.PanelButton("previewDomain", "Preview domain", CommandPreviewDomain)
+	if f.view.Preview {
+		previewBtn = client.PanelButton("hidePreview", "Hide preview", CommandHidePreview)
+	}
+	controls := []wire.PanelControlSpec{previewBtn}
+	if !f.view.Preview && f.study.Entry.Study.InsidePointM == nil {
+		return controls
+	}
+	fields := []field{
+		{"Inside X, mm", f.insideAxis(ControlInsideX, 0)},
+		{"Inside Y, mm", f.insideAxis(ControlInsideY, 1)},
+		{"Inside Z, mm", f.insideAxis(ControlInsideZ, 2)},
+	}
+	controls = append(controls, grid("insidePoint", fields)...)
+	if f.study.Entry.Study.InsidePointM != nil {
+		controls = append(controls, f.locked(client.PanelButton("resetInsidePoint", "Reset inside point", CommandResetInsidePoint)))
+	}
+	return controls
+}
+
+func (f form) insideAxis(id string, axis int) wire.PanelControlSpec {
+	stored := ""
+	point := f.study.Entry.Study.InsidePointM
+	if point == nil {
+		point = f.study.InsidePointM
+	}
+	if point != nil {
+		mm := point[axis] * mmPerMetre
+		if math.Abs(mm) < 1e-9 {
+			mm = 0
+		}
+		stored = numberText(mm, 6)
+	}
+	editor := f.number(id, stored)
+	editor.Placeholder = "Auto"
+	return editor
 }
 
 // bodyName is "" for a body that is not in the part any more.
@@ -286,14 +338,20 @@ func (f form) mesh() wire.PanelControlSpec {
 	fields := []field{
 		{"Cells across the opening", f.number("cells", strconv.Itoa(mesh.CellsAcrossOpening))},
 		{"Layers at the walls", f.number("layers", strconv.Itoa(mesh.Layers))},
+		{"Layer growth", f.number("layerGrowth", numberText(mesh.LayerGrowth, -1))},
 		readout("estimate", "Cells", estimate),
+		readout("estimateMemory", "Memory", memoryEstimateText(f.study.EstimatedMemoryBytes)),
 	}
-	extraFields, below := f.meshRunControls()
+	extraFields, runBelow := f.meshRunControls()
+	below := append(f.localMeshControls(), runBelow...)
 	return section("mesh", "Mesh", append(fields, extraFields...), below...)
 }
 
 func (f form) solve() wire.PanelControlSpec {
-	fields := []field{{"Iterations", f.number("iterations", strconv.Itoa(f.study.Entry.Study.Stop.MaxIterations))}}
+	fields := []field{
+		{"Iterations", f.number("iterations", strconv.Itoa(f.study.Entry.Study.Stop.MaxIterations))},
+		{"Velocity relaxation", f.velocityRelaxation()},
+	}
 	var below []wire.PanelControlSpec
 	switch {
 	case len(f.view.Runtimes) != 0:
@@ -307,4 +365,14 @@ func (f form) solve() wire.PanelControlSpec {
 		below = append(below, client.PanelLabel("noRuntime", cmp.Or(f.view.Problem, textNoRuntime)))
 	}
 	return section("solve", "Solve", fields, below...)
+}
+
+func (f form) velocityRelaxation() wire.PanelControlSpec {
+	stored := ""
+	if v := f.study.Entry.Study.Stop.VelocityRelaxation; v != 0 {
+		stored = numberText(v, -1)
+	}
+	editor := f.number("velocityRelaxation", stored)
+	editor.Placeholder = "Auto"
+	return editor
 }

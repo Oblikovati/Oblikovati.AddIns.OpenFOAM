@@ -47,14 +47,15 @@ func (f refusedRun) Unwrap() error { return f.error }
 // runWorker executes one run outside the goroutine of the mailbox. It has no part that the
 // studio changes.
 type runWorker struct {
-	deps    Deps
-	mail    *mailbox
-	running context.Context // of the session
-	run     studybook.Entry
-	program foamrun.Runtime
-	facets  runFacets
-	pulse   pulse
-	seen    func(observation) // runs in the goroutine of the mailbox
+	deps        Deps
+	mail        *mailbox
+	running     context.Context // of the session
+	run         studybook.Entry
+	program     foamrun.Runtime
+	facets      runFacets
+	continueRun bool
+	pulse       pulse
+	seen        func(observation) // runs in the goroutine of the mailbox
 }
 
 // start returns at once. The run ends also when the session ends, and the shutdown waits for it.
@@ -63,7 +64,7 @@ func (s *studio) start(r *flowRun) {
 	r.cancel = cancel
 	w := &runWorker{
 		deps: s.deps, mail: s.mail, running: s.running, run: r.entry, program: r.program, facets: *r.facets,
-		seen: func(o observation) { s.observed(r, o) },
+		continueRun: r.continueRun, seen: func(o observation) { s.observed(r, o) },
 	}
 	r.facets = nil // they can be large, and only the worker needs them
 	s.guard.Go("a run", func() {
@@ -107,7 +108,13 @@ func openStore(storeRoot func() (string, error)) (pipeline.Store, error) {
 func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended chan<- struct{}) (pipeline.Report, error) {
 	defer close(ended)
 	engine := pipeline.Engine{Runtime: w.program, Window: w.deps.Window, Runner: w.deps.Runner, Store: store, Progress: w.pulse.beat}
-	report, err := engine.RunOnCores(ctx, w.run.Study, w.facets.snapshot, w.deps.Cores())
+	var report pipeline.Report
+	var err error
+	if w.continueRun {
+		report, err = engine.ContinueOnCores(ctx, w.run.Study, w.facets.snapshot, w.deps.Cores())
+	} else {
+		report, err = engine.RunOnCores(ctx, w.run.Study, w.facets.snapshot, w.deps.Cores())
+	}
 	if _, refused := errors.AsType[pipeline.NotReadyError](err); refused {
 		return report, refusedRun{err, panels.EngineText(err.Error(), w.run.Study)}
 	}
@@ -117,7 +124,7 @@ func (w *runWorker) runEngine(ctx context.Context, store pipeline.Store, ended c
 // ended takes the report of a run. A cancel before the first program has no stage, and the
 // result of the run before it stays.
 func (s *studio) ended(r *flowRun, report pipeline.Report, err error) error {
-	r.phase, s.runs.current = runEnded, nil
+	r.phase, r.live, s.runs.current = runEnded, nil, nil
 	r.close(r.entry.Study, report, err)
 	s.startNext()
 	var told error
@@ -159,6 +166,9 @@ func (s *studio) deliver(key runKey, result runResult) error {
 // text, so it also changes while the user types.
 func (s *studio) showRun() error {
 	if s.typing != nil {
+		if s.bench.inside && s.front != nil {
+			return errors.Join(s.showMonitor(), s.showPicture())
+		}
 		return s.showMonitor()
 	}
 	return s.show()

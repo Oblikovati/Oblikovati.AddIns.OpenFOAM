@@ -3,6 +3,8 @@
 package casegen
 
 import (
+	"path"
+
 	"oblikovati.org/flow/flow/foamdict"
 	"oblikovati.org/flow/flow/study"
 )
@@ -13,18 +15,61 @@ import (
 //	err := os.WriteFile(filepath.Join(caseFolder, casegen.StopFile), nil, 0o644)
 const StopFile = "FLOW_STOP"
 
-// The names of the monitors of one opening, before the patch ID.
+// The names of the monitors and their output files.
 const (
+	ResidualMonitor  = "residuals"
+	ResidualFileName = "solverInfo.dat"
+	SurfaceValueFile = "surfaceFieldValue.dat"
+
 	pressureMonitor = "openingPressure_"
 	flowMonitor     = "openingFlow_"
 	grossMonitor    = "openingGrossFlow_"
 )
+
+// LiveSurfaceFolder is the folder under a case where OpenFOAM writes live wall surfaces.
+const LiveSurfaceFolder = "postProcessing/surfaces"
+
+// LiveSurfaceFile returns the relative path of the live wall surface VTP file for a write time.
+//
+//	p := casegen.LiveSurfaceFile("100") // "postProcessing/surfaces/100/walls.vtp"
+func LiveSurfaceFile(time string) string {
+	return path.Join(LiveSurfaceFolder, time, "walls.vtp")
+}
 
 // ResidualFile is the monitor file with one row for each iteration, relative to
 // the case folder. The folder 0 is the start time: each run starts a new case.
 //
 //	tail := foamlog.NewTail(filepath.Join(caseFolder, casegen.ResidualFile))
 const ResidualFile = "postProcessing/residuals/0/solverInfo.dat"
+
+// MonitorPath returns the relative path of a monitor file under postProcessing for a start time.
+//
+//	p := casegen.MonitorPath("residuals", "30", "solverInfo.dat")
+func MonitorPath(monitor, startTime, fileName string) string {
+	return path.Join("postProcessing", monitor, startTime, fileName)
+}
+
+// ResidualFileAt returns the residual monitor file for a solver starting at startTime.
+//
+//	p := casegen.ResidualFileAt("30") // "postProcessing/residuals/30/solverInfo.dat"
+func ResidualFileAt(startTime string) string {
+	return MonitorPath(ResidualMonitor, startTime, ResidualFileName)
+}
+
+// PressureMonitor is the function-object name for the mean kinematic pressure on an opening.
+//
+//	name := casegen.PressureMonitor("L0001") // "openingPressure_L0001"
+func PressureMonitor(opening study.PatchID) string { return pressureMonitor + string(opening) }
+
+// FlowMonitor is the function-object name for the net volume flow through an opening.
+//
+//	name := casegen.FlowMonitor("L0001") // "openingFlow_L0001"
+func FlowMonitor(opening study.PatchID) string { return flowMonitor + string(opening) }
+
+// GrossFlowMonitor is the function-object name for the unsigned volume flow through an opening.
+//
+//	name := casegen.GrossFlowMonitor("L0001") // "openingGrossFlow_L0001"
+func GrossFlowMonitor(opening study.PatchID) string { return grossMonitor + string(opening) }
 
 // PressureFile is the monitor file with the area mean of the kinematic pressure on
 // an opening, relative to the case folder.
@@ -46,7 +91,7 @@ func FlowFile(opening study.PatchID) string { return openingFile(flowMonitor, op
 func GrossFlowFile(opening study.PatchID) string { return openingFile(grossMonitor, opening) }
 
 func openingFile(monitor string, opening study.PatchID) string {
-	return "postProcessing/" + monitor + string(opening) + "/0/surfaceFieldValue.dat"
+	return MonitorPath(monitor+string(opening), "0", SurfaceValueFile)
 }
 
 // allFaces is the pattern for the patches of CAD faces. A pattern can find no
@@ -113,7 +158,6 @@ func wallSurfaces() foamdict.Dict {
 		With("writeControl", foamdict.Word("writeTime")).
 		With("fields", solvedFields()).
 		With("interpolationScheme", foamdict.Word("cellPoint")).
-		With("surfaceFormat", foamdict.Word("vtk")).
-		With("formatOptions", foamdict.Dict{}.With("vtk", foamdict.Dict{}.With("format", foamdict.Word("ascii")))).
+		With("surfaceFormat", foamdict.Word("vtp")).
 		With("surfaces", foamdict.Dict{}.With("walls", walls))
 }

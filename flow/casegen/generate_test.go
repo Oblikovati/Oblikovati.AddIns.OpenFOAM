@@ -138,7 +138,7 @@ func TestControlDictionaryHasTheLiveChannel(t *testing.T) {
 		"openingFlow_L0002":      {"name L0002;"},
 		"openingGrossFlow_L0002": {"type surfaceFieldValue;", "regionType patch;", "name L0002;", "operation sumMag;", "fields (phi);"},
 		"wallForce":              {"type forces;", "rho rhoInf;", "rhoInf 998.2;", `patches ("F.*");`},
-		"surfaces":               {"type surfaces;", "surfaceFormat vtk;", "format ascii;", `patches ("F.*");`, "fields (p U);"},
+		"surfaces":               {"type surfaces;", "surfaceFormat vtp;", `patches ("F.*");`, "fields (p U);"},
 		"stop":                   {"type abort;", "file \"" + casegen.StopFile + "\";", "action writeNow;"},
 	} {
 		wantText(t, block(t, functions, name), want...)
@@ -173,6 +173,19 @@ func TestTotalPressureInletHasMoreRelaxation(t *testing.T) {
 	in.Study.Conditions[0].Value = study.Quantity{Value: 1, Unit: "Pa"}
 	_, files := generated(t, in)
 	wantText(t, block(t, files[solutionPath], "equations"), "U 0.7;")
+}
+
+func TestVelocityRelaxationInFvSolution(t *testing.T) {
+	in := flowtest.PipeInput()
+	in.Study.Stop.VelocityRelaxation = 0.55
+	_, files := generated(t, in)
+	wantText(t, block(t, files[solutionPath], "equations"), "U 0.55;")
+
+	in.Study.Conditions[0].Kind = study.ConditionTotalPressureInlet
+	in.Study.Conditions[0].Value = study.Quantity{Value: 1, Unit: "Pa"}
+	in.Study.Stop.VelocityRelaxation = 0.65
+	_, files = generated(t, in)
+	wantText(t, block(t, files[solutionPath], "equations"), "U 0.65;")
 }
 
 // The solver writes only at a multiple of writeInterval, and not at endTime. A run

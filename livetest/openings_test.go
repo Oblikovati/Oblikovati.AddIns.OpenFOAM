@@ -50,7 +50,10 @@ func TestEscapeEndsTheTool(t *testing.T) {
 	d := Open(t)
 	d.pipeWithWater()
 	before := d.book()
-	d.Mouse(1187, 858, LeftButton) // the button "Add inlet"
+	for range 3 {
+		d.Mouse(1200, 460, WheelDown)
+	}
+	d.Mouse(1187, 691, LeftButton) // the button "Add inlet"
 	d.clickEnd(0, -1)
 	d.Picture("taken")
 	d.xdotool("key", "Escape")
@@ -140,7 +143,7 @@ func TestLeakShowsTheOpenEnd(t *testing.T) {
 	// Repair the leak by clicking Add outlet below the callout and closing the open end at x = 10 cm.
 	d.Mouse(1325, 325, LeftButton) // "Add outlet" button below the leak callout
 	d.clickEnd(10, 1)
-	d.Mouse(1105, 268, LeftButton) // OK on the outlet task panel
+	d.Mouse(1105, 292, LeftButton) // OK on the outlet task panel
 	d.waitForConditions(3)
 	d.WaitFor("the leak path to clear", answerLimit, func() bool { return !d.hasGraphics(picture.LeakClient) })
 	d.expectNoContainer()

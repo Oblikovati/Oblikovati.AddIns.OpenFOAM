@@ -77,7 +77,7 @@ func (s *studio) choice(b *openBook, entry *studybook.Entry, control, text strin
 		return nil
 	}
 	changed, err := panels.Apply(panels.Edit{
-		StudyID: id, Control: control, Text: text, Openings: b.openingViews(*entry), FaceAxes: b.faceAxesFor(*entry),
+		StudyID: id, Control: control, Text: text, Openings: b.openingViews(*entry), FaceAxes: b.faceAxesFor(*entry), InsidePointM: s.shownInsidePoint(b, *entry),
 	}, *entry, b.bodies)
 	if err != nil {
 		return errors.Join(err, s.show())
@@ -118,7 +118,7 @@ func (s *studio) key(b *openBook, entry *studybook.Entry, control, text string) 
 	b.keepText(id, control, text)
 	// The error is not for the status bar. The view shows it at the control.
 	*entry, _ = panels.Apply(panels.Edit{
-		StudyID: id, Control: control, Text: text, Openings: b.openingViews(s.typing.before), FaceAxes: b.faceAxesFor(s.typing.before),
+		StudyID: id, Control: control, Text: text, Openings: b.openingViews(s.typing.before), FaceAxes: b.faceAxesFor(s.typing.before), InsidePointM: s.shownInsidePoint(b, s.typing.before),
 	}, s.typing.before, b.bodies)
 	return nil
 }

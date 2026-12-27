@@ -92,7 +92,7 @@ func editDraftCondition(d OpeningDraft, control, text string) OpeningDraft {
 	if control == draftKind {
 		edit = editKind
 	}
-	if err := edit(&c, text); err != nil || isInlet(c.Kind) != d.Inlet {
+	if err := edit(&c, text); err != nil || c.Kind.IsInlet() != d.Inlet {
 		return d
 	}
 	if control == draftKind && c.Value.Unit != d.Value.Unit {
@@ -139,8 +139,8 @@ func OpeningPanel(d OpeningDraft) wire.TaskPanelSpec {
 	}
 	if d.Inlet {
 		panel.Title = "Add inlet"
-		fields = append(fields, field{"Condition", client.PanelDropdown(draftKind, "", inletKindNames(), kindText(d.Kind))})
 	}
+	fields = append(fields, field{"Condition", client.PanelDropdown(draftKind, "", openingKindNames(d.Inlet), kindText(d.Kind))})
 	panel.Controls = grid("draft", append(fields,
 		field{valueLabel(d.Kind), client.PanelValueEditor(ControlOpeningValue, "", d.Text)},
 		field{"Unit", client.PanelDropdown(draftUnit, "", study.Units(d.Kind), d.Value.Unit)},
@@ -179,16 +179,24 @@ func problemCallout(problem string) wire.PanelControlSpec {
 
 func valueLabel(kind study.ConditionKind) string {
 	switch kind {
-	case study.ConditionFlowRateInlet:
+	case study.ConditionFlowRateInlet, study.ConditionFlowRateOutlet:
 		return "Volume flow"
+	case study.ConditionMassFlowInlet, study.ConditionMassFlowOutlet:
+		return "Mass flow"
 	case study.ConditionVelocityInlet:
 		return "Speed"
 	}
 	return "Pressure"
 }
 
-func inletKindNames() []string {
-	return slices.DeleteFunc(flowKindNames(), func(name string) bool { return name == kindText(study.ConditionPressureOutlet) })
+func openingKindNames(inlet bool) []string {
+	var names []string
+	for _, k := range flowKinds {
+		if k.kind.IsInlet() == inlet {
+			names = append(names, k.name)
+		}
+	}
+	return names
 }
 
 // loopControl is a list only when the user has a choice.

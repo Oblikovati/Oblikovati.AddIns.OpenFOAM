@@ -17,6 +17,7 @@ import (
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/guard"
 	"oblikovati.org/flow/flow/hostlink"
+	"oblikovati.org/flow/flow/pipeline"
 )
 
 // AddInID names the add-in in the host. It is also in the manifest of the library.
@@ -28,14 +29,15 @@ const answerLimit = 20 * time.Second
 
 // Deps is all that a session needs from outside. Each member is necessary.
 type Deps struct {
-	Host      client.Caller
-	Probe     foamrun.SystemProbe
-	Runner    foamrun.Runner
-	Window    foamrun.Window
-	StoreRoot func() (string, error) // the folder of all cases
-	Cores     func() int             // the physical cores; it reads files, so only a worker calls it
-	Log       *slog.Logger
-	Every     func(time.Duration) (<-chan time.Time, func()) // a ticker and its stop
+	Host            client.Caller
+	Probe           foamrun.SystemProbe
+	Runner          foamrun.Runner
+	Window          foamrun.Window
+	StoreRoot       func() (string, error) // the folder of all cases
+	Cores           func() int             // the physical cores; it reads files, so only a worker calls it
+	AvailableMemory func() (int64, bool)   // optional; nil uses pipeline.AvailableMemoryBytes
+	Log             *slog.Logger
+	Every           func(time.Duration) (<-chan time.Time, func()) // a ticker and its stop
 }
 
 // Session is the workbench from the activation of the add-in to its deactivation.
@@ -56,6 +58,9 @@ type Session struct {
 //
 //	flow := session.New(deps)
 func New(d Deps) *Session {
+	if d.AvailableMemory == nil {
+		d.AvailableMemory = pipeline.AvailableMemoryBytes
+	}
 	running, stop := context.WithCancel(context.Background())
 	patience, giveUp := context.WithCancel(context.Background())
 	s := &Session{deps: d, mail: newMailbox(), running: running, stop: stop, patience: patience, giveUp: giveUp}

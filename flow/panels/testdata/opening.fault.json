@@ -21,6 +21,20 @@
      ]
     },
     {
+     "id": "label.kind",
+     "text": "Condition"
+    },
+    {
+     "kind": 6,
+     "id": "kind",
+     "value": "Outlet, pressure",
+     "options": [
+      "Outlet, pressure",
+      "Outlet, volume flow",
+      "Outlet, mass flow"
+     ]
+    },
+    {
      "id": "label.value",
      "text": "Pressure"
     },

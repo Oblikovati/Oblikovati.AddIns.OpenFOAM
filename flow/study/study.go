@@ -52,11 +52,15 @@ type ConditionKind string
 // The condition kinds.
 const (
 	ConditionFlowRateInlet      ConditionKind = "flowRateInlet"
+	ConditionMassFlowInlet      ConditionKind = "massFlowInlet"
 	ConditionVelocityInlet      ConditionKind = "velocityInlet"
 	ConditionTotalPressureInlet ConditionKind = "totalPressureInlet"
 	ConditionPressureOutlet     ConditionKind = "pressureOutlet"
+	ConditionFlowRateOutlet     ConditionKind = "flowRateOutlet"
+	ConditionMassFlowOutlet     ConditionKind = "massFlowOutlet"
 	ConditionSlipWall           ConditionKind = "slipWall"
 	ConditionMovingWall         ConditionKind = "movingWall"
+	ConditionRotatingWall       ConditionKind = "rotatingWall"
 )
 
 // Fluid is an incompressible fluid with constant properties.
@@ -99,40 +103,52 @@ type Condition struct {
 	Patch     PatchID       `json:"patch"`
 	Value     Quantity      `json:"value"`
 	Direction [3]float64    `json:"direction"`
+	Origin    [3]float64    `json:"origin,omitzero"`
+}
+
+// LocalMeshSize sets a finer surface refinement level on one or more patches.
+type LocalMeshSize struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Patches []PatchID `json:"patches"`
+	Level   int       `json:"level"`
 }
 
 // MeshRequest is the mesh that the user asks for.
 type MeshRequest struct {
-	CellsAcrossOpening int     `json:"cellsAcrossOpening"`
-	SurfaceLevel       int     `json:"surfaceLevel"`
-	Layers             int     `json:"layers"`
-	MaxCells           int     `json:"maxCells"`
-	LayerGrowth        float64 `json:"layerGrowth"`
-	RefusedMesh        string  `json:"refusedMesh,omitempty"` // the key of a mesh that the user permits
+	CellsAcrossOpening int             `json:"cellsAcrossOpening"`
+	SurfaceLevel       int             `json:"surfaceLevel"`
+	Layers             int             `json:"layers"`
+	MaxCells           int             `json:"maxCells"`
+	LayerGrowth        float64         `json:"layerGrowth"`
+	LocalSizes         []LocalMeshSize `json:"localSizes,omitempty"`
+	RefusedMesh        string          `json:"refusedMesh,omitempty"` // the key of a mesh that the user permits
 }
 
 // StopRules tell when the solver stops.
 type StopRules struct {
-	MaxIterations   int     `json:"maxIterations"`
-	StableWindow    int     `json:"stableWindow"`
-	ResidualTarget  float64 `json:"residualTarget"`
-	StableTolerance float64 `json:"stableTolerance"`
+	MaxIterations      int     `json:"maxIterations"`
+	StableWindow       int     `json:"stableWindow"`
+	ResidualTarget     float64 `json:"residualTarget"`
+	StableTolerance    float64 `json:"stableTolerance"`
+	VelocityRelaxation float64 `json:"velocityRelaxation,omitempty"`
 }
 
 // Study is the complete description of one simulation.
 type Study struct {
-	Format     int            `json:"format"`
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Domain     DomainKind     `json:"domain"`
-	Fluid      Fluid          `json:"fluid"`
-	Faces      []PatchBinding `json:"faces,omitempty"`
-	Openings   []Opening      `json:"openings,omitempty"`
-	Conditions []Condition    `json:"conditions,omitempty"`
-	Mesh       MeshRequest    `json:"mesh"`
-	Stop       StopRules      `json:"stop"`
-	NextFace   int            `json:"nextFace"` // number of the last face ID that was given
-	NextLid    int            `json:"nextLid"`  // number of the last lid ID that was given
+	Format       int            `json:"format"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Domain       DomainKind     `json:"domain"`
+	InsidePointM *[3]float64    `json:"insidePointM,omitempty"`
+	Fluid        Fluid          `json:"fluid"`
+	Faces        []PatchBinding `json:"faces,omitempty"`
+	Openings     []Opening      `json:"openings,omitempty"`
+	Conditions   []Condition    `json:"conditions,omitempty"`
+	Mesh         MeshRequest    `json:"mesh"`
+	Stop         StopRules      `json:"stop"`
+	NextFace     int            `json:"nextFace"` // number of the last face ID that was given
+	NextLid      int            `json:"nextLid"`  // number of the last lid ID that was given
 }
 
 // New returns an internal-flow study with the default mesh and stop rules.

@@ -34,7 +34,7 @@ func Size(s study.Study, surface domain.Surface, smallestOpeningM float64) (Sizi
 	size.BackgroundM = math.Ldexp(size.SurfaceM, s.Mesh.SurfaceLevel)
 	size.FirstLayerM = firstLayer(s.Mesh, size.SurfaceM)
 	counts := backgroundCounts(surface, size.BackgroundM)
-	cells := estimateCells(s.Mesh, areaOf(surface), counts, size.SurfaceM)
+	cells := estimateCells(s.Mesh, surface, counts, size.SurfaceM)
 	if !(cells <= float64(s.Mesh.MaxCells)) { // the negated form also refuses NaN
 		return Sizing{}, fmt.Errorf("the mesh needs approximately %.0f cells, expected %d or less: use fewer cells across the opening or a higher limit",
 			cells, s.Mesh.MaxCells)
@@ -104,13 +104,17 @@ const BandCells = 4
 // The first two parts together are not more than the box full of surface cells.
 // The final mesh is smaller, because the mesher removes the cells that are not in
 // the fluid, and because faces outside the fluid get no layers.
-func estimateCells(mesh study.MeshRequest, areaM2 float64, counts [3]float64, surfaceM float64) float64 {
-	surfaceFaces := areaM2 / float64(surfaceM*surfaceM)
+func estimateCells(mesh study.MeshRequest, surface domain.Surface, counts [3]float64, surfaceM float64) float64 {
+	surfaceFaces := areaOf(surface) / float64(surfaceM*surfaceM)
 	box := float64(float64(counts[0]*counts[1]) * counts[2])
 	full, cells := box, box
 	for level := range mesh.SurfaceLevel {
 		full *= 8
 		cells += float64(BandCells * math.Ldexp(surfaceFaces, -2*level))
 	}
-	return math.Ceil(min(cells, full) + float64(float64(mesh.Layers)*surfaceFaces))
+	extra, maxLevel := extraLocalCells(mesh, surface, surfaceM)
+	for range maxLevel - mesh.SurfaceLevel {
+		full *= 8
+	}
+	return math.Ceil(min(cells+extra, full) + float64(float64(mesh.Layers)*surfaceFaces))
 }

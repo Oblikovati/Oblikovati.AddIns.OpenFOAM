@@ -44,6 +44,14 @@ func (p programs) toRun() (program foamrun.Runtime, reason string) {
 	return nil, cmp.Or(p.problem, sayNoProgram)
 }
 
+func (p programs) chosenVersion() int {
+	r, reason := p.toRun()
+	if reason != "" || r == nil {
+		return 0
+	}
+	return r.Version().API
+}
+
 // searchPrograms starts no search while one goes on, or after one that found a program. The
 // user can install a program and then open the workbench again.
 func (s *studio) searchPrograms() {

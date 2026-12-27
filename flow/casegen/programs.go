@@ -18,12 +18,13 @@ type Step struct {
 // programs and their arguments from here. Around them each does its own work: the
 // pipeline starts from a new case, and Allrun removes the old results first.
 var (
-	BlockMesh      = Step{Program: "blockMesh"}
-	SnappyHexMesh  = Step{Program: "snappyHexMesh", Args: []string{"-overwrite"}}
-	CheckMesh      = Step{Program: "checkMesh", Args: []string{"-writeSets", "vtp"}}
-	DecomposePar   = Step{Program: "decomposePar", Args: []string{"-force"}}
-	SimpleFoam     = Step{Program: "simpleFoam", Parallel: true}
-	ReconstructPar = Step{Program: "reconstructPar", Args: []string{"-latestTime"}}
+	BlockMesh       = Step{Program: "blockMesh"}
+	SnappyHexMesh   = Step{Program: "snappyHexMesh", Args: []string{"-overwrite"}}
+	CheckMesh       = Step{Program: "checkMesh", Args: []string{"-writeSets", "vtp"}}
+	DecomposePar    = Step{Program: "decomposePar", Args: []string{"-force"}}
+	DecomposeLatest = Step{Program: "decomposePar", Args: []string{"-force", "-latestTime"}}
+	SimpleFoam      = Step{Program: "simpleFoam", Parallel: true}
+	ReconstructPar  = Step{Program: "reconstructPar", Args: []string{"-latestTime"}}
 )
 
 // RunSteps are the programs of a run on a number of ranks, in their order.

@@ -146,6 +146,7 @@ func (s *studio) startDisplayIfSolved(b *openBook, entry studybook.Entry) error 
 		return nil
 	}
 	s.endMeshView()
+	s.endPreview()
 	return s.planAndStart(key, *b.lastRun(entry), entry.Study, entry.Views, program, true)
 }
 
@@ -226,10 +227,17 @@ func freeSectionName(sections []studybook.Section) string {
 }
 
 func (s *studio) removeRow() error {
-	if s.front != nil {
-		if _, _, isView := panels.ParseViewRow(s.front.row); isView {
-			return s.removeView()
-		}
+	if s.front == nil {
+		return s.removeOpening()
+	}
+	if _, _, isView := panels.ParseViewRow(s.front.row); isView {
+		return s.removeView()
+	}
+	if _, _, isWall := panels.ParseWallRow(s.front.row); isWall {
+		return s.removeWallCondition()
+	}
+	if _, _, isLocal := panels.ParseMeshSizeRow(s.front.row); isLocal {
+		return s.removeLocalMesh()
 	}
 	return s.removeOpening()
 }
@@ -250,18 +258,24 @@ func (s *studio) removeView() error {
 }
 
 func (s *studio) sectionDragged(e wire.ManipulatorDragEvent) error {
+	return s.finishGizmoDrag(&s.bench.gizmo, func(b *openBook) error {
+		return s.startSectionDrag(b, e.Position)
+	})
+}
+
+func (s *studio) finishGizmoDrag(g *gizmo, apply func(*openBook) error) error {
 	b := s.front
 	if !s.bench.inside || b == nil {
 		return nil
 	}
-	s.bench.gizmo.invalidate(b.document.ID)
+	g.invalidate(b.document.ID)
 	if err := s.flush(); err != nil {
 		return errors.Join(err, s.show())
 	}
 	if b.locked != "" {
 		return errors.Join(s.bench.say(b.locked), s.show())
 	}
-	return s.startSectionDrag(b, e.Position)
+	return apply(b)
 }
 
 func (s *studio) startSectionDrag(b *openBook, posCm types.Point) error {

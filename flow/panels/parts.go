@@ -16,13 +16,18 @@ const studyPart = ""
 
 // typedFields gives the row and the name of each typed control that names no condition.
 var typedFields = map[string]struct{ part, name string }{
-	"name":        {studyPart, "Name"},
-	"temperature": {fluidPart, "Temperature"},
-	"density":     {fluidPart, "Density"},
-	"viscosity":   {fluidPart, "Viscosity"},
-	"cells":       {meshPart, "Cells across the opening"},
-	"layers":      {meshPart, "Layers at the walls"},
-	"iterations":  {solvePart, "Iterations"},
+	"name":               {studyPart, "Name"},
+	ControlInsideX:       {studyPart, "Inside point X"},
+	ControlInsideY:       {studyPart, "Inside point Y"},
+	ControlInsideZ:       {studyPart, "Inside point Z"},
+	"temperature":        {fluidPart, "Temperature"},
+	"density":            {fluidPart, "Density"},
+	"viscosity":          {fluidPart, "Viscosity"},
+	"cells":              {meshPart, "Cells across the opening"},
+	"layers":             {meshPart, "Layers at the walls"},
+	"layerGrowth":        {meshPart, "Layer growth"},
+	"iterations":         {solvePart, "Iterations"},
+	"velocityRelaxation": {solvePart, "Velocity relaxation"},
 }
 
 // shortcoming is one thing that a run still needs. The list has one line for it, and each
@@ -54,6 +59,9 @@ func shortcomingText(part, field, text string, names map[study.PatchID]string) s
 	if patch, isOpening := strings.CutPrefix(part, openingPrefix); isOpening {
 		field = names[study.PatchID(patch)]
 	}
+	if patch, isWall := strings.CutPrefix(part, wallPrefix); isWall {
+		field = wallConditionTitle(study.PatchID(patch))
+	}
 	if field != "" {
 		return field + ": " + text
 	}
@@ -80,6 +88,9 @@ func missingByPart(s StudyView) map[string]int {
 		counts[one.part]++
 		if strings.HasPrefix(one.part, openingPrefix) {
 			counts[openingsPart]++
+		}
+		if strings.HasPrefix(one.part, wallPrefix) {
+			counts[wallsPart]++
 		}
 	}
 	return counts
@@ -135,6 +146,9 @@ func ConditionOf(control string) (id string, isOfOne bool) {
 // partOfPatch gives the row of all openings for an opening that the study does not have.
 func partOfPatch(patch study.PatchID, s study.Study) string {
 	if patch.Kind() == study.PatchFace {
+		if hasWallCondition(s, patch) {
+			return wallPrefix + string(patch)
+		}
 		return wallsPart
 	}
 	if slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return o.Patch == patch }) {
@@ -147,10 +161,6 @@ func conditionIndex(s study.Study, id string) int {
 	return slices.IndexFunc(s.Conditions, func(c study.Condition) bool { return c.ID == id })
 }
 
-func isInlet(kind study.ConditionKind) bool {
-	return kind == study.ConditionFlowRateInlet || kind == study.ConditionVelocityInlet || kind == study.ConditionTotalPressureInlet
-}
-
 // openingNames numbers the inlets, the outlets, and the other openings in the order of the
 // study, for example "Inlet 1". The user never sees a patch ID.
 func openingNames(s StudyView) map[study.PatchID]string {
@@ -158,9 +168,9 @@ func openingNames(s StudyView) map[study.PatchID]string {
 	for _, o := range s.Openings {
 		sort := "Opening"
 		switch {
-		case isInlet(o.Condition.Kind):
+		case o.Condition.Kind.IsInlet():
 			sort = "Inlet"
-		case o.Condition.Kind == study.ConditionPressureOutlet:
+		case o.Condition.Kind.IsOutlet():
 			sort = "Outlet"
 		}
 		counts[sort]++
@@ -170,7 +180,7 @@ func openingNames(s StudyView) map[study.PatchID]string {
 }
 
 func openingIcon(kind study.ConditionKind) string {
-	if isInlet(kind) {
+	if kind.IsInlet() {
 		return iconInlet
 	}
 	return iconOutlet

@@ -45,7 +45,11 @@ func (r *caseRun) stagesOfSolver() []stage {
 }
 
 func (r *caseRun) decompose(ctx context.Context) StageReport {
-	return r.judge(r.program(ctx, casegen.DecomposePar))
+	step := casegen.DecomposePar
+	if r.continueFrom != "" {
+		step = casegen.DecomposeLatest
+	}
+	return r.judge(r.program(ctx, step))
 }
 
 // mesh stops at the first step that is not Complete.

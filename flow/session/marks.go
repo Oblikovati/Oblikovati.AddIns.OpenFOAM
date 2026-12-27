@@ -26,22 +26,26 @@ const (
 // drawings is what Flow has in the view of the desktop. The layers belong to a document, and the
 // outline belongs to the window.
 type drawings struct {
-	marks    layer
-	result   layer
-	mesh     layer
-	leak     layer
-	gizmo    gizmo
-	outlined []string // the references of the faces
-	outline  bool     // the set can be in the window
+	marks       layer
+	result      layer
+	mesh        layer
+	leak        layer
+	preview     layer
+	gizmo       gizmo
+	insideGizmo gizmo
+	outlined    []string // the references of the faces
+	outline     bool     // the set can be in the window
 }
 
 func newDrawings() drawings {
 	return drawings{
-		marks:  layer{group: picture.MarksClient},
-		result: layer{group: picture.ResultClient, legend: picture.ResultLegend},
-		mesh:   layer{group: picture.MeshClient},
-		leak:   layer{group: picture.LeakClient},
-		gizmo:  gizmo{group: sectionGizmo},
+		marks:       layer{group: picture.MarksClient},
+		result:      layer{group: picture.ResultClient, legend: picture.ResultLegend},
+		mesh:        layer{group: picture.MeshClient},
+		leak:        layer{group: picture.LeakClient},
+		preview:     layer{group: picture.PreviewClient},
+		gizmo:       gizmo{group: sectionGizmo},
+		insideGizmo: gizmo{group: insideGizmo},
 	}
 }
 
@@ -60,7 +64,9 @@ func (s *studio) showDrawings() error {
 		s.showPicture(),
 		s.showMeshPicture(),
 		s.showLeakPicture(),
+		s.showPreviewPicture(),
 		s.showSectionHandle(),
+		s.showInsideHandle(),
 	)
 }
 
@@ -89,7 +95,7 @@ func (b *openBook) marksOf(e studybook.Entry) (arrows []picture.Arrow, lids []do
 		}
 		lids = append(lids, lid)
 		if c, found := e.Study.ConditionOn(o.Patch); found {
-			arrows = append(arrows, picture.ArrowAt(lid, c.Kind != study.ConditionPressureOutlet, panels.ValueText(c.Value)))
+			arrows = append(arrows, picture.ArrowAt(lid, c.Kind.IsInlet(), panels.ValueText(c.Value)))
 		}
 	}
 	return arrows, lids
@@ -116,8 +122,8 @@ func (s *studio) selectedFaces() []string {
 	if s.front == nil {
 		return nil
 	}
-	if t := s.force; t != nil && t.book == s.front && t.study == s.front.selected && len(t.faces) > 0 {
-		return faceReferences(t.faces)
+	if picked := s.pickingFaces(); len(picked) > 0 {
+		return faceReferences(picked)
 	}
 	entry, found := s.front.book.Find(s.front.selected)
 	if !found {
@@ -128,6 +134,31 @@ func (s *studio) selectedFaces() []string {
 		return nil
 	}
 	return faceReferences(r.facesOfRow(s.front.row, *entry))
+}
+
+type pickedFaceSet struct {
+	book  *openBook
+	study string
+	faces []string
+}
+
+func (s *studio) pickingFaces() []string {
+	var sets []pickedFaceSet
+	if s.force != nil {
+		sets = append(sets, pickedFaceSet{s.force.book, s.force.study, s.force.faces})
+	}
+	if s.wall != nil {
+		sets = append(sets, pickedFaceSet{s.wall.book, s.wall.study, s.wall.faces})
+	}
+	if s.localMesh != nil {
+		sets = append(sets, pickedFaceSet{s.localMesh.book, s.localMesh.study, s.localMesh.faces})
+	}
+	for _, set := range sets {
+		if set.book == s.front && set.study == s.front.selected && len(set.faces) > 0 {
+			return set.faces
+		}
+	}
+	return nil
 }
 
 func faceReferences(keys []string) []string {
@@ -141,8 +172,8 @@ func faceReferences(keys []string) []string {
 	return refs
 }
 
-// facesOfRow gives the face of an opening, the faces of a force group, or all walls without a
-// condition. The other rows have no face.
+// facesOfRow gives the face of an opening, the faces of a force group or local mesh size,
+// or all walls without a condition. The other rows have no face.
 func (r reading) facesOfRow(row string, e studybook.Entry) []string {
 	s := e.Study
 	if row == panels.WallsRow(s.ID) {
@@ -151,6 +182,19 @@ func (r reading) facesOfRow(row string, e studybook.Entry) []string {
 	for _, o := range s.Openings {
 		if row == panels.OpeningRow(s.ID, o.Patch) && r.faces[o.FaceKey] {
 			return []string{o.FaceKey}
+		}
+	}
+	return r.subRowFaces(row, e)
+}
+
+func (r reading) subRowFaces(row string, e studybook.Entry) []string {
+	s := e.Study
+	if studyID, patch, isWall := panels.ParseWallRow(row); isWall && studyID == s.ID {
+		return r.forceFaces(s, []study.PatchID{patch})
+	}
+	if studyID, localID, isLocal := panels.ParseMeshSizeRow(row); isLocal && studyID == s.ID {
+		if ls, ok := findLocalMeshSize(s, localID); ok {
+			return r.patchFaces(s, ls.Patches)
 		}
 	}
 	if studyID, viewID, isView := panels.ParseViewRow(row); isView && studyID == s.ID {
@@ -166,6 +210,16 @@ func (r reading) forceFaces(s study.Study, walls []study.PatchID) []string {
 	for _, f := range s.Faces {
 		if slices.Contains(walls, f.Patch) && r.faces[f.FaceKey] {
 			keys = append(keys, f.FaceKey)
+		}
+	}
+	return keys
+}
+
+func (r reading) patchFaces(s study.Study, patches []study.PatchID) []string {
+	keys := r.forceFaces(s, patches)
+	for _, o := range s.Openings {
+		if slices.Contains(patches, o.Patch) && r.faces[o.FaceKey] && !slices.Contains(keys, o.FaceKey) {
+			keys = append(keys, o.FaceKey)
 		}
 	}
 	return keys
@@ -225,7 +279,7 @@ func (w *workbench) dropOutline() error {
 
 // hideLayers is for a document that was behind a different one at the end of the workbench.
 func (w *workbench) hideLayers() error {
-	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.leak.hide(w.link), w.gizmo.hide(w.link))
+	return errors.Join(w.marks.hide(w.link), w.result.hide(w.link), w.mesh.hide(w.link), w.leak.hide(w.link), w.preview.hide(w.link), w.gizmo.hide(w.link), w.insideGizmo.hide(w.link))
 }
 
 // forgetLayers is for a closed document.
@@ -234,7 +288,9 @@ func (w *workbench) forgetLayers(document uint64) {
 	delete(w.result.drawn, document)
 	delete(w.mesh.drawn, document)
 	delete(w.leak.drawn, document)
+	delete(w.preview.drawn, document)
 	w.gizmo.forget(document)
+	w.insideGizmo.forget(document)
 }
 
 // clearDrawings is for the end of the workbench.
@@ -243,5 +299,5 @@ func (w *workbench) clearDrawings() error {
 	if w.outline {
 		outlineErr = w.dropOutline()
 	}
-	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.leak.wipe(w.link), w.gizmo.hide(w.link))
+	return errors.Join(outlineErr, w.marks.hide(w.link), w.result.wipe(w.link), w.mesh.wipe(w.link), w.leak.wipe(w.link), w.preview.wipe(w.link), w.gizmo.hide(w.link), w.insideGizmo.hide(w.link))
 }

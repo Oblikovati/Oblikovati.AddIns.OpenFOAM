@@ -4,7 +4,6 @@ package panels
 
 import (
 	"cmp"
-	"strings"
 
 	"oblikovati.org/api/types"
 	"oblikovati.org/api/wire"
@@ -26,19 +25,7 @@ func ViewRow(studyID, viewID string) string {
 //
 //	studyID, viewID, ok := panels.ParseViewRow("study/SABC/results/V0001")
 func ParseViewRow(row string) (studyID, viewID string, isView bool) {
-	rest, isStudy := strings.CutPrefix(row, studyRow)
-	if !isStudy {
-		return "", "", false
-	}
-	studyID, part, hasPart := strings.Cut(rest, "/")
-	if !hasPart {
-		return "", "", false
-	}
-	viewID, ok := strings.CutPrefix(part, viewPrefix)
-	if !ok || viewID == "" {
-		return "", "", false
-	}
-	return studyID, viewID, true
+	return parsePrefixedRow(row, viewPrefix)
 }
 
 type viewItem struct {

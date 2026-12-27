@@ -25,27 +25,30 @@ const (
 // LongestName is the number of letters that the name of a study can have.
 const LongestName = 80
 
-// Edit is one change of a control. Text is what the user typed or selected. Openings and
-// FaceAxes supply opening and round-face axes when editing a section or force group.
+// Edit is one change of a control. Text is what the user typed or selected. Openings,
+// FaceAxes, and InsidePointM supply geometry context when editing views, walls, or the inside point.
 type Edit struct {
 	StudyID, Control, Text string
 	Openings               []OpeningView
 	FaceAxes               map[study.PatchID]domain.Axis
+	InsidePointM           *[3]float64
 }
 
 // editFields changes one entry for each control that names no condition.
 var editFields = map[string]func(entry *studybook.Entry, text string) error{
-	"name":           editName,
-	"domain":         editDomain,
-	"fluid":          editFluid,
-	"temperature":    editTemperature,
-	"density":        editDensity,
-	"viscosity":      editViscosity,
-	"cells":          editCells,
-	"layers":         editLayers,
-	"iterations":     editIterations,
-	ControlQuantity:  editQuantity,
-	ControlShowWalls: editShowWalls,
+	"name":               editName,
+	"domain":             editDomain,
+	"fluid":              editFluid,
+	"temperature":        editTemperature,
+	"density":            editDensity,
+	"viscosity":          editViscosity,
+	"cells":              editCells,
+	"layers":             editLayers,
+	"layerGrowth":        editLayerGrowth,
+	"iterations":         editIterations,
+	"velocityRelaxation": editVelocityRelaxation,
+	ControlQuantity:      editQuantity,
+	ControlShowWalls:     editShowWalls,
 }
 
 // conditionEdits changes one condition for each first part of a control ID.
@@ -70,7 +73,12 @@ func Apply(e Edit, entry studybook.Entry, bodies []BodyChoice) (studybook.Entry,
 
 func cloneEntry(entry studybook.Entry) studybook.Entry {
 	changed := entry
+	if entry.Study.InsidePointM != nil {
+		point := *entry.Study.InsidePointM
+		changed.Study.InsidePointM = &point
+	}
 	changed.Study.Conditions = slices.Clone(entry.Study.Conditions)
+	changed.Study.Mesh.LocalSizes = cloneLocalSizes(entry.Study.Mesh.LocalSizes)
 	changed.Views.Sections = slices.Clone(entry.Views.Sections)
 	changed.Views.Probes = slices.Clone(entry.Views.Probes)
 	changed.Views.Streams = slices.Clone(entry.Views.Streams)
@@ -84,13 +92,21 @@ func cloneEntry(entry studybook.Entry) studybook.Entry {
 	return changed
 }
 
+func cloneLocalSizes(sizes []study.LocalMeshSize) []study.LocalMeshSize {
+	cloned := slices.Clone(sizes)
+	for i := range cloned {
+		cloned[i].Patches = slices.Clone(cloned[i].Patches)
+	}
+	return cloned
+}
+
 // IsTyped tells if the user types the text of a control. The text can then be incomplete. The
 // other controls are choices, which are always complete.
 //
 //	typed := panels.IsTyped("cells") // true
 func IsTyped(control string) bool {
 	switch control {
-	case "name", "temperature", "density", "viscosity", "cells", "layers", "iterations":
+	case "name", ControlInsideX, ControlInsideY, ControlInsideZ, "temperature", "density", "viscosity", "cells", "layers", "layerGrowth", "iterations", "velocityRelaxation":
 		return true
 	}
 	return strings.HasPrefix(control, controlValue) || isTypedViewControl(control)
@@ -112,19 +128,37 @@ func apply(e Edit, entry *studybook.Entry, bodies []BodyChoice) error {
 	if e.Control == "body" {
 		return editBody(entry, e.Text, bodies)
 	}
+	if handled, err := editInsidePoint(entry, e); handled {
+		return err
+	}
 	if edit, known := editFields[e.Control]; known {
 		return edit(entry, e.Text)
+	}
+	if handled, err := editLocalMesh(entry, e); handled {
+		return err
 	}
 	if handled, err := editView(entry, e); handled {
 		return err
 	}
+	if handled, err := editCondition(entry, e); handled {
+		return err
+	}
+	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+}
+
+func editCondition(entry *studybook.Entry, e Edit) (bool, error) {
+	if id, isAxis := strings.CutPrefix(e.Control, controlAxis); isAxis {
+		if i := conditionIndex(entry.Study, id); i >= 0 {
+			return true, editWallAxis(&entry.Study.Conditions[i], e.Text, e.FaceAxes)
+		}
+	}
 	for prefix, edit := range conditionEdits {
 		id, matches := strings.CutPrefix(e.Control, prefix)
 		if i := conditionIndex(entry.Study, id); matches && i >= 0 {
-			return edit(&entry.Study.Conditions[i], e.Text)
+			return true, edit(&entry.Study.Conditions[i], e.Text)
 		}
 	}
-	return fmt.Errorf("control %q: expected a control of the inspector and a condition of the study, for example \"cells\"", e.Control)
+	return false, nil
 }
 
 func editView(entry *studybook.Entry, e Edit) (bool, error) {
@@ -169,6 +203,28 @@ func editDomain(entry *studybook.Entry, text string) error {
 	}
 	entry.Study.Domain = kind
 	return nil
+}
+
+func editInsidePoint(entry *studybook.Entry, e Edit) (bool, error) {
+	axes := map[string]int{ControlInsideX: 0, ControlInsideY: 1, ControlInsideZ: 2}
+	axis, ok := axes[e.Control]
+	if !ok {
+		return false, nil
+	}
+	mm, err := parseNumber(e.Text)
+	if err != nil {
+		return true, err
+	}
+	var point [3]float64
+	switch {
+	case entry.Study.InsidePointM != nil:
+		point = *entry.Study.InsidePointM
+	case e.InsidePointM != nil:
+		point = *e.InsidePointM
+	}
+	point[axis] = mm / mmPerMetre
+	entry.Study.InsidePointM = &point
+	return true, nil
 }
 
 // editFluid keeps the present numbers for own values, so the user can start from water. A new
@@ -241,8 +297,30 @@ func editLayers(entry *studybook.Entry, text string) error {
 	return editCount(&entry.Study.Mesh.Layers, text, 3)
 }
 
+func editLayerGrowth(entry *studybook.Entry, text string) error {
+	growth, err := parseNumber(text)
+	if err != nil {
+		return err
+	}
+	entry.Study.Mesh.LayerGrowth = growth
+	return nil
+}
+
 func editIterations(entry *studybook.Entry, text string) error {
 	return editCount(&entry.Study.Stop.MaxIterations, text, 2000)
+}
+
+func editVelocityRelaxation(entry *studybook.Entry, text string) error {
+	if strings.TrimSpace(text) == "" {
+		entry.Study.Stop.VelocityRelaxation = 0
+		return nil
+	}
+	value, err := parseNumber(text)
+	if err != nil {
+		return err
+	}
+	entry.Study.Stop.VelocityRelaxation = value
+	return nil
 }
 
 func editCount(target *int, text string, example int) error {
@@ -277,6 +355,9 @@ func editUnit(c *study.Condition, text string) error {
 // editKind keeps the value while the new kind can have its unit. A volume flow is no speed,
 // so a different sort of value starts at 0, and study.Check asks for a value of an inlet.
 func editKind(c *study.Condition, text string) error {
+	if c.Kind.IsWall() {
+		return editWallKind(c, text)
+	}
 	i := slices.IndexFunc(flowKinds, func(k kindName) bool { return k.name == text })
 	if i < 0 {
 		return fmt.Errorf("%q: expected one of %s", text, strings.Join(flowKindNames(), "; "))

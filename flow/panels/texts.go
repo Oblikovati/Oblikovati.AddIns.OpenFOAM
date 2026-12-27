@@ -15,23 +15,24 @@ import (
 
 // The texts that more than one surface has, or that are long.
 const (
-	textNoRuntime  = "No OpenFOAM is on this computer. Install it, then open Flow again. You can prepare a study without it."
-	textWalls      = "Each face without an inlet or an outlet is a wall."
-	textNoPart     = "Open a part to use Flow"
-	textNoOpenings = "The study has no openings yet. The fluid needs one inlet and one outlet."
-	textNoStudy    = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
-	textDraft      = "Correct the marked entry."
-	textClickFace  = "Click the face around the opening in the view."
-	textGiveValue  = "Give a value."
-	textStale      = "The study or the part changed after this run. Solve again."
-	textChecking   = "Flow checks if this result is for the part as it is now."
-	textUnknown    = "Flow cannot read the part, so it is not known if this result is for the part as it is now."
-	textComplete   = "The run came to its end, and its values are stable."
-	textStopped    = "The run stopped before its end. Its values are not final."
-	textRunning    = "The run uses the study and the part of its start. You can go on with your work."
-	textWaiting    = "Flow reads the part, or waits for the end of a different run."
-	textClosedRun  = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
-	notKnown       = "not known"
+	textNoRuntime     = "No OpenFOAM is on this computer. Install it, then open Flow again. You can prepare a study without it."
+	textWalls         = "Each face without an inlet or an outlet is a wall."
+	textNoPart        = "Open a part to use Flow"
+	textNoOpenings    = "The study has no openings yet. The fluid needs one inlet and one outlet."
+	textNoStudy       = "This part has no study yet. A study has the fluid, the openings, and the mesh of one body."
+	textDraft         = "Correct the marked entry."
+	textClickFace     = "Click the face around the opening in the view."
+	textClickWallFace = "Click one or more wall faces of the body."
+	textGiveValue     = "Give a value."
+	textStale         = "The study or the part changed after this run. Solve again."
+	textChecking      = "Flow checks if this result is for the part as it is now."
+	textUnknown       = "Flow cannot read the part, so it is not known if this result is for the part as it is now."
+	textComplete      = "The run came to its end, and its values are stable."
+	textStopped       = "The run stopped before its end. Its values are not final."
+	textRunning       = "The run uses the study and the part of its start. You can go on with your work."
+	textWaiting       = "Flow reads the part, or waits for the end of a different run."
+	textClosedRun     = "The run of a closed document goes on. This study starts after its end. You can also stop that run."
+	notKnown          = "not known"
 
 	textPressureComes  = "Flow makes the picture of the results."
 	textShearOnlyWalls = "Wall shear stress is only on walls. Sections and streamlines are hidden."
@@ -51,18 +52,21 @@ var findingTexts = map[string]string{
 	study.CodeConditionUnit:       "The unit does not agree with the condition. Select a unit from the list.",
 	study.CodeConditionNotAbove0:  "Give a value above 0.",
 	study.CodePressureNoReference: "One opening needs a pressure. Make one opening an outlet with a pressure.",
+	study.CodeFlowImbalance:       "The flow into the openings does not equal the flow out. Match the flows, or use a pressure on one opening.",
 	study.CodeConditionPatchKind:  "This condition is not possible at this place. Select a different one.",
-	study.CodeConditionDirection:  "The moving wall needs a direction.",
+	study.CodeConditionDirection:  "The moving or rotating wall needs a direction or axis.",
 	study.CodeDomainUnknown:       "Select where the fluid is.",
+	study.CodeInsidePoint:         "The inside point is not in the fluid, or it is too close to a wall. Move it into the fluid, or reset it.",
 	study.CodeFaceBothRoles:       "One face is a wall and also an opening. Remove one of the two.",
 	study.CodeRegimeTurbulent:     "The flow is not laminar: the Reynolds number is above 2000. Use a smaller flow or a thicker fluid.",
 	study.CodeRegimeNoGeometry:    "The size of this opening is not known. Remove the opening and select it again.",
 	domain.CodeLoopChanged:        "The holes of the face changed. Remove the opening and select it again.",
 	domain.CodeFrontInPart: "The space in front of this opening is within the outer limits of the part, and Flow does not calculate the flow there. " +
 		"If the channel goes on there, select the opening at its end.",
-	CodeFaceLost:     "The face is not in the part any more. Remove the opening and select it again.",
-	CodeBodyLost:     "The body of this study is not in the part any more. Select a body.",
-	CodeMeshTooLarge: "The mesh has too many cells. Use fewer cells across the opening.",
+	CodeFaceLost:        "The face is not in the part any more. Remove the opening and select it again.",
+	CodeBodyLost:        "The body of this study is not in the part any more. Select a body.",
+	CodeMeshTooLarge:    "The mesh has too many cells. Use fewer cells across the opening.",
+	study.CodeMeshRange: "Check the mesh settings and local mesh sizes.",
 }
 
 // rangeTexts are for the fields that have limits. The key is the target of the finding.
@@ -76,6 +80,7 @@ var rangeTexts = map[string]string{
 	"stop.stableWindow":       "Iterations with a stable result: give 1 or more.",
 	"stop.residualTarget":     "Target of the residuals: give a number between 0 and 1.",
 	"stop.stableTolerance":    "Tolerance of a stable result: give a number between 0 and 1.",
+	"stop.velocityRelaxation": "Velocity relaxation: leave blank for automatic, or give a number above 0 to 1.",
 }
 
 // stageTexts are the words for the stages of the engine.
@@ -113,9 +118,12 @@ type kindName struct {
 
 var flowKinds = []kindName{
 	{study.ConditionFlowRateInlet, "Inlet, volume flow"},
+	{study.ConditionMassFlowInlet, "Inlet, mass flow"},
 	{study.ConditionVelocityInlet, "Inlet, speed"},
 	{study.ConditionTotalPressureInlet, "Inlet, total pressure"},
 	{study.ConditionPressureOutlet, "Outlet, pressure"},
+	{study.ConditionFlowRateOutlet, "Outlet, volume flow"},
+	{study.ConditionMassFlowOutlet, "Outlet, mass flow"},
 }
 
 func flowKindNames() []string {

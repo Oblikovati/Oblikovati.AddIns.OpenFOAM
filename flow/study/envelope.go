@@ -102,19 +102,30 @@ func checkListedID(s Study, id PatchID, prefix byte, list string) error {
 	return checkCounter(s, id, got, number)
 }
 
-// checkReferredIDs covers the conditions of removed openings: a new patch must
-// not get their ID. Check reports a condition patch that is not an ID.
+// checkReferredIDs covers the conditions of removed openings and local mesh sizes:
+// a new patch must not get their ID. Check reports a patch that is not an ID.
 func checkReferredIDs(s Study) error {
 	for _, c := range s.Conditions {
-		prefix, number, ok := parsePatchID(c.Patch)
-		if !ok {
-			continue
-		}
-		if err := checkCounter(s, c.Patch, prefix, number); err != nil {
+		if err := checkReferredPatch(s, c.Patch); err != nil {
 			return err
 		}
 	}
+	for _, ls := range s.Mesh.LocalSizes {
+		for _, patch := range ls.Patches {
+			if err := checkReferredPatch(s, patch); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
+}
+
+func checkReferredPatch(s Study, patch PatchID) error {
+	prefix, number, ok := parsePatchID(patch)
+	if !ok {
+		return nil
+	}
+	return checkCounter(s, patch, prefix, number)
 }
 
 // parsePatchID splits an ID of the form F%04d or L%04d.
@@ -139,8 +150,13 @@ func checkCounter(s Study, id PatchID, prefix byte, number int) error {
 	return nil
 }
 
-func isPatchOf(conditions []Condition, patch PatchID) bool {
-	return slices.ContainsFunc(conditions, func(c Condition) bool { return c.Patch == patch })
+func isUsedPatch(s Study, patch PatchID) bool {
+	if slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch }) {
+		return true
+	}
+	return slices.ContainsFunc(s.Mesh.LocalSizes, func(ls LocalMeshSize) bool {
+		return slices.Contains(ls.Patches, patch)
+	})
 }
 
 // Digest returns the SHA-256 in hex of the encoded study without its name and without the
@@ -151,7 +167,7 @@ func isPatchOf(conditions []Condition, patch PatchID) bool {
 //	stale := s.Digest() != reportDigest
 func (s Study) Digest() string {
 	s.Name, s.NextFace = "", 0
-	s.Faces = slices.DeleteFunc(slices.Clone(s.Faces), func(b PatchBinding) bool { return !isPatchOf(s.Conditions, b.Patch) })
+	s.Faces = slices.DeleteFunc(slices.Clone(s.Faces), func(b PatchBinding) bool { return !isUsedPatch(s, b.Patch) })
 	raw, err := Encode(s)
 	if err != nil {
 		return ""

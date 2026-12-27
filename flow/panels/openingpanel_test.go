@@ -154,3 +154,37 @@ func TestWallsRow(t *testing.T) {
 		t.Error("the tree has no row with the ID of the walls")
 	}
 }
+
+func TestOpeningPanelOffersMassAndOutflowKinds(t *testing.T) {
+	checkOptions := func(d panels.OpeningDraft, want []string) {
+		t.Helper()
+		got := controlOf(t, panels.OpeningPanel(d).Controls, "kind").Options
+		if !slices.Equal(got, want) {
+			t.Errorf("got options %q, want %q", got, want)
+		}
+	}
+	checkOptions(drafts()["opening.inlet"], []string{"Inlet, volume flow", "Inlet, mass flow", "Inlet, speed", "Inlet, total pressure"})
+	checkOptions(drafts()["opening.outlet"], []string{"Outlet, pressure", "Outlet, volume flow", "Outlet, mass flow"})
+
+	massInlet := edited(drafts()["opening.inlet"], "kind=Inlet, mass flow", "value=0.5")
+	expectDraft(t, massInlet, study.ConditionMassFlowInlet, study.Quantity{Value: 0.5, Unit: "kg/s"}, "")
+	if label := controlOf(t, panels.OpeningPanel(massInlet).Controls, "label.value").Text; label != "Mass flow" {
+		t.Errorf("mass inlet label: got %q, want Mass flow", label)
+	}
+
+	outletDraft := drafts()["opening.outlet"]
+	expectDraft(t, edited(outletDraft, "kind=Outlet, volume flow", "value=0"),
+		study.ConditionFlowRateOutlet, study.Quantity{Value: 0, Unit: "l/min"}, "above 0")
+	expectDraft(t, edited(outletDraft, "kind=Outlet, mass flow", "unit=g/s", "value=1.5"),
+		study.ConditionMassFlowOutlet, study.Quantity{Value: 1.5, Unit: "g/s"}, "")
+}
+
+func expectDraft(t *testing.T, got panels.OpeningDraft, kind study.ConditionKind, value study.Quantity, problem string) {
+	t.Helper()
+	if got.Kind != kind || got.Value != value {
+		t.Errorf("got %s %v, want %s %v", got.Kind, got.Value, kind, value)
+	}
+	if (problem == "") != (got.Problem == "") || !strings.Contains(got.Problem, problem) {
+		t.Errorf("got problem %q, want %q", got.Problem, problem)
+	}
+}

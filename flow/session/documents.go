@@ -221,16 +221,13 @@ func (s *studio) modelChanged() error {
 
 // choose is false, and changes nothing, for a study, opening, or view that is not there any more.
 func (b *openBook) choose(row string) bool {
-	id, patch := panels.ParseRow(row)
+	id, _ := panels.ParseRow(row)
 	if id == "" {
 		b.row = row
 		return true
 	}
 	entry, found := b.book.Find(id)
-	if !found || patch != "" && !hasOpening(entry.Study, patch) {
-		return false
-	}
-	if _, viewID, isView := panels.ParseViewRow(row); isView && !entry.Views.HasID(viewID) {
+	if !found || !rowExists(*entry, row) {
 		return false
 	}
 	if b.selected != id {
@@ -240,11 +237,31 @@ func (b *openBook) choose(row string) bool {
 	return true
 }
 
+func rowExists(entry studybook.Entry, row string) bool {
+	if _, patch := panels.ParseRow(row); patch != "" && !hasOpening(entry.Study, patch) {
+		return false
+	}
+	if _, patch, isWall := panels.ParseWallRow(row); isWall && !hasWallCondition(entry.Study, patch) {
+		return false
+	}
+	if _, localID, isLocal := panels.ParseMeshSizeRow(row); isLocal && !hasLocalMeshSize(entry.Study, localID) {
+		return false
+	}
+	if _, viewID, isView := panels.ParseViewRow(row); isView && !entry.Views.HasID(viewID) {
+		return false
+	}
+	return true
+}
+
 func hasOpening(s study.Study, patch study.PatchID) bool {
 	return slices.ContainsFunc(s.Openings, func(o study.Opening) bool { return o.Patch == patch })
 }
 
-// repairSelection is for studies, openings, and views that are not there any more.
+func hasWallCondition(s study.Study, patch study.PatchID) bool {
+	return slices.ContainsFunc(s.Conditions, func(c study.Condition) bool { return c.Patch == patch && c.Kind.IsWall() })
+}
+
+// repairSelection is for studies, openings, wall conditions, and views that are not there any more.
 func (b *openBook) repairSelection() {
 	entry, found := b.book.Find(b.selected)
 	if !found {
@@ -252,8 +269,14 @@ func (b *openBook) repairSelection() {
 		return
 	}
 	id, patch := panels.ParseRow(b.row)
+	_, wallPatch, isWall := panels.ParseWallRow(b.row)
+	_, localID, isLocal := panels.ParseMeshSizeRow(b.row)
 	_, viewID, isView := panels.ParseViewRow(b.row)
-	if id != "" && (id != b.selected || patch != "" && !hasOpening(entry.Study, patch) || isView && !entry.Views.HasID(viewID)) {
+	lost := id != b.selected || patch != "" && !hasOpening(entry.Study, patch) ||
+		isWall && !hasWallCondition(entry.Study, wallPatch) ||
+		isLocal && !hasLocalMeshSize(entry.Study, localID) ||
+		isView && !entry.Views.HasID(viewID)
+	if id != "" && lost {
 		b.row = panels.StudyRow(b.selected)
 	}
 }

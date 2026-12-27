@@ -153,7 +153,7 @@ func TestStopTheRunOfAClosedDocument(t *testing.T) {
 	d.WaitFor("the button that stops the other run", answerLimit, func() bool { _, shown := d.control("stopOther"); return shown })
 	time.Sleep(inputPause)
 	d.Picture("waiting")
-	d.Mouse(1210, 270, LeftButton) // the button below the state
+	d.Mouse(1210, 344, LeftButton) // the button "Stop the other run" below the queue controls
 	d.WaitFor("the run of the second study", stopLimit, func() bool { return d.badge(panels.StudyRow("SNEXT")) == "Solving" })
 	d.Picture("next")
 }

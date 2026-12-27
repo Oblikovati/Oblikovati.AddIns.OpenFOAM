@@ -64,7 +64,10 @@ func legendTitle(s Shown, reduced bool) string {
 
 func states(s Shown, reduced bool) []string {
 	var found []string
-	if s.Outcome != pipeline.Complete {
+	switch {
+	case s.Running:
+		found = append(found, "Running")
+	case s.Outcome != pipeline.Complete:
 		found = append(found, panels.OutcomeText(s.Outcome))
 	}
 	if doubt := panels.FreshnessText(s.Freshness); doubt != "" {

@@ -8,10 +8,12 @@ import (
 	"maps"
 	"slices"
 
+	"oblikovati.org/flow/flow/casegen"
 	"oblikovati.org/flow/flow/domain"
 	"oblikovati.org/flow/flow/foamrun"
 	"oblikovati.org/flow/flow/hostlink"
 	"oblikovati.org/flow/flow/panels"
+	"oblikovati.org/flow/flow/pipeline"
 	"oblikovati.org/flow/flow/study"
 	"oblikovati.org/flow/flow/studybook"
 )
@@ -19,15 +21,18 @@ import (
 const (
 	failedSolve = "the run cannot start"
 	failedStop  = "the run cannot stop"
+	failedQueue = "the run queue cannot change"
 
-	sayRunsNow    = "This study runs now. You can stop it."
-	sayWaitsNow   = "The run of this study waits for its start."
-	sayStopsNow   = "The run of this study stops now. Wait for its end."
-	sayNoRun      = "No run of this study goes on."
-	sayNoOther    = "No run of a closed document goes on."
-	sayPartBehind = "The part was not in front any more, so the run did not start. Go to the part and solve again."
-	saySearching  = "Flow looks for OpenFOAM on this computer. Try again in a moment."
-	sayNoProgram  = "No OpenFOAM is on this computer. Install it, then open Flow again."
+	sayRunsNow        = "This study runs now. You can stop it."
+	sayWaitsNow       = "The run of this study waits for its start."
+	sayStopsNow       = "The run of this study stops now. Wait for its end."
+	sayNoRun          = "No run of this study goes on."
+	sayNotWaiting     = "This study does not wait in the run queue."
+	sayNoOther        = "No run of a closed document goes on."
+	sayPartBehind     = "The part was not in front any more, so the run did not start. Go to the part and solve again."
+	saySearching      = "Flow looks for OpenFOAM on this computer. Try again in a moment."
+	sayNoProgram      = "No OpenFOAM is on this computer. Install it, then open Flow again."
+	sayCannotContinue = "This study cannot continue from the last result. Solve from the start."
 )
 
 // runKey names the runs of one study. Two documents can have a study with the same ID, for
@@ -49,13 +54,16 @@ const (
 // flowRun is one Solve of the user, with the study, the part, and the program of that moment.
 // Later changes of the document thus have no effect on it.
 type flowRun struct {
-	key     runKey
-	entry   studybook.Entry // shares no memory with the book
-	of      basis
-	program foamrun.Runtime
-	facets  *runFacets // nil until a worker read them
-	phase   runPhase
-	cancel  context.CancelFunc // nil before the start
+	key             runKey
+	entry           studybook.Entry // shares no memory with the book
+	of              basis
+	program         foamrun.Runtime
+	facets          *runFacets // nil until a worker read them
+	phase           runPhase
+	confirmedMemory bool
+	continueRun     bool
+	cancel          context.CancelFunc // nil before the start
+	live            *liveSurface
 	progress
 }
 
@@ -63,6 +71,9 @@ type flowRun struct {
 type runFacets struct {
 	snapshot domain.Snapshot
 	reading  reading
+	cores    int
+	availMem int64
+	hasAvail bool
 }
 
 // runQueue has the runs of all documents. One run goes at a time, because each one uses almost
@@ -95,17 +106,47 @@ func (q *runQueue) drop(r *flowRun) bool {
 	return true
 }
 
+// waitingRun returns the waiting run for key, or nil when key is not in the waiting queue.
+func (q *runQueue) waitingRun(key runKey) *flowRun {
+	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
+	if i < 0 {
+		return nil
+	}
+	return q.waiting[i]
+}
+
+func (q *runQueue) moveUp(key runKey) bool   { return q.move(key, -1) }
+func (q *runQueue) moveDown(key runKey) bool { return q.move(key, 1) }
+
+func (q *runQueue) move(key runKey, step int) bool {
+	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
+	if i < 0 {
+		return false
+	}
+	j := q.neighbor(i, key.document, step)
+	if j < 0 {
+		return false
+	}
+	q.waiting[i], q.waiting[j] = q.waiting[j], q.waiting[i]
+	return true
+}
+
+func (q *runQueue) neighbor(from int, document uint64, step int) int {
+	for j := from + step; j >= 0 && j < len(q.waiting); j += step {
+		if q.waiting[j].key.document == document {
+			return j
+		}
+	}
+	return -1
+}
+
 // busy gives the run of a study that waits or goes on, or nil. It also knows a run whose
 // document was closed.
 func (q *runQueue) busy(key runKey) *flowRun {
 	if q.current != nil && q.current.key == key {
 		return q.current
 	}
-	i := slices.IndexFunc(q.waiting, func(r *flowRun) bool { return r.key == key })
-	if i < 0 {
-		return nil
-	}
-	return q.waiting[i]
+	return q.waitingRun(key)
 }
 
 // forget is for a closed document. Its runs go on to their end.
@@ -119,28 +160,52 @@ func (r *flowRun) stateText() string {
 
 // solve starts the selected study, or leads the user to the first thing that is missing.
 func (s *studio) solve() error {
-	b, entry, err := s.chosen()
-	if entry == nil || err != nil {
+	b, entry, program, err := s.prepareRunStart()
+	if program == nil || err != nil {
 		return err
 	}
+	return s.checkMemoryAndEnqueue(b, *entry, program)
+}
+
+// continueRun resumes the last run of the selected study without re-meshing.
+func (s *studio) continueRun() error {
+	b, entry, program, err := s.prepareRunStart()
+	if program == nil || err != nil {
+		return err
+	}
+	if !s.canContinue(b, *entry) {
+		return s.bench.say(sayCannotContinue)
+	}
+	return s.enqueueRun(b, *entry, program, true, true)
+}
+
+func (s *studio) prepareRunStart() (*openBook, *studybook.Entry, foamrun.Runtime, error) {
+	b, entry, err := s.chosen()
+	if entry == nil || err != nil {
+		return nil, nil, nil, err
+	}
 	if r := s.runs.busy(b.keyOf(entry.Study.ID)); r != nil {
-		return s.bench.say(r.stateText())
+		return nil, nil, nil, s.bench.say(r.stateText())
 	}
 	if row, reason := s.readyToSolve(); reason != "" {
 		b.choose(row)
-		return errors.Join(s.bench.say(reason), s.show())
+		return nil, nil, nil, errors.Join(s.bench.say(reason), s.show())
 	}
 	program, reason := s.programs.toRun()
 	if reason != "" {
-		return s.bench.say(reason)
+		return nil, nil, nil, s.bench.say(reason)
 	}
-	return s.enqueue(b, *entry, program)
+	return b, entry, program, nil
 }
 
 func (b *openBook) keyOf(studyID string) runKey { return runKey{b.document.ID, studyID} }
 
-func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime) error {
-	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program}
+func (s *studio) enqueue(b *openBook, entry studybook.Entry, program foamrun.Runtime, confirmedMemory bool) error {
+	return s.enqueueRun(b, entry, program, confirmedMemory, false)
+}
+
+func (s *studio) enqueueRun(b *openBook, entry studybook.Entry, program foamrun.Runtime, confirmedMemory, continueRun bool) error {
+	r := &flowRun{key: b.keyOf(entry.Study.ID), entry: entry, of: b.basisOf(entry), program: program, confirmedMemory: confirmedMemory, continueRun: continueRun}
 	var err error
 	if r.entry.Study, err = ownCopy(entry.Study); err != nil {
 		return err
@@ -168,14 +233,15 @@ func ownCopy(of study.Study) (study.Study, error) {
 // front, and the user means the part of this moment.
 func (s *studio) readFacets(r *flowRun) {
 	link, key, of, entry := s.bench.link, r.key, r.of, r.entry
+	coresFn, availFn := s.deps.Cores, s.deps.AvailableMemory
 	s.aside("the facets of a run", func() func() {
-		facets, err := facetsForRun(link, key.document, of, entry)
+		facets, err := facetsForRun(link, key.document, of, entry, coresFn, availFn)
 		return s.request(failedSolve, func() error { return s.facetsRead(r, facets, err) })
 	})
 }
 
 // facetsForRun gives nil when a different document came to the front.
-func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook.Entry) (*runFacets, error) {
+func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook.Entry, coresFn func() int, availFn func() (int64, bool)) (*runFacets, error) {
 	snapshot, readErr := link.ReadForStudy(entry.Study, entry.BodyKey)
 	inFront, err := isInFront(link, document)
 	if err != nil || !inFront {
@@ -184,7 +250,8 @@ func facetsForRun(link hostlink.Link, document uint64, of basis, entry studybook
 	if readErr != nil {
 		return nil, readErr
 	}
-	return &runFacets{snapshot: snapshot, reading: readingOf(of, snapshot)}, nil
+	avail, hasAvail := availFn()
+	return &runFacets{snapshot: snapshot, reading: readingOf(of, snapshot), cores: readCores(coresFn), availMem: avail, hasAvail: hasAvail}, nil
 }
 
 // facetsRead does nothing for a run that the user stopped during the reading.
@@ -193,20 +260,42 @@ func (s *studio) facetsRead(r *flowRun, facets *runFacets, err error) error {
 		return nil
 	}
 	if facets == nil {
-		s.runs.drop(r)
-		s.startNext()
-		if err == nil {
-			err = s.bench.say(sayPartBehind)
-		}
-		return errors.Join(err, s.show())
+		return s.dropUnreadableRun(r, err)
 	}
 	r.facets = facets
 	if row, reason := s.gapOf(r); reason != "" {
 		return s.refuse(r, row, reason)
 	}
+	if need, over := needsMemoryConfirm(r); over {
+		s.runs.drop(r)
+		s.startNext()
+		return errors.Join(s.promptHighMemory(r.key.document, r.key.study, need, facets.availMem), s.show())
+	}
 	r.entry.Study = withFaces(r.entry.Study, facets.snapshot)
 	s.startNext()
 	return s.show()
+}
+
+func (s *studio) dropUnreadableRun(r *flowRun, err error) error {
+	s.runs.drop(r)
+	s.startNext()
+	if err == nil {
+		err = s.bench.say(sayPartBehind)
+	}
+	return errors.Join(err, s.show())
+}
+
+func needsMemoryConfirm(r *flowRun) (int64, bool) {
+	if r.confirmedMemory || !r.facets.hasAvail || r.facets.availMem <= 0 {
+		return 0, false
+	}
+	size, ok := r.facets.reading.sizing(r.entry.Study)
+	if !ok {
+		return 0, false
+	}
+	ranks := pipeline.DefaultRanks(r.facets.cores, size.EstimatedCells)
+	need := casegen.EstimateMemoryBytes(size, ranks)
+	return need, need > r.facets.availMem
 }
 
 // gapOf looks again with the facets of the run, because the part can have changed a moment
@@ -221,7 +310,7 @@ func (s *studio) gapOf(r *flowRun) (row, reason string) {
 		now.found = before.found // the user can stop this run before its start
 	}
 	b.readings[r.key.study] = now
-	view := b.studyView(r.entry)
+	view := b.studyView(r.entry, s.cores)
 	view.Drafts = nil // the user can type already the next value
 	row, reason, _ = panels.FirstMissing(view)
 	return row, reason
@@ -321,16 +410,76 @@ func (s *studio) shownRun() *flowRun {
 	return nil
 }
 
+func (s *studio) queueUp() error   { return s.moveQueued((*runQueue).moveUp) }
+func (s *studio) queueDown() error { return s.moveQueued((*runQueue).moveDown) }
+
+func (s *studio) moveQueued(move func(*runQueue, runKey) bool) error {
+	r, err := s.selectedWaiting()
+	if r == nil || err != nil {
+		return err
+	}
+	if !move(&s.runs, r.key) {
+		return nil
+	}
+	s.startNext()
+	return s.show()
+}
+
+func (s *studio) cancelQueued() error {
+	r, err := s.selectedWaiting()
+	if r == nil || err != nil {
+		return err
+	}
+	s.runs.drop(r)
+	s.startNext()
+	return s.show()
+}
+
+func (s *studio) selectedWaiting() (*flowRun, error) {
+	if s.front == nil {
+		return nil, s.bench.say(sayNoPart)
+	}
+	if _, found := s.front.book.Find(s.front.selected); !found {
+		return nil, s.bench.say(sayNoStudy)
+	}
+	key := s.front.keyOf(s.front.selected)
+	if s.runs.current != nil && s.runs.current.key == key {
+		return nil, s.bench.say(s.runs.current.stateText())
+	}
+	r := s.runs.waitingRun(key)
+	if r == nil {
+		return nil, s.bench.say(sayNotWaiting)
+	}
+	return r, nil
+}
+
+func (s *studio) waitingItems() []panels.QueueItem {
+	b := s.front
+	if b == nil {
+		return nil
+	}
+	var items []panels.QueueItem
+	for _, r := range s.runs.waiting {
+		if r.key.document != b.document.ID {
+			continue
+		}
+		name := r.entry.Study.Name
+		if entry, found := b.book.Find(r.key.study); found {
+			name = entry.Study.Name
+		}
+		items = append(items, panels.QueueItem{StudyID: r.key.study, Name: name})
+	}
+	return items
+}
+
 func (s *studio) runView() panels.RunView {
-	v := panels.RunView{ClosedRun: s.closedRun() != nil}
+	v := panels.RunView{ClosedRun: s.closedRun() != nil, WaitingItems: s.waitingItems()}
 	document := s.front.document.ID
 	if r := s.runs.current; r != nil && r.key.document == document {
 		v.StudyID, v.Stage = r.key.study, r.stageText()
 	}
-	for _, r := range s.runs.waiting {
-		if r.key.document == document {
-			v.Waiting = append(v.Waiting, r.key.study)
-		}
+	for _, item := range v.WaitingItems {
+		v.Waiting = append(v.Waiting, item.StudyID)
 	}
 	return v
 }

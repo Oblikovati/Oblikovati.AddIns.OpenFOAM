@@ -27,11 +27,12 @@ import (
 // computer has only the files of the map, and starts no program. It keeps what the session
 // asked for, because Flow must not look at the computer before the workbench opens.
 type computer struct {
-	mu    sync.Mutex
-	files map[string]string
-	root  string // the case store
-	cores int    // 0 is the usual number of 4
-	asked []string
+	mu       sync.Mutex
+	files    map[string]string
+	root     string // the case store
+	cores    int    // 0 is the usual number of 4
+	availMem int64  // 0 is the usual 64 GiB
+	asked    []string
 	// runner has the scripts of the programs. Without it, no program can start.
 	runner *flowtest.ScriptedRunner
 }
@@ -95,6 +96,13 @@ func (c *computer) Run(ctx context.Context, spec foamrun.ProcessSpec, logPath st
 
 func (c *computer) physicalCores() int { return cmp.Or(c.cores, 4) }
 
+func (c *computer) availableMemory() (int64, bool) {
+	if c.availMem < 0 {
+		return 0, false
+	}
+	return cmp.Or(c.availMem, int64(64<<30)), true
+}
+
 func (c *computer) storeRoot() (string, error) {
 	c.note("case store")
 	if c.root == "" {
@@ -146,7 +154,8 @@ func newSession(host client.Caller, c *computer) (*session.Session, *logText) {
 	log := &logText{}
 	return session.New(session.Deps{
 		Host: host, Probe: c, Runner: c, Window: foamrun.TestedWindow, StoreRoot: c.storeRoot, Cores: c.physicalCores,
-		Log: slog.New(slog.NewJSONHandler(log, nil)),
+		AvailableMemory: c.availableMemory,
+		Log:             slog.New(slog.NewJSONHandler(log, nil)),
 		Every: func(period time.Duration) (<-chan time.Time, func()) {
 			ticker := time.NewTicker(period)
 			return ticker.C, ticker.Stop

@@ -214,6 +214,24 @@ var stopCases = []struct {
 	{"stop.stableTolerance", func(r *study.StopRules) { r.StableTolerance = math.Inf(1) }},
 }
 
+func TestVelocityRelaxationRangeCheck(t *testing.T) {
+	for _, valid := range []float64{0, 0.1, 0.7, 1} {
+		s := pipeStudy()
+		s.Stop.VelocityRelaxation = valid
+		if got := study.Check(s); len(got) != 0 {
+			t.Errorf("velocityRelaxation %v: got findings %+v, want none", valid, got)
+		}
+	}
+	for _, invalid := range []float64{-0.1, 1.01, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		s := pipeStudy()
+		s.Stop.VelocityRelaxation = invalid
+		want := []string{"stop.range stop.velocityRelaxation"}
+		if got := summaries(study.Check(s)); !slices.Equal(got, want) {
+			t.Errorf("velocityRelaxation %v: got %v, want %v", invalid, got, want)
+		}
+	}
+}
+
 func TestCheckMessagesNameTheExpectedForm(t *testing.T) {
 	s := pipeStudy()
 	s.Domain = "external"
@@ -224,8 +242,8 @@ func TestCheckMessagesNameTheExpectedForm(t *testing.T) {
 	for _, f := range study.Check(s) {
 		messages.WriteString(f.Message + "\n")
 	}
-	for _, part := range []string{"internal, fluidBody", "flowRateInlet, velocityInlet, totalPressureInlet",
-		"pressureOutlet, slipWall, movingWall", "L0001", "slipWall", "expected a face patch"} {
+	for _, part := range []string{"internal, fluidBody", "flowRateInlet, massFlowInlet, velocityInlet, totalPressureInlet",
+		"pressureOutlet, flowRateOutlet, massFlowOutlet, slipWall, movingWall", "L0001", "slipWall", "expected a face patch"} {
 		if !strings.Contains(messages.String(), part) {
 			t.Errorf("messages %q: want %q", messages.String(), part)
 		}
@@ -331,5 +349,19 @@ func TestCheckRegimeNamesTheReynoldsNumber(t *testing.T) {
 	got := study.CheckRegime(s, map[study.PatchID]float64{"L0001": 0.010}, nil)
 	if len(got) != 1 || !strings.Contains(got[0].Message, "10000") || !strings.Contains(got[0].Message, "2000") {
 		t.Fatalf("got %v, want a message with 10000 and 2000", got)
+	}
+}
+
+func TestCheckInsidePointFiniteness(t *testing.T) {
+	s := pipeStudy()
+	finite := [3]float64{0.05, 0, 0}
+	s.InsidePointM = &finite
+	if got := study.Check(s); len(got) != 0 {
+		t.Errorf("finite inside point: got findings %+v, want none", got)
+	}
+	nonFinite := [3]float64{0.05, math.Inf(1), 0}
+	s.InsidePointM = &nonFinite
+	if got := summaries(study.Check(s)); !slices.Equal(got, []string{"domain.insidePoint domain.insidePoint"}) {
+		t.Errorf("infinite inside point: got %v, want domain.insidePoint", got)
 	}
 }

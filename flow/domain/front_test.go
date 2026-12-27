@@ -62,7 +62,7 @@ func frontParts() map[string]frontPart {
 		"stepped":     {flowtest.SteppedSnapshot(32), []string{"10 mm at 0", "10 mm at 60", "20 mm at 100"}, []string{"10 mm at 60"}},
 		"counterbore": {counterbored(5), []string{"10 mm at 100", "10 mm at 5", "20 mm at 0"}, []string{"10 mm at 5"}},
 		"countersink": {countersunk(), []string{"10 mm at 1", "10 mm at 100", "20 mm at 0"}, nil},
-		"angle":       {flowtest.AngleSnapshot(), []string{"10 mm at 0", "10 mm at 10"}, []string{"10 mm at 10"}},
+		"angle":       {flowtest.AngleSnapshot(), []string{"10 mm at 0", "10 mm at 10"}, nil},
 	}
 }
 

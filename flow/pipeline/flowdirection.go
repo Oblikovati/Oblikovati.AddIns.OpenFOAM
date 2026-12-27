@@ -80,7 +80,7 @@ func (r *caseRun) openingFlows(ev SolveEvidence) []openingFlow {
 }
 
 func (f openingFlow) isReversed() bool {
-	return (f.net < 0) == (f.condition.Kind == study.ConditionPressureOutlet)
+	return (f.net < 0 && f.condition.Kind.IsOutlet()) || (f.net > 0 && f.condition.Kind.IsInlet())
 }
 
 // reversedFlows finds the openings whose net flow does not fit the condition. The case

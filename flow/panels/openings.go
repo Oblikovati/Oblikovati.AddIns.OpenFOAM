@@ -21,7 +21,7 @@ func (f form) openings() wire.PanelControlSpec {
 	for _, o := range f.study.Openings {
 		groups = append(groups, f.opening(o, names[o.Patch]))
 	}
-	return section("openings", "Openings", nil, append(groups, f.addButtons(), client.PanelLabel("walls", textWalls))...)
+	return section("openings", "Openings", nil, append(groups, f.addButtons())...)
 }
 
 func (f form) addButtons() wire.PanelControlSpec {
@@ -71,7 +71,7 @@ func measures(o OpeningView) []field {
 		diameter = readable(o.DiameterM*mmPerMetre) + " mm"
 	}
 	size := readout("diameter."+id, "Diameter", diameter)
-	if !o.Known && !isInlet(o.Condition.Kind) {
+	if !o.Known && !o.Condition.Kind.IsInlet() {
 		return []field{size}
 	}
 	if o.Known {

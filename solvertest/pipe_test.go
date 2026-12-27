@@ -7,6 +7,7 @@ package solvertest
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"testing"
 
 	"oblikovati.org/flow/flow/casegen"
@@ -160,7 +161,7 @@ func TestLaminarPipePressureGradient(t *testing.T) {
 // coarser than the cells at the surface, so 12 cells are not on the diameter.
 func TestDefaultMeshIsAccurate(t *testing.T) {
 	run := usualPipe(t, defaultCells)
-	if want := study.New("S1", "Pipe").Mesh; run.study.Mesh != want {
+	if want := study.New("S1", "Pipe").Mesh; !reflect.DeepEqual(run.study.Mesh, want) {
 		t.Fatalf("the mesh request is %+v, want the default %+v", run.study.Mesh, want)
 	}
 	got := run.pipeValues(t, 0.100)

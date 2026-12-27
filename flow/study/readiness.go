@@ -5,7 +5,6 @@ package study
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 )
@@ -36,9 +35,11 @@ const (
 	CodeConditionUnit       = "condition.unit"
 	CodeConditionNotAbove0  = "condition.notPositive"
 	CodePressureNoReference = "pressure.noReference"
+	CodeFlowImbalance       = "flow.imbalance"
 	CodeConditionPatchKind  = "condition.wrongPatchKind"
 	CodeConditionDirection  = "condition.direction"
 	CodeDomainUnknown       = "domain.unknown"
+	CodeInsidePoint         = "domain.insidePoint"
 	CodeStopRange           = "stop.range"
 	CodeFaceBothRoles       = "face.bothRoles"
 	CodeRegimeTurbulent     = "regime.turbulent"
@@ -52,18 +53,23 @@ const maxLaminarReynolds = 2000
 var (
 	domainKinds    = []DomainKind{DomainInternal, DomainFluidBody}
 	conditionKinds = []ConditionKind{
-		ConditionFlowRateInlet, ConditionVelocityInlet, ConditionTotalPressureInlet,
-		ConditionPressureOutlet, ConditionSlipWall, ConditionMovingWall,
+		ConditionFlowRateInlet, ConditionMassFlowInlet, ConditionVelocityInlet, ConditionTotalPressureInlet,
+		ConditionPressureOutlet, ConditionFlowRateOutlet, ConditionMassFlowOutlet,
+		ConditionSlipWall, ConditionMovingWall, ConditionRotatingWall,
 	}
 )
 
 // conditionDimensions gives the dimension of the value of each kind.
 var conditionDimensions = map[ConditionKind]Dimension{
 	ConditionFlowRateInlet:      VolumeFlow,
+	ConditionMassFlowInlet:      MassFlow,
 	ConditionVelocityInlet:      Velocity,
 	ConditionTotalPressureInlet: Pressure,
 	ConditionPressureOutlet:     Pressure,
+	ConditionFlowRateOutlet:     VolumeFlow,
+	ConditionMassFlowOutlet:     MassFlow,
 	ConditionMovingWall:         Velocity,
+	ConditionRotatingWall:       AngularVelocity,
 }
 
 // Check returns the findings that need no geometry, sorted by code and target.
@@ -72,12 +78,15 @@ var conditionDimensions = map[ConditionKind]Dimension{
 func Check(s Study) []Finding {
 	return sortFindings(slices.Concat(
 		checkDomain(s.Domain),
+		checkInsidePoint(s.InsidePointM),
 		checkFluid(s.Fluid),
 		checkOpenings(s),
 		checkFaceRoles(s),
 		checkConditions(s),
 		checkPressureReference(s),
+		checkFlowBalance(s),
 		checkMesh(s.Mesh),
+		checkLocalSizes(s),
 		checkStop(s.Stop),
 	))
 }
@@ -95,6 +104,14 @@ func checkDomain(domain DomainKind) []Finding {
 	}
 	message := fmt.Sprintf("domain %q is unknown: expected one of %s", domain, joinKinds(domainKinds))
 	return []Finding{{CodeDomainUnknown, "domain", message}}
+}
+
+func checkInsidePoint(point *[3]float64) []Finding {
+	if point == nil || allFinite(*point) {
+		return nil
+	}
+	message := fmt.Sprintf("inside point %v is not finite: expected 3 finite coordinates in metres", *point)
+	return []Finding{{CodeInsidePoint, "domain.insidePoint", message}}
 }
 
 func joinKinds[K ~string](kinds []K) string {
@@ -161,8 +178,8 @@ func checkOpeningCount(s Study) []Finding {
 	if len(s.Openings) == 1 && !s.hasFlow(s.Openings[0].Patch) {
 		return []Finding{{CodeOpeningTooFew, "openings", "the study has 1 opening: expected 2 or more"}}
 	}
-	hasInlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isInlet(c.Kind) })
-	hasOutlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && isFlow(c.Kind) && !isInlet(c.Kind) })
+	hasInlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && c.Kind.IsInlet() })
+	hasOutlet := slices.ContainsFunc(s.Conditions, func(c Condition) bool { return s.hasOpening(c.Patch) && c.Kind.IsOutlet() })
 	var findings []Finding
 	if !hasInlet {
 		findings = append(findings, Finding{CodeOpeningNoInlet, "openings", "no opening is an inlet: expected one where fluid enters"})
@@ -175,19 +192,7 @@ func checkOpeningCount(s Study) []Finding {
 
 // hasFlow tells if an opening has a condition for fluid that enters or leaves.
 func (s Study) hasFlow(patch PatchID) bool {
-	return slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && isFlow(c.Kind) })
-}
-
-// isFlow tells if fluid can pass through a patch with this condition.
-func isFlow(kind ConditionKind) bool {
-	return kind == ConditionFlowRateInlet || kind == ConditionVelocityInlet || isPressure(kind)
-}
-
-// isInlet tells if fluid enters through a patch with this condition.
-func isInlet(kind ConditionKind) bool { return isFlow(kind) && kind != ConditionPressureOutlet }
-
-func isPressure(kind ConditionKind) bool {
-	return kind == ConditionTotalPressureInlet || kind == ConditionPressureOutlet
+	return slices.ContainsFunc(s.Conditions, func(c Condition) bool { return c.Patch == patch && c.Kind.IsFlow() })
 }
 
 func checkConditions(s Study) []Finding {
@@ -231,10 +236,10 @@ func checkPatch(s Study, c Condition) []Finding {
 		return []Finding{{CodeConditionPatch, c.ID, message}}
 	}
 	expected := ""
-	if isFlow(c.Kind) && !isOpening {
+	if c.Kind.IsFlow() && !isOpening {
 		expected = "an opening patch"
 	}
-	if isWall(c.Kind) && !isFace {
+	if c.Kind.IsWall() && !isFace {
 		expected = "a face patch"
 	}
 	if expected == "" {
@@ -244,24 +249,24 @@ func checkPatch(s Study, c Condition) []Finding {
 	return []Finding{{CodeConditionPatchKind, c.ID, message}}
 }
 
-func isWall(kind ConditionKind) bool {
-	return kind == ConditionSlipWall || kind == ConditionMovingWall
-}
-
-// checkValue finds a value that does not fit the kind. An inlet with a flow of 0 or less
-// is a wall or an outlet, and its entries would be wrong. A pressure can be below 0,
-// because it is relative. A moving wall with a speed below 0 moves against its direction,
-// and with 0 it is a wall without slip.
+// checkValue finds a value that does not fit the kind. A flow-rate or velocity opening with
+// a value of 0 or less is a wall or reversed, and its entries would be wrong. A pressure can
+// be below 0, because it is relative. A moving wall with a speed below 0 moves against its
+// direction, and with 0 it is a wall without slip.
 func checkValue(c Condition) []Finding {
 	si, err := c.SI()
 	if err != nil {
 		return []Finding{{CodeConditionUnit, c.ID, err.Error()}}
 	}
-	if si > 0 || (c.Kind != ConditionFlowRateInlet && c.Kind != ConditionVelocityInlet) {
+	if si > 0 || !givesSpeed(c.Kind) {
 		return nil
 	}
-	message := fmt.Sprintf("condition %q of kind %s has the value %v %s: expected a value above 0 for fluid that enters",
-		c.ID, c.Kind, c.Value.Value, c.Value.Unit)
+	direction := "enters"
+	if c.Kind.IsOutlet() {
+		direction = "leaves"
+	}
+	message := fmt.Sprintf("condition %q of kind %s has the value %v %s: expected a value above 0 for fluid that %s",
+		c.ID, c.Kind, c.Value.Value, c.Value.Unit, direction)
 	return []Finding{{CodeConditionNotAbove0, c.ID, message}}
 }
 
@@ -284,17 +289,26 @@ func (c Condition) SI() (float64, error) {
 	return si, nil
 }
 
-// checkDirection refuses a component that is not finite, and a moving wall
-// that does not say where it moves.
+// checkDirection refuses non-finite components, a moving wall without direction,
+// and a rotating wall without finite origin and non-zero axis direction.
 func checkDirection(c Condition) []Finding {
-	finite := !slices.ContainsFunc(c.Direction[:], func(v float64) bool { return !isFinite(v) })
-	zeroWall := c.Kind == ConditionMovingWall && c.Direction == [3]float64{}
-	if finite && !zeroWall {
+	finiteDir, finiteOrigin := allFinite(c.Direction), allFinite(c.Origin)
+	needsAxis := c.Kind == ConditionMovingWall || c.Kind == ConditionRotatingWall
+	if finiteDir && finiteOrigin && !(needsAxis && c.Direction == [3]float64{}) {
 		return nil
+	}
+	if c.Kind == ConditionRotatingWall {
+		message := fmt.Sprintf("condition %q has origin %v and direction %v: expected finite numbers and a non-zero axis direction for a rotating wall",
+			c.ID, c.Origin, c.Direction)
+		return []Finding{{CodeConditionDirection, c.ID, message}}
 	}
 	message := fmt.Sprintf("condition %q has direction %v: expected finite numbers, not all 0 for a moving wall",
 		c.ID, c.Direction)
 	return []Finding{{CodeConditionDirection, c.ID, message}}
+}
+
+func allFinite(v [3]float64) bool {
+	return !slices.ContainsFunc(v[:], func(x float64) bool { return !isFinite(x) })
 }
 
 // checkPressureReference waits until each opening has its condition. A missing opening or
@@ -305,7 +319,7 @@ func checkPressureReference(s Study) []Finding {
 		return nil
 	}
 	for _, c := range s.Conditions {
-		if s.hasOpening(c.Patch) && isPressure(c.Kind) {
+		if s.hasOpening(c.Patch) && c.Kind.IsPressure() {
 			return nil
 		}
 	}
@@ -336,31 +350,84 @@ func checkMesh(m MeshRequest) []Finding {
 	return findings
 }
 
-func checkStop(r StopRules) []Finding {
+func checkLocalSizes(s Study) []Finding {
 	var findings []Finding
-	refuse := func(field string, value float64, expected string) {
-		message := fmt.Sprintf("stop %s is %v: expected %s", field, value, expected)
-		findings = append(findings, Finding{CodeStopRange, "stop." + field, message})
-	}
-	if r.MaxIterations < 1 {
-		refuse("maxIterations", float64(r.MaxIterations), "1 or more")
-	}
-	if r.StableWindow < 1 {
-		refuse("stableWindow", float64(r.StableWindow), "1 or more")
-	}
-	if !isFraction(r.ResidualTarget) {
-		refuse("residualTarget", r.ResidualTarget, "above 0 and below 1")
-	}
-	if !isFraction(r.StableTolerance) {
-		refuse("stableTolerance", r.StableTolerance, "above 0 and below 1")
+	seen, minLevel := map[string]int{}, max(1, s.Mesh.SurfaceLevel)
+	for i, ls := range s.Mesh.LocalSizes {
+		target := localSizeTarget(ls.ID, i)
+		findings = append(findings, checkLocalSizeID(ls.ID, target, seen)...)
+		findings = append(findings, checkLocalSizePatches(s, ls, target)...)
+		findings = append(findings, checkLocalSizeLevel(ls, minLevel, target)...)
 	}
 	return findings
 }
 
-// isFraction is false for NaN and infinity too.
-func isFraction(v float64) bool {
-	return v > 0 && v < 1
+func localSizeTarget(id string, index int) string {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Sprintf("mesh.local.%d", index)
+	}
+	return "mesh.local." + id
 }
+
+func checkLocalSizeID(id, target string, seen map[string]int) []Finding {
+	if strings.TrimSpace(id) == "" {
+		return []Finding{{CodeMeshRange, target, "local mesh size has an empty ID: expected a non-empty unique ID"}}
+	}
+	seen[id]++
+	if seen[id] == 2 {
+		return []Finding{{CodeMeshRange, target, fmt.Sprintf("local mesh size ID %q is used more than once: expected unique IDs", id)}}
+	}
+	return nil
+}
+
+func checkLocalSizePatches(s Study, ls LocalMeshSize, target string) []Finding {
+	if len(ls.Patches) == 0 {
+		return []Finding{{CodeMeshRange, target, fmt.Sprintf("local mesh size %q has no patches: expected one or more faces or openings", ls.ID)}}
+	}
+	var findings []Finding
+	for _, p := range ls.Patches {
+		if !s.hasFace(p) && !s.hasOpening(p) {
+			msg := fmt.Sprintf("local mesh size %q names unknown patch %q: expected a face or opening of the study", ls.ID, p)
+			findings = append(findings, Finding{CodeMeshRange, target, msg})
+		}
+	}
+	return findings
+}
+
+func checkLocalSizeLevel(ls LocalMeshSize, minLevel int, target string) []Finding {
+	if ls.Level >= minLevel && ls.Level <= 6 {
+		return nil
+	}
+	msg := fmt.Sprintf("local mesh size %q has level %d: expected %d to 6", ls.ID, ls.Level, minLevel)
+	return []Finding{{CodeMeshRange, target, msg}}
+}
+
+func checkStop(r StopRules) []Finding {
+	var findings []Finding
+	if r.MaxIterations < 1 {
+		findings = append(findings, stopFinding("maxIterations", float64(r.MaxIterations), "1 or more"))
+	}
+	if r.StableWindow < 1 {
+		findings = append(findings, stopFinding("stableWindow", float64(r.StableWindow), "1 or more"))
+	}
+	if !isFraction(r.ResidualTarget) {
+		findings = append(findings, stopFinding("residualTarget", r.ResidualTarget, "above 0 and below 1"))
+	}
+	if !isFraction(r.StableTolerance) {
+		findings = append(findings, stopFinding("stableTolerance", r.StableTolerance, "above 0 and below 1"))
+	}
+	if r.VelocityRelaxation != 0 && !(r.VelocityRelaxation > 0 && r.VelocityRelaxation <= 1) {
+		findings = append(findings, stopFinding("velocityRelaxation", r.VelocityRelaxation, "0 for automatic or above 0 to 1"))
+	}
+	return findings
+}
+
+func stopFinding(field string, value float64, expected string) Finding {
+	return Finding{CodeStopRange, "stop." + field, fmt.Sprintf("stop %s is %v: expected %s", field, value, expected)}
+}
+
+// isFraction is false for NaN and infinity too.
+func isFraction(v float64) bool { return v > 0 && v < 1 }
 
 // CheckRegime finds inlets whose flow is not laminar, and inlets that it cannot
 // judge. A velocity inlet needs a hydraulic diameter, and a flow-rate inlet
@@ -374,7 +441,7 @@ func CheckRegime(s Study, hydraulicDiameterM map[PatchID]float64, areaM2 map[Pat
 			continue
 		}
 		diameter, area := hydraulicDiameterM[c.Patch], areaM2[c.Patch]
-		if !isPositive(diameter) || (c.Kind == ConditionFlowRateInlet && !isPositive(area)) {
+		if !isPositive(diameter) || (needsArea(c.Kind) && !isPositive(area)) {
 			findings = append(findings, noGeometry(c, diameter, area))
 			continue
 		}
@@ -410,14 +477,9 @@ func (s Study) OpeningReynolds(patch PatchID, hydraulicDiameterM, areaM2 float64
 	return conditionReynolds(s.Conditions[i], hydraulicDiameterM, areaM2, s.Fluid)
 }
 
-// givesSpeed tells if the value of the condition fixes the mean speed in an opening.
-func givesSpeed(kind ConditionKind) bool {
-	return kind == ConditionVelocityInlet || kind == ConditionFlowRateInlet
-}
-
 // conditionReynolds is false, with the number 0, when the values give no finite number.
 func conditionReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) (float64, bool) {
-	speed, ok := inletSpeed(c, areaM2)
+	speed, ok := openingSpeed(c, areaM2, fluid.DensityKgM3)
 	reynolds := Reynolds(speed, diameterM, fluid.KinematicViscosityM2S)
 	if !ok || !isPositive(fluid.KinematicViscosityM2S) || !isFinite(reynolds) {
 		return 0, false
@@ -433,14 +495,4 @@ func checkReynolds(c Condition, diameterM, areaM2 float64, fluid Fluid) []Findin
 	message := fmt.Sprintf("condition %q gives Reynolds number %.0f: expected %d or less for laminar flow",
 		c.ID, reynolds, maxLaminarReynolds)
 	return []Finding{{CodeRegimeTurbulent, c.ID, message}}
-}
-
-// inletSpeed returns the mean speed in m/s of a velocity or flow-rate inlet.
-func inletSpeed(c Condition, areaM2 float64) (float64, bool) {
-	if c.Kind == ConditionVelocityInlet {
-		speed, err := c.Value.In(Velocity)
-		return math.Abs(speed), err == nil
-	}
-	flow, err := c.Value.In(VolumeFlow)
-	return math.Abs(flow) / areaM2, err == nil
 }

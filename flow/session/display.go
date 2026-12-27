@@ -55,6 +55,7 @@ func (s *studio) showPressure() error {
 	}
 	key := b.keyOf(entry.Study.ID)
 	s.endMeshView()
+	s.endPreview()
 	if d := s.display; d != nil && d.key == key && d.sample != nil {
 		d.sample.asked = true // the user waits for an answer now, also when a run started it
 		return nil
@@ -103,6 +104,7 @@ func (s *studio) openPressure(r *flowRun, report pipeline.Report) error {
 		return nil
 	}
 	s.endMeshViewOf(r.key)
+	s.endPreview()
 	if s.display != nil && s.display.key == r.key {
 		s.display.cache, s.display.forces = nil, nil // the new run replaced the case folder
 	}
@@ -381,8 +383,8 @@ func (s *studio) pressureState() panels.PressureState {
 
 // showPicture is for the document in front.
 func (s *studio) showPicture() error {
-	var content drawing
-	if s.display != nil && s.display.picture != nil {
+	content := s.liveDrawing()
+	if len(content.graphics.Nodes) == 0 && s.display != nil && s.display.picture != nil {
 		p, entry := s.display.picture, s.entryInFront(s.display.key)
 		freshness := s.front.freshness(*entry)
 		if !p.isOf(s.front.lastRun(*entry)) {

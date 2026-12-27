@@ -36,7 +36,7 @@ func (s *studio) addForce() error {
 	if entry == nil || err != nil {
 		return err
 	}
-	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	endErr := s.endPickTools()
 	t := &forceTool{book: b, study: entry.Study.ID}
 	s.force = t
 	if err := errors.Join(endErr, s.show(), s.beginForcePick(t)); err != nil {
@@ -46,17 +46,7 @@ func (s *studio) addForce() error {
 }
 
 func (s *studio) beginForcePick(t *forceTool) error {
-	if t.picking {
-		return nil
-	}
-	_, err := s.bench.link.Client().Interaction().BeginPick(wire.BeginPickArgs{
-		PickID: panels.ForceTaskPanel, Prompt: sayPickForce, Accepts: []string{"face"}, Multi: true,
-	})
-	t.picking = wasSent(err)
-	if err == nil {
-		s.bench.said = sayPickForce
-	}
-	return err
+	return s.beginFacePick(&t.picking, panels.ForceTaskPanel, sayPickForce)
 }
 
 func (s *studio) endForceTool() error {

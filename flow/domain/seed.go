@@ -49,7 +49,7 @@ func FindSeeds(s study.Study, snap Snapshot, cellM float64) (Seeds, error) {
 	if err != nil {
 		return Seeds{}, err
 	}
-	inside, err := findInside(s, snap, surface, cellM)
+	inside, err := findInsideOrCustom(s, snap, surface, cellM)
 	if err != nil {
 		return Seeds{}, err
 	}
@@ -58,6 +58,17 @@ func FindSeeds(s study.Study, snap Snapshot, cellM float64) (Seeds, error) {
 		return Seeds{}, err
 	}
 	return Seeds{Inside: inside, Outside: outside}, nil
+}
+
+func findInsideOrCustom(s study.Study, snap Snapshot, surface Surface, cellM float64) (Point, error) {
+	if s.InsidePointM == nil {
+		return findInside(s, snap, surface, cellM)
+	}
+	point := Point(*s.InsidePointM)
+	if err := CheckInsidePoint(s, snap, surface, cellM, point); err != nil {
+		return Point{}, err
+	}
+	return point, nil
 }
 
 // insideSearch has the facts that prove an inside point.

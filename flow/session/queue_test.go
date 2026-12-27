@@ -402,3 +402,98 @@ func TestStopOtherWithoutARun(t *testing.T) {
 		b.expectStarts(0)
 	})
 }
+
+func threeQueued(t *testing.T, test func(b solverBench)) {
+	t.Helper()
+	second, third := named(pipeEntry(), "S2", "Second"), named(pipeEntry(), "S3", "Third")
+	solving(t, func(b solverBench) {
+		b.untilStop()
+		b.press("Flow.Solve")
+		for _, row := range []string{otherRow, "study/S3"} {
+			b.choose(row)
+			b.press("Flow.Solve")
+			b.expectBadge(row, "Waiting")
+		}
+		b.pause(time.Second)
+		test(b)
+		b.expectQuietLog()
+	}, pipeEntry(), second, third)
+}
+
+func TestQueueOrderChangesNextRun(t *testing.T) {
+	threeQueued(t, func(b solverBench) {
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second, 2. Third" {
+			t.Fatalf("got waitingQueue %q, want 'Waiting: 1. Second, 2. Third'", got)
+		}
+		b.choose("study/S3")
+		b.press("Flow.QueueUp")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Third, 2. Second" {
+			t.Fatalf("after QueueUp got %q, want 'Waiting: 1. Third, 2. Second'", got)
+		}
+		b.press("Flow.QueueDown")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second, 2. Third" {
+			t.Fatalf("after QueueDown got %q, want 'Waiting: 1. Second, 2. Third'", got)
+		}
+		b.press("Flow.QueueUp")
+		b.choose(pipeRow)
+		b.press("Flow.Stop")
+		b.pause(time.Second)
+		b.expectBadge("study/S3", "Solving")
+		b.expectBadge(otherRow, "Waiting")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second" {
+			t.Errorf("got waitingQueue %q, want 'Waiting: 1. Second'", got)
+		}
+	})
+}
+
+func TestMoveUpAtTopIsNoOp(t *testing.T) {
+	threeQueued(t, func(b solverBench) {
+		b.choose(otherRow)
+		b.press("Flow.QueueUp")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second, 2. Third" {
+			t.Fatalf("got %q after QueueUp at top, want unchanged", got)
+		}
+		b.choose("study/S3")
+		b.press("Flow.QueueDown")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second, 2. Third" {
+			t.Fatalf("got %q after QueueDown at bottom, want unchanged", got)
+		}
+		b.choose(pipeRow)
+		b.press("Flow.Stop")
+		b.pause(time.Second)
+		b.expectBadge(otherRow, "Solving")
+	})
+}
+
+func TestCancelQueuedStudyRemovesIt(t *testing.T) {
+	threeQueued(t, func(b solverBench) {
+		b.choose(otherRow)
+		b.press("Flow.CancelQueued")
+		b.expectBadge(otherRow, "Ready")
+		b.press("Flow.CancelQueued")
+		b.expectStatus("does not wait")
+		b.choose(pipeRow)
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Third" {
+			t.Errorf("got waitingQueue %q, want 'Waiting: 1. Third'", got)
+		}
+		b.press("Flow.Stop")
+		b.pause(time.Second)
+		b.expectBadge("study/S3", "Solving")
+		b.expectBadge(otherRow, "Ready")
+		b.expectStarts(2)
+	})
+}
+
+func TestRunningStudyCannotMoveInQueue(t *testing.T) {
+	threeQueued(t, func(b solverBench) {
+		b.choose(pipeRow)
+		for _, cmd := range []string{"Flow.QueueUp", "Flow.QueueDown", "Flow.CancelQueued"} {
+			b.press(cmd)
+			b.expectStatus("runs now")
+		}
+		b.expectBadge(pipeRow, "Solving")
+		if got := b.monitored("waitingQueue").Text; got != "Waiting: 1. Second, 2. Third" {
+			t.Errorf("got waitingQueue %q, want unchanged order", got)
+		}
+	})
+}

@@ -226,6 +226,12 @@
       "Inside the part",
       "The body"
      ]
+    },
+    {
+     "kind": 1,
+     "id": "previewDomain",
+     "text": "Preview domain",
+     "commandId": "Flow.PreviewDomain"
     }
    ]
   },
@@ -323,9 +329,12 @@
          "value": "Inlet, volume flow",
          "options": [
           "Inlet, volume flow",
+          "Inlet, mass flow",
           "Inlet, speed",
           "Inlet, total pressure",
-          "Outlet, pressure"
+          "Outlet, pressure",
+          "Outlet, volume flow",
+          "Outlet, mass flow"
          ]
         },
         {
@@ -411,9 +420,12 @@
          "value": "Outlet, pressure",
          "options": [
           "Inlet, volume flow",
+          "Inlet, mass flow",
           "Inlet, speed",
           "Inlet, total pressure",
-          "Outlet, pressure"
+          "Outlet, pressure",
+          "Outlet, volume flow",
+          "Outlet, mass flow"
          ]
         },
         {
@@ -492,10 +504,23 @@
       }
      ],
      "columnGap": 6
-    },
+    }
+   ]
+  },
+  {
+   "kind": 15,
+   "id": "section.walls",
+   "title": "Walls",
+   "children": [
     {
      "id": "walls",
      "text": "Each face without an inlet or an outlet is a wall."
+    },
+    {
+     "kind": 1,
+     "id": "addWallCondition",
+     "text": "Add wall condition",
+     "commandId": "Flow.AddWallCondition"
     }
    ]
   },
@@ -527,12 +552,29 @@
        "value": "3"
       },
       {
+       "id": "label.layerGrowth",
+       "text": "Layer growth"
+      },
+      {
+       "kind": 4,
+       "id": "layerGrowth",
+       "value": "1.2"
+      },
+      {
        "id": "label.estimate",
        "text": "Cells"
       },
       {
        "id": "estimate",
        "text": "at most 132 456"
+      },
+      {
+       "id": "label.estimateMemory",
+       "text": "Memory"
+      },
+      {
+       "id": "estimateMemory",
+       "text": "not known"
       }
      ],
      "columns": [
@@ -547,6 +589,12 @@
      ],
      "columnGap": 6,
      "rowGap": 4
+    },
+    {
+     "kind": 1,
+     "id": "addLocalMesh",
+     "text": "Add local size",
+     "commandId": "Flow.AddLocalMesh"
     }
    ]
   },
@@ -567,6 +615,15 @@
        "kind": 4,
        "id": "iterations",
        "value": "2000"
+      },
+      {
+       "id": "label.velocityRelaxation",
+       "text": "Velocity relaxation"
+      },
+      {
+       "kind": 4,
+       "id": "velocityRelaxation",
+       "placeholder": "Auto"
       },
       {
        "id": "label.runtime",

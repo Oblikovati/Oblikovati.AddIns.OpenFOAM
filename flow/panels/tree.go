@@ -164,18 +164,38 @@ func partNodes(v View, s StudyView) []wire.BrowserNodeSpec {
 	}
 	openings := part(openingsPart, iconOpenings, openingMark(counts[openingsPart], len(s.Notices)))
 	openings.Expanded, openings.Children = true, openingNodes(v, s, counts)
-	walls := part(wallsPart, iconWalls, missing(counts[wallsPart]))
-	walls.Tooltip = textWalls
 	results := part(resultsPart, iconResults, runMark(s))
 	results.Children = viewNodes(v, s)
 	results.Expanded = len(results.Children) > 0
 	return []wire.BrowserNodeSpec{
 		part(fluidPart, iconFluid, missing(counts[fluidPart])),
 		openings,
-		walls,
-		part(meshPart, iconMesh, missing(counts[meshPart])),
+		wallsPartNode(v, s, counts),
+		meshPartNode(v, s, counts),
 		part(solvePart, iconSolve, missing(counts[solvePart])),
 		results,
+	}
+}
+
+func meshPartNode(v View, s StudyView, counts map[string]int) wire.BrowserNodeSpec {
+	row := partRow(s.Entry.Study.ID, meshPart)
+	state := missing(counts[meshPart])
+	children := localMeshNodes(v, s)
+	return wire.BrowserNodeSpec{
+		ID: row, Label: partLabels[meshPart], IconSVG: iconMesh,
+		Status: state.status, BadgeText: state.badge,
+		Selected: v.Row == row, Expanded: len(children) > 0, Children: children,
+	}
+}
+
+func wallsPartNode(v View, s StudyView, counts map[string]int) wire.BrowserNodeSpec {
+	row := WallsRow(s.Entry.Study.ID)
+	state := missing(counts[wallsPart])
+	children := wallNodes(v, s, counts)
+	return wire.BrowserNodeSpec{
+		ID: row, Label: wallsNodeLabel(s), IconSVG: iconWalls,
+		Status: state.status, BadgeText: state.badge, Tooltip: wallsSummaryText(s),
+		Selected: v.Row == row, Expanded: len(children) > 0, Children: children,
 	}
 }
 

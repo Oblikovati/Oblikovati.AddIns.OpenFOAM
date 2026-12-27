@@ -263,7 +263,7 @@ func conditionSource(id string) *study.Source {
 func singlePath(s study.Study) (inlet, outlet string, single bool) {
 	inlets, outlets := 0, 0
 	for _, o := range s.Openings {
-		if c, _ := s.ConditionOn(o.Patch); c.Kind == study.ConditionPressureOutlet {
+		if c, _ := s.ConditionOn(o.Patch); c.Kind.IsOutlet() {
 			outlet = string(o.Patch)
 			outlets++
 			continue

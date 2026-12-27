@@ -39,7 +39,16 @@ func TestStudyScale(t *testing.T) {
 		want   float64
 	}{
 		{"flow rate of 2 mm/s", func(*study.Study) {}, 1.35e-4}, // 4e-6 x (1 + 3.2 x 10.2)
+		{"mass flow inlet of 2 mm/s", setCondition(0, study.ConditionMassFlowInlet, 0.002*math.Pi*25e-6*998.2, "kg/s"), 1.35e-4},
 		{"velocity of 2 mm/s", setCondition(0, study.ConditionVelocityInlet, 2, "mm/s"), 1.35e-4},
+		{"total pressure with volume outflow of 2 mm/s", func(s *study.Study) {
+			setCondition(0, study.ConditionTotalPressureInlet, 0, "Pa")(s)
+			setCondition(1, study.ConditionFlowRateOutlet, 0.002*math.Pi*25e-6, "m3/s")(s)
+		}, 1.35e-4},
+		{"total pressure with mass outflow of 2 mm/s", func(s *study.Study) {
+			setCondition(0, study.ConditionTotalPressureInlet, 0, "Pa")(s)
+			setCondition(1, study.ConditionMassFlowOutlet, 0.002*math.Pi*25e-6*998.2, "kg/s")(s)
+		}, 1.35e-4},
 		{"total pressure of 1 Pa", setCondition(0, study.ConditionTotalPressureInlet, 1, "Pa"), 4.93e-3}, // 2 dp = 2.004e-3, Re 447
 		{"outlet at 2 bar", setCondition(1, study.ConditionPressureOutlet, 2, "bar"), 1.35e-4},
 		{"no driving force", setCondition(0, study.ConditionTotalPressureInlet, 0, "Pa"), 6.5e-6}, // Re 1

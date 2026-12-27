@@ -394,3 +394,27 @@ func TestLeakResultHasAddOpeningButtons(t *testing.T) {
 		t.Error("stale leak run lost the Add outlet button")
 	}
 }
+
+func TestContinueButtonRespectsCanContinueAndState(t *testing.T) {
+	s := solvedPipe(pipeline.Stopped)
+	s.CanContinue = true
+	controls := panels.Inspector(viewOf(s)).Controls
+	btn := controlOf(t, controls, "continue")
+	if btn.Text != "Continue" || btn.CommandID != panels.CommandContinue {
+		t.Errorf("got continue button %+v, want Continue/%s", btn, panels.CommandContinue)
+	}
+	v := viewOf(s)
+	v.ReadOnly = "read only"
+	if findControl(panels.Inspector(v).Controls, "continue") != nil {
+		t.Error("got continue button for a read-only study")
+	}
+	v = viewOf(s)
+	v.Run = panels.RunView{StudyID: "S1", Stage: pipeline.StageSolve}
+	if findControl(panels.Inspector(v).Controls, "continue") != nil {
+		t.Error("got continue button while study is running")
+	}
+	s.CanContinue = false
+	if findControl(panels.Inspector(viewOf(s)).Controls, "continue") != nil {
+		t.Error("got continue button when CanContinue is false")
+	}
+}

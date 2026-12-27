@@ -227,10 +227,15 @@ func TestFindingsAreCountedAtTheirRow(t *testing.T) {
 func TestOpeningsHaveNamesForTheUser(t *testing.T) {
 	s := readyStudy()
 	s.Openings = append(s.Openings,
-		panels.OpeningView{Patch: "L0003", Condition: study.Condition{ID: "C3", Kind: study.ConditionVelocityInlet}},
-		panels.OpeningView{Patch: "L0004"})
+		panels.OpeningView{Patch: "L0003", Condition: study.Condition{ID: "C3", Kind: study.ConditionMassFlowInlet}},
+		panels.OpeningView{Patch: "L0004", Condition: study.Condition{ID: "C4", Kind: study.ConditionFlowRateOutlet}},
+		panels.OpeningView{Patch: "L0005", Condition: study.Condition{ID: "C5", Kind: study.ConditionMassFlowOutlet}},
+		panels.OpeningView{Patch: "L0006"})
 	nodes := panels.Tree(viewOf(s)).Nodes
-	for patch, want := range map[study.PatchID]string{"L0001": "Inlet 1", "L0002": "Outlet 1", "L0003": "Inlet 2", "L0004": "Opening 1"} {
+	for patch, want := range map[study.PatchID]string{
+		"L0001": "Inlet 1", "L0002": "Outlet 1", "L0003": "Inlet 2",
+		"L0004": "Outlet 2", "L0005": "Outlet 3", "L0006": "Opening 1",
+	} {
 		if got := rowOf(t, nodes, panels.OpeningRow("S1", patch)).Label; got != want {
 			t.Errorf("%s: got the name %q, want %q", patch, got, want)
 		}
@@ -273,8 +278,8 @@ func TestEachFindingHasATextForTheUser(t *testing.T) {
 	s := readyStudy()
 	codes := []string{
 		study.CodeFluidMissing, study.CodeOpeningTooFew, study.CodeOpeningNoInlet, study.CodeOpeningNoOutlet, study.CodeConditionMissing, study.CodeConditionDuplicate, study.CodeConditionPatch,
-		study.CodeConditionUnit, study.CodeConditionNotAbove0, study.CodePressureNoReference, study.CodeConditionPatchKind, study.CodeConditionDirection,
-		study.CodeDomainUnknown, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged, domain.CodeFrontInPart,
+		study.CodeConditionUnit, study.CodeConditionNotAbove0, study.CodePressureNoReference, study.CodeFlowImbalance, study.CodeConditionPatchKind, study.CodeConditionDirection,
+		study.CodeDomainUnknown, study.CodeInsidePoint, study.CodeFaceBothRoles, study.CodeRegimeTurbulent, study.CodeRegimeNoGeometry, domain.CodeLoopChanged, domain.CodeFrontInPart,
 		panels.CodeFaceLost, panels.CodeBodyLost, panels.CodeMeshTooLarge,
 	}
 	for _, code := range codes {
@@ -292,11 +297,11 @@ func TestEachFindingHasATextForTheUser(t *testing.T) {
 
 func TestEachRangeHasATextForTheUser(t *testing.T) {
 	s := readyStudy()
-	s.Entry.Study.Mesh, s.Entry.Study.Stop = study.MeshRequest{Layers: -1, SurfaceLevel: -1}, study.StopRules{}
+	s.Entry.Study.Mesh, s.Entry.Study.Stop = study.MeshRequest{Layers: -1, SurfaceLevel: -1}, study.StopRules{VelocityRelaxation: 2}
 	s.Findings = study.Check(s.Entry.Study)
 	text := controlOf(t, panels.Inspector(viewOf(s)).Controls, "state").Text
-	if len(s.Findings) != 9 || len(strings.Split(text, "\n")) != 9 || strings.Contains(text, "is not correct") {
-		t.Errorf("got %d findings and the text %s, want 9 different lines", len(s.Findings), text)
+	if len(s.Findings) != 10 || len(strings.Split(text, "\n")) != 10 || strings.Contains(text, "is not correct") {
+		t.Errorf("got %d findings and the text %s, want 10 different lines", len(s.Findings), text)
 	}
 }
 

@@ -75,7 +75,7 @@ func (s *studio) addStreamPoint() error {
 	if entry.Views.EffectiveQuantity() == studybook.Shear {
 		return s.bench.say(sayStreamOnShear)
 	}
-	endErr := errors.Join(s.endOpening(), s.endStreamTool(), s.endProbeTool(), s.endForceTool())
+	endErr := s.endPickTools()
 	t := &streamTool{book: b, study: entry.Study.ID}
 	s.stream = t
 	if err := errors.Join(endErr, s.show(), s.beginStreamPick(t)); err != nil {
@@ -292,10 +292,10 @@ func openingLabel(openings []panels.OpeningView, patch study.PatchID) string {
 }
 
 func openingSort(kind study.ConditionKind) string {
-	switch kind {
-	case study.ConditionFlowRateInlet, study.ConditionVelocityInlet, study.ConditionTotalPressureInlet:
+	switch {
+	case kind.IsInlet():
 		return "Inlet"
-	case study.ConditionPressureOutlet:
+	case kind.IsOutlet():
 		return "Outlet"
 	default:
 		return "Opening"

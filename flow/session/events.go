@@ -104,6 +104,10 @@ func (s *Session) valueChanged(e wire.PanelValueChangedEvent) func() {
 		return s.studio.request(failedSave, func() error { return s.studio.edited(e.ControlId, e.Value) })
 	case panels.OpeningTaskPanel:
 		return s.studio.request(failedOpeningUI, func() error { return s.studio.draftEdited(e.ControlId, e.Value) })
+	case panels.WallTaskPanel:
+		return s.studio.request(failedWallUI, func() error { return s.studio.wallDraftEdited(e.ControlId, e.Value) })
+	case panels.LocalMeshTaskPanel:
+		return s.studio.request(failedLocalMeshUI, func() error { return s.studio.localMeshDraftEdited(e.ControlId, e.Value) })
 	}
 	return nil
 }
@@ -118,6 +122,10 @@ func (s *Session) picked(e wire.ViewportPickedEvent) func() {
 		return s.studio.request(failedProbe, func() error { return s.studio.probePicked(e) })
 	case panels.ForceTaskPanel:
 		return s.studio.request(failedForce, func() error { return s.studio.forcePicked(e) })
+	case panels.WallTaskPanel:
+		return s.studio.request(failedWall, func() error { return s.studio.wallPicked(e) })
+	case panels.LocalMeshTaskPanel:
+		return s.studio.request(failedLocalMesh, func() error { return s.studio.localMeshPicked(e) })
 	}
 	return nil
 }
@@ -132,6 +140,10 @@ func (s *Session) panelClosed(e wire.TaskPanelClosedEvent) func() {
 		return s.studio.request(failedProbe, func() error { return s.studio.probePanelClosed(e.Accepted) })
 	case panels.ForceTaskPanel:
 		return s.studio.request(failedForce, func() error { return s.studio.forcePanelClosed(e.Accepted) })
+	case panels.WallTaskPanel:
+		return s.studio.request(failedWall, func() error { return s.studio.wallPanelClosed(e.Accepted) })
+	case panels.LocalMeshTaskPanel:
+		return s.studio.request(failedLocalMesh, func() error { return s.studio.localMeshPanelClosed(e.Accepted) })
 	}
 	return nil
 }
@@ -141,10 +153,16 @@ func (s *Session) promptAnswered(e wire.PromptAnsweredEvent) func() {
 }
 
 func (s *Session) manipulatorDragged(e wire.ManipulatorDragEvent) func() {
-	if e.Gizmo != sectionGizmo || e.Handle != sectionHandle || e.Phase != "end" {
+	if e.Phase != "end" {
 		return nil
 	}
-	return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
+	if e.Gizmo == sectionGizmo && e.Handle == sectionHandle {
+		return s.studio.request(failedSection, func() error { return s.studio.sectionDragged(e) })
+	}
+	if e.Gizmo == insideGizmo && e.Handle == insideHandle {
+		return s.studio.request(failedPreview, func() error { return s.studio.insidePointDragged(e) })
+	}
+	return nil
 }
 
 func (s *Session) windowChanged(e wire.DockableWindowChangedEvent) func() {
